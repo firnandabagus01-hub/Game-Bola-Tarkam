@@ -459,6 +459,8 @@ export function TarkamArena3D() {
     pendingPassLob: false,
     pendingOneTwo: false,
     pendingLowCross: false,
+    passAimX: 0,
+    passAimZ: 0,
     pendingThrough: false,
     pendingThroughLob: false,
     pendingSwitch: false,
@@ -500,6 +502,8 @@ export function TarkamArena3D() {
     inp.pendingPassLob = false;
     inp.pendingOneTwo = false;
     inp.pendingLowCross = false;
+    inp.passAimX = 0;
+    inp.passAimZ = 0;
     inp.pendingThrough = false;
     inp.pendingThroughLob = false;
     inp.pendingSwitch = false;
@@ -1294,6 +1298,8 @@ export function TarkamArena3D() {
       inp.charging = false;
       inp.chargeTime = 0;
       inp.pendingPass = false;
+      inp.passAimX = 0;
+      inp.passAimZ = 0;
       inp.pendingThrough = false;
       inp.pendingSwitch = false;
       inp.pendingTackle = false;
@@ -2785,18 +2791,24 @@ export function TarkamArena3D() {
               const passAsLob = inputRef.current.pendingPassLob;
               const passAsOneTwo = inputRef.current.pendingOneTwo;
               const passAsLowCross = inputRef.current.pendingLowCross;
+              const gestureAimX = inputRef.current.passAimX;
+              const gestureAimZ = inputRef.current.passAimZ;
+              inputRef.current.passAimX = 0;
+              inputRef.current.passAimZ = 0;
               inputRef.current.pendingPassLob = false;
               inputRef.current.pendingOneTwo = false;
               inputRef.current.pendingLowCross = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                performPass(activePlayer, earlyInX, earlyInY, passAsLob, passAsLowCross, passAsOneTwo);
+                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
+                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                performPass(activePlayer, aimX, aimZ, passAsLob, passAsLowCross, passAsOneTwo);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'ground';
-                passBufferAimX = earlyInX;
-                passBufferAimZ = earlyInY;
+                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
+                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
               } else if (switchGraceTimer <= 0) {
                 switchToBestDefender(activePlayer);
               }
@@ -2804,16 +2816,22 @@ export function TarkamArena3D() {
             if (inputRef.current.pendingThrough) {
               inputRef.current.pendingThrough = false;
               const throughAsLob = inputRef.current.pendingThroughLob;
+              const gestureAimX = inputRef.current.passAimX;
+              const gestureAimZ = inputRef.current.passAimZ;
+              inputRef.current.passAimX = 0;
+              inputRef.current.passAimZ = 0;
               inputRef.current.pendingThroughLob = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                performThroughPass(activePlayer, earlyInX, earlyInY, throughAsLob);
+                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
+                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                performThroughPass(activePlayer, aimX, aimZ, throughAsLob);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'through';
-                passBufferAimX = earlyInX;
-                passBufferAimZ = earlyInY;
+                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
+                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
               } else if (switchGraceTimer <= 0) {
                 switchToBestDefender(activePlayer);
               }
@@ -4771,7 +4789,17 @@ export function TarkamArena3D() {
                   throughGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
                 onPointerUp={(e) => {
-                  const direction = getSwipeDirection(throughGestureRef.current, e.clientX, e.clientY);
+                  const start = throughGestureRef.current;
+                  const direction = getSwipeDirection(start, e.clientX, e.clientY);
+                  if (start) {
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    const length = Math.hypot(dx, dy);
+                    if (length >= 28) {
+                      inputRef.current.passAimX = -dy / length;
+                      inputRef.current.passAimZ = dx / length;
+                    }
+                  }
                   throughGestureRef.current = null;
                   if (direction === 'left' || direction === 'right') inputRef.current.pendingPass = true;
                   else {
@@ -4834,7 +4862,17 @@ export function TarkamArena3D() {
                   passGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
                 onPointerUp={(e) => {
-                  const direction = getSwipeDirection(passGestureRef.current, e.clientX, e.clientY);
+                  const start = passGestureRef.current;
+                  const direction = getSwipeDirection(start, e.clientX, e.clientY);
+                  if (start) {
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    const length = Math.hypot(dx, dy);
+                    if (length >= 28) {
+                      inputRef.current.passAimX = -dy / length;
+                      inputRef.current.passAimZ = dx / length;
+                    }
+                  }
                   passGestureRef.current = null;
                   inputRef.current.pendingPass = true;
                   if (direction === 'up') inputRef.current.pendingPassLob = true;
