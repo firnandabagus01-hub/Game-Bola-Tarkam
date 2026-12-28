@@ -1971,9 +1971,15 @@ export function TarkamArena3D() {
         const dirX = hasAim ? aimX! / aimLen : p.facing.x;
         const dirZ = hasAim ? aimZ! / aimLen : p.facing.z;
 
-        const bestMate = hasAim
-          ? findBestPassMate(p, dirX, dirZ, false)
-          : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
+        // A deliberate pass aimed out over a nearby touchline is a clearance,
+        // not an assisted pass redirected toward an infield teammate.
+        const sendOutForThrowIn =
+          hasAim && Math.abs(p.pos.z) >= PITCH_HALF_W - 8.0 && dirZ * p.pos.z > 0.35;
+        const bestMate = sendOutForThrowIn
+          ? null
+          : hasAim
+            ? findBestPassMate(p, dirX, dirZ, false)
+            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         passRecvTarget = null;
         passRecvTimer = 0;
@@ -2035,7 +2041,9 @@ export function TarkamArena3D() {
             matchStats.passes++;
           }
         } else {
-          kickBall(_vA.set(dirX, 0, dirZ), 12.2, 0.18, p, false, false);
+          // Give an intentional touchline clearance enough pace to cross the
+          // whole ball beyond the line and award the opponent a throw-in.
+          kickBall(_vA.set(dirX, 0, dirZ), sendOutForThrowIn ? 18.0 : 12.2, 0.18, p, false, false);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.55);
         }
@@ -3987,7 +3995,7 @@ export function TarkamArena3D() {
           }
 
           // Aturan OUT: Lemparan ke dalam asli (overhead throw-in), Tendangan Gawang & Sudut
-          if (curPhase === 'PLAYING' && outGraceTimer <= 0 && Math.abs(ball.pos.z) > PITCH_HALF_W + 0.14) {
+          if (curPhase === 'PLAYING' && outGraceTimer <= 0 && Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS) {
             const nextTeam: 0 | 1 = ball.lastTeamTouch === 0 ? 1 : 0;
             const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
             triggerOutRestart(
@@ -3998,7 +4006,7 @@ export function TarkamArena3D() {
               sideZ,
               nextTeam
             );
-          } else if (curPhase === 'PLAYING' && outGraceTimer <= 0 && !inGoalMouthZ && Math.abs(ball.pos.x) > PITCH_HALF_L + 0.2) {
+          } else if (curPhase === 'PLAYING' && outGraceTimer <= 0 && !inGoalMouthZ && Math.abs(ball.pos.x) > PITCH_HALF_L + BALL_RADIUS) {
             const sideLeft = ball.pos.x < 0;
             const defenderTeam: 0 | 1 = sideLeft ? 0 : 1;
             const attackerTeam: 0 | 1 = sideLeft ? 1 : 0;
