@@ -2333,6 +2333,30 @@ export function TarkamArena3D() {
       return true;
     };
 
+    // The nearest outfield player presses; the second nearest becomes a cover defender.
+    // This keeps the whole team from collapsing onto the ball carrier.
+    const isSecondPressCover = (p: PlayerEntity): boolean => {
+      if (!ball.owner || ball.owner.teamId === p.teamId || p.role === 'KEEPER') return false;
+      let nearest = Infinity;
+      let second = Infinity;
+      let nearestPlayer: PlayerEntity | null = null;
+      let secondPlayer: PlayerEntity | null = null;
+      for (const mate of players) {
+        if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0) continue;
+        const d = mate.pos.distanceTo(ball.owner.pos);
+        if (d < nearest) {
+          second = nearest;
+          secondPlayer = nearestPlayer;
+          nearest = d;
+          nearestPlayer = mate;
+        } else if (d < second) {
+          second = d;
+          secondPlayer = mate;
+        }
+      }
+      return secondPlayer === p;
+    };
+
     const updateLabelSprite = (p: PlayerEntity) => {
       const show = flagsRef.current.showAiLabels && curPhase !== 'MENU';
       p.labelSprite.visible = show;
@@ -3532,6 +3556,13 @@ export function TarkamArena3D() {
               let tz = isWinger
                 ? wingSide * wingWidth + (ball.pos.z - p.homeAnchor.z) * 0.06
                 : p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
+
+              // The second closest teammate protects the route behind the press,
+              // instead of joining the chase and leaving the middle of the pitch open.
+              if (!teamAttacking && ball.owner && ball.owner.teamId !== p.teamId && isSecondPressCover(p)) {
+                tx = ball.owner.pos.x - attackDir * 4.2;
+                tz = ball.owner.pos.z * 0.62 + p.homeAnchor.z * 0.38;
+              }
 
               // Local teammate separation prevents support players stacking on one point.
               // The force fades smoothly with distance and never affects the controlled player.
