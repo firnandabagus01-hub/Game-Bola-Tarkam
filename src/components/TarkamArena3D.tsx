@@ -67,7 +67,6 @@ const DRIBBLE_MAGNET_DIST = 1.48;
 const SHOT_MIN_SPEED = 16.0;
 const SHOT_MAX_SPEED = 29.5;
 const SHOT_MAX_CHARGE = 0.8;
-const PASS_BASE_SPEED = 9.8;
 const SKILL_COOLDOWN = 5.0;
 const SKILL_RADIUS = 3.25;
 const SKILL_KNOCKBACK = 10.5;
@@ -1818,6 +1817,30 @@ export function TarkamArena3D() {
       tarkamAudio.playKick(powerRatio);
     };
 
+    // Ground ball drag is exponential (v(t) = v0 * exp(-1.28t)).
+    // Choose launch speed so the ball covers the requested distance in ~0.62s,
+    // instead of using a linear speed estimate that would stop short.
+    const GROUND_BALL_DRAG = 1.28;
+    const getGroundPassSpeed = (distance: number): number => {
+      const safeDistance = Math.max(0.1, distance);
+      const targetTravelTime = 0.62;
+      const calibrated = (GROUND_BALL_DRAG * safeDistance) /
+        (1 - Math.exp(-GROUND_BALL_DRAG * targetTravelTime));
+      return THREE.MathUtils.clamp(calibrated, 1.8, 30.5);
+    };
+    const getGroundPassFlightTime = (distance: number, initialSpeed: number): number => {
+      const reachableDistance = Math.min(
+        Math.max(0, distance),
+        (initialSpeed / GROUND_BALL_DRAG) * 0.985
+      );
+      return THREE.MathUtils.clamp(
+        -Math.log(Math.max(0.015, 1 - (GROUND_BALL_DRAG * reachableDistance) / initialSpeed)) /
+          GROUND_BALL_DRAG,
+        0.06,
+        1.8
+      );
+    };
+
     // Helper: check if an opposing defender blocks the straight passing lane between A and B
     const isLaneBlocked = (teamId: 0 | 1, ax: number, az: number, bx: number, bz: number): boolean => {
       const abx = bx - ax;
@@ -2078,10 +2101,12 @@ export function TarkamArena3D() {
           const loftPass = !forceLow && (forceLob || rawDist > 20.5 || blocked);
           // Pass power is calibrated for the actual ground-friction and air-drag integrator.
           // Keep ordinary passes low; use a controlled loft only for long or blocked lanes.
-          const groundV0 = THREE.MathUtils.clamp(3.0 + rawDist * 1.2, 8.5, 30.5);
+          const groundV0 = getGroundPassSpeed(rawDist);
           const passSpd = loftPass ? THREE.MathUtils.clamp(8.2 + rawDist * 0.92, 15.0, 30.5) : groundV0;
           const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
-          const flightT = THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25);
+          const flightT = loftPass
+            ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25)
+            : getGroundPassFlightTime(rawDist, passSpd);
           // Lead the receiver farther when they are already moving into space.
           // This targets the teammate's likely arrival point rather than their current feet.
           const leadFactor = loftPass ? 0.52 : 0.46;
@@ -2108,12 +2133,10 @@ export function TarkamArena3D() {
           const targetDist = Math.max(0.1, dist);
           const tunedPassSpd = loftPass
             ? THREE.MathUtils.clamp(8.2 + targetDist * 0.92, 15.0, 30.5)
-            : THREE.MathUtils.clamp(3.0 + targetDist * 1.2, 8.5, 30.5);
-          const tunedFlightT = THREE.MathUtils.clamp(
-            targetDist / Math.max(7.0, tunedPassSpd * (loftPass ? 0.78 : 0.72)),
-            0.18,
-            1.25
-          );
+            : getGroundPassSpeed(targetDist);
+          const tunedFlightT = loftPass
+            ? THREE.MathUtils.clamp(targetDist / Math.max(7.0, tunedPassSpd * 0.78), 0.18, 1.25)
+            : getGroundPassFlightTime(targetDist, tunedPassSpd);
           const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.12;
           kickBall(toMate, tunedPassSpd, lift, p, false, false);
           spawnThroughRing(leadX, leadZ);
@@ -3453,8 +3476,8 @@ export function TarkamArena3D() {
                 const openMate = findOpenPassTarget(p);
                 if (openMate) {
                   const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
-                  const kSpd = THREE.MathUtils.clamp(PASS_BASE_SPEED + rawD * 0.48, 11.2, 19.5);
-                  const flightT = THREE.MathUtils.clamp(rawD / Math.max(8, kSpd), 0.14, 0.7);
+                  const kSpd = getGroundPassSpeed(rawD);
+                  const flightT = getGroundPassFlightTime(rawD, kSpd);
                   const leadX = openMate.vel.x * (flightT * 0.42);
                   const leadZ = openMate.vel.z * (flightT * 0.42);
                   const leadLen = Math.hypot(leadX, leadZ);
@@ -3573,8 +3596,8 @@ export function TarkamArena3D() {
                 const mate = findOpenPassTarget(p);
                 if (mate) {
                   const rawD = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
-                  const aiSpd = THREE.MathUtils.clamp(PASS_BASE_SPEED + rawD * 0.48, 10.6, 19.8);
-                  const fT = THREE.MathUtils.clamp(rawD / Math.max(8, aiSpd), 0.14, 0.7);
+                  const aiSpd = getGroundPassSpeed(rawD);
+                  const fT = getGroundPassFlightTime(rawD, aiSpd);
                   const toM = _vA.set(
                     mate.pos.x + mate.vel.x * (fT * 0.42) - ball.pos.x,
                     0,
