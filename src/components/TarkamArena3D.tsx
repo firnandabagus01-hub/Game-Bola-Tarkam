@@ -247,23 +247,92 @@ export function TarkamArena3D() {
   const [showControlSettings, setShowControlSettings] = useState(false);
   const [controlButtonScale, setControlButtonScale] = useState(1);
   const [controlSpacingScale, setControlSpacingScale] = useState(1);
+  const [controlOpacity, setControlOpacity] = useState(0.82);
+  const [controlOffsetX, setControlOffsetX] = useState(0);
+  const [controlOffsetY, setControlOffsetY] = useState(0);
+  const [joystickSize, setJoystickSize] = useState(1);
+  const [joystickOffsetX, setJoystickOffsetX] = useState(0);
+  const [joystickOffsetY, setJoystickOffsetY] = useState(0);
+  const [showMenuControlSettings, setShowMenuControlSettings] = useState(false);
+  const [editControlLayout, setEditControlLayout] = useState(false);
+  const controlDragRef = useRef<{ target: 'actions' | 'joystick'; pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
+  const beginControlDrag = (target: 'actions' | 'joystick', e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    controlDragRef.current = {
+      target, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
+      originX: target === 'actions' ? controlOffsetX : joystickOffsetX,
+      originY: target === 'actions' ? controlOffsetY : joystickOffsetY,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const moveControlDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = controlDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (drag.target === 'actions') {
+      setControlOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
+      setControlOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
+    } else {
+      setJoystickOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
+      setJoystickOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
+    }
+  };
+  const endControlDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (controlDragRef.current?.pointerId !== e.pointerId) return;
+    controlDragRef.current = null;
+    e.stopPropagation();
+  };
+  const applyControlPreset = (preset: 'balanced' | 'compact' | 'wide') => {
+    setEditControlLayout(false);
+    setControlOffsetX(0);
+    setControlOffsetY(0);
+    setJoystickOffsetX(0);
+    setJoystickOffsetY(0);
+    if (preset === 'compact') {
+      setControlButtonScale(0.9);
+      setControlSpacingScale(0.85);
+      setControlOpacity(0.88);
+      setJoystickSize(0.9);
+    } else if (preset === 'wide') {
+      setControlButtonScale(1.1);
+      setControlSpacingScale(1.15);
+      setControlOpacity(0.82);
+      setJoystickSize(1.05);
+    } else {
+      setControlButtonScale(1);
+      setControlSpacingScale(1);
+      setControlOpacity(0.82);
+      setJoystickSize(1);
+    }
+  };
+
   const [modelsReady, setModelsReady] = useState(Boolean(getLoadedRiggedGltfs()));
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('tarkam-control-layout-v1');
+      const saved = localStorage.getItem('tarkam-control-layout-v2');
       if (saved) {
-        const value = JSON.parse(saved) as { button?: number; spacing?: number };
-        if (typeof value.button === 'number' && Number.isFinite(value.button)) setControlButtonScale(THREE.MathUtils.clamp(value.button, 0.8, 1.25));
-        if (typeof value.spacing === 'number' && Number.isFinite(value.spacing)) setControlSpacingScale(THREE.MathUtils.clamp(value.spacing, 0.8, 1.25));
+        const v = JSON.parse(saved) as Record<string, number>;
+        if (Number.isFinite(v.button)) setControlButtonScale(THREE.MathUtils.clamp(v.button, 0.8, 1.3));
+        if (Number.isFinite(v.spacing)) setControlSpacingScale(THREE.MathUtils.clamp(v.spacing, 0.75, 1.3));
+        if (Number.isFinite(v.opacity)) setControlOpacity(THREE.MathUtils.clamp(v.opacity, 0.25, 1));
+        if (Number.isFinite(v.offsetX)) setControlOffsetX(THREE.MathUtils.clamp(v.offsetX, -60, 60));
+        if (Number.isFinite(v.offsetY)) setControlOffsetY(THREE.MathUtils.clamp(v.offsetY, -60, 60));
+        if (Number.isFinite(v.joySize)) setJoystickSize(THREE.MathUtils.clamp(v.joySize, 0.8, 1.25));
+        if (Number.isFinite(v.joyX)) setJoystickOffsetX(THREE.MathUtils.clamp(v.joyX, -60, 60));
+        if (Number.isFinite(v.joyY)) setJoystickOffsetY(THREE.MathUtils.clamp(v.joyY, -60, 60));
       }
     } catch { /* Ignore invalid local control preferences. */ }
   }, []);
 
   useEffect(() => {
-    try { localStorage.setItem('tarkam-control-layout-v1', JSON.stringify({ button: controlButtonScale, spacing: controlSpacingScale })); }
+    try { localStorage.setItem('tarkam-control-layout-v2', JSON.stringify({ button: controlButtonScale, spacing: controlSpacingScale, opacity: controlOpacity, offsetX: controlOffsetX, offsetY: controlOffsetY, joySize: joystickSize, joyX: joystickOffsetX, joyY: joystickOffsetY })); }
     catch { /* Controls remain usable when storage is unavailable. */ }
-  }, [controlButtonScale, controlSpacingScale]);
+  }, [controlButtonScale, controlSpacingScale, controlOpacity, controlOffsetX, controlOffsetY, joystickSize, joystickOffsetX, joystickOffsetY]);
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
@@ -4752,6 +4821,32 @@ export function TarkamArena3D() {
               </div>
             </div>
 
+            <button type="button" onClick={() => setShowMenuControlSettings(v => !v)} className="w-full py-2 rounded-md border border-[#6B5840] bg-[#211B15] text-xs font-bold text-[#F2C14E]">⚙ PENGATURAN TOMBOL {showMenuControlSettings ? '▲' : '▼'}</button>
+            {showMenuControlSettings && <div className="rounded-lg border border-[#514335] bg-[#100E0C]/95 p-3 space-y-2 text-left">
+              <p className="text-[10px] font-bold text-[#F2C14E]">TATA LETAK KONTROL</p>
+              <p className="text-[10px] font-bold text-[#F2C14E]">PRESET TATA LETAK</p>
+              <div className="grid grid-cols-3 gap-1">
+                <button type="button" onClick={() => applyControlPreset('balanced')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">SEIMBANG</button>
+                <button type="button" onClick={() => applyControlPreset('compact')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">RINGKAS</button>
+                <button type="button" onClick={() => applyControlPreset('wide')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">LEBAR</button>
+              </div>
+              <p className="text-[9px] text-[#A89F94]">Pilih preset sebagai titik awal, lalu sesuaikan ukuran, jarak, opasitas, atau geser tombol secara manual.</p>
+
+              <button type="button" onClick={() => setEditControlLayout(v => !v)} className={`w-full rounded px-2 py-2 text-[10px] font-bold border ${editControlLayout ? 'border-[#F2C14E] bg-[#4A351A] text-[#FFE6A0]' : 'border-[#514335] bg-[#29231D] text-[#F3EFE8]'}`}>
+                {editControlLayout ? 'SELESAI ATUR POSISI' : 'GESER TOMBOL DENGAN JARI'}
+              </button>
+              <p className="text-[9px] text-[#A89F94]">{editControlLayout ? 'Tarik pegangan kuning pada joystick atau kelompok tombol.' : 'Aktifkan mode geser untuk memindahkan kontrol langsung.'}</p>
+              <label className="block text-[10px] text-[#CFC8BE]">Opasitas {Math.round(controlOpacity*100)}%<input aria-label="Opasitas tombol" className="w-full accent-[#F2C14E]" type="range" min="0.25" max="1" step="0.05" value={controlOpacity} onChange={e=>setControlOpacity(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Ukuran tombol {Math.round(controlButtonScale*100)}%<input aria-label="Ukuran tombol" className="w-full accent-[#F2C14E]" type="range" min="0.8" max="1.3" step="0.05" value={controlButtonScale} onChange={e=>setControlButtonScale(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Jarak tombol {Math.round(controlSpacingScale*100)}%<input aria-label="Jarak tombol" className="w-full accent-[#F2C14E]" type="range" min="0.75" max="1.3" step="0.05" value={controlSpacingScale} onChange={e=>setControlSpacingScale(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Posisi tombol horizontal {controlOffsetX}px<input aria-label="Posisi tombol horizontal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={controlOffsetX} onChange={e=>setControlOffsetX(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Posisi tombol vertikal {controlOffsetY}px<input aria-label="Posisi tombol vertikal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={controlOffsetY} onChange={e=>setControlOffsetY(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Ukuran joystick {Math.round(joystickSize*100)}%<input aria-label="Ukuran joystick" className="w-full accent-[#F2C14E]" type="range" min="0.8" max="1.25" step="0.05" value={joystickSize} onChange={e=>setJoystickSize(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Posisi joystick horizontal {joystickOffsetX}px<input aria-label="Posisi joystick horizontal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={joystickOffsetX} onChange={e=>setJoystickOffsetX(Number(e.target.value))}/></label>
+              <label className="block text-[10px] text-[#CFC8BE]">Posisi joystick vertikal {joystickOffsetY}px<input aria-label="Posisi joystick vertikal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={joystickOffsetY} onChange={e=>setJoystickOffsetY(Number(e.target.value))}/></label>
+              <button type="button" onClick={()=>{setControlButtonScale(1);setControlSpacingScale(1);setControlOpacity(0.82);setControlOffsetX(0);setControlOffsetY(0);setJoystickSize(1);setJoystickOffsetX(0);setJoystickOffsetY(0)}} className="w-full rounded px-2 py-2 text-[10px] bg-[#29231D] text-[#F3EFE8]">RESET TATA LETAK</button>
+              <p className="text-[9px] text-[#A89F94]">Tersimpan otomatis di perangkat ini.</p>
+            </div>}
             <button
               type="button"
               onClick={async () => {
@@ -5089,8 +5184,15 @@ export function TarkamArena3D() {
             }}
             className="absolute bottom-6 left-5 z-10 w-32 h-32 rounded-full border-2 border-white/35 bg-[#12100E]/42 shadow-inner touch-none flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
             aria-label="Joystick Arah"
+            style={{ opacity: controlOpacity, width: `${128 * joystickSize}px`, height: `${128 * joystickSize}px`, left: `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)` }}
           >
-            {/* Subtle directional ticks */}
+            {editControlLayout && <div
+              role="button" aria-label="Geser posisi joystick" title="Tarik untuk memindahkan joystick"
+              onPointerDown={e => beginControlDrag('joystick', e)} onPointerMove={moveControlDrag}
+              onPointerUp={endControlDrag} onPointerCancel={endControlDrag} onLostPointerCapture={endControlDrag}
+              className="absolute -top-3 -right-3 z-30 w-10 h-10 rounded-full border-2 border-[#FFE6A0] bg-[#9A6424] text-white flex items-center justify-center shadow-lg cursor-move touch-none select-none"
+            ><span className="text-lg leading-none">✥</span></div>}
+                        {/* Subtle directional ticks */}
             <div className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-1 h-2 rounded-full bg-white/40" />
             <div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 w-1 h-2 rounded-full bg-white/40" />
             <div className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 w-2 h-1 rounded-full bg-white/40" />
@@ -5130,7 +5232,13 @@ export function TarkamArena3D() {
           </div>
 
           {/* Right Classic Mobile Football Arc Gamepad (BOTH clusters stay mounted — zero steal hitch!) */}
-          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none">
+          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none" style={{ opacity: controlOpacity, right: `calc(env(safe-area-inset-right, 0px) + ${20 - controlOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${20 + controlOffsetY}px)` }}>
+            {editControlLayout && <div
+              role="button" aria-label="Geser kelompok tombol aksi" title="Tarik untuk memindahkan tombol aksi"
+              onPointerDown={e => beginControlDrag('actions', e)} onPointerMove={moveControlDrag}
+              onPointerUp={endControlDrag} onPointerCancel={endControlDrag} onLostPointerCapture={endControlDrag}
+              className="absolute -top-3 -left-3 z-40 w-10 h-10 rounded-full border-2 border-[#FFE6A0] bg-[#9A6424] text-white flex items-center justify-center shadow-lg cursor-move touch-none select-none"
+            ><span className="text-lg leading-none">✥</span></div>}
             {/* Small tactical GANTI button (top-left of arc, toggled via DOM ref when attacking) */}
             <button
               ref={gantiTopBtnRef}
