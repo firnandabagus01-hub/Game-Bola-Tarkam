@@ -236,6 +236,10 @@ export function TarkamArena3D() {
   const [showAiLabels, setShowAiLabels] = useState(true);
   const [showGoalBoxes, setShowGoalBoxes] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
+  const [controlMode, setControlMode] = useState<'three' | 'four'>('three');
+  const [gamepadLayout, setGamepadLayout] = useState<'default' | 'traditional' | 'classic'>('default');
+  const [gamepadConnected, setGamepadConnected] = useState(false);
+  const [showControlSettings, setShowControlSettings] = useState(false);
   const [modelsReady, setModelsReady] = useState(Boolean(getLoadedRiggedGltfs()));
 
   const [showCommentary, setShowCommentary] = useState(true);
@@ -423,10 +427,13 @@ export function TarkamArena3D() {
     keys: new Set<string>(),
     sprintBtn: false,
     pressBtn: false,
+    gamepadShootHeld: false,
     teamPressBtn: false,
     charging: false,
     chargeTime: 0,
     pendingPass: false,
+    pendingPassLob: false,
+    pendingLowCross: false,
     pendingThrough: false,
     pendingSwitch: false,
     pendingTackle: false,
@@ -439,6 +446,9 @@ export function TarkamArena3D() {
 
   const joyZoneRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
+  const gamepadButtonsRef = useRef<boolean[]>([]);
+  const passGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const throughGestureRef = useRef<{ x: number; y: number } | null>(null);
 
   const clearHeldInputs = () => {
     const inp = inputRef.current;
@@ -451,6 +461,8 @@ export function TarkamArena3D() {
     inp.charging = false;
     inp.chargeTime = 0;
     inp.pendingPass = false;
+    inp.pendingPassLob = false;
+    inp.pendingLowCross = false;
     inp.pendingThrough = false;
     inp.pendingSwitch = false;
     inp.pendingTackle = false;
@@ -491,6 +503,60 @@ export function TarkamArena3D() {
       }
     }
   }, [paused, phase]);
+
+  useEffect(() => {
+    let timer = 0;
+    let active = true;
+    const poll = () => {
+      if (!active) return;
+      const pad = Array.from(navigator.getGamepads?.() ?? []).find((candidate) => candidate?.connected) ?? null;
+      setGamepadConnected(Boolean(pad));
+      const inp = inputRef.current;
+      if (pad && flagsRef.current.phase !== 'MENU' && flagsRef.current.phase !== 'ENDED' && !flagsRef.current.paused) {
+        const axis = (value: number) => Math.abs(value) < 0.16 ? 0 : value;
+        inp.joyX = axis(pad.axes[0] ?? 0);
+        inp.joyY = axis(pad.axes[1] ?? 0);
+        const layout = gamepadLayout === 'classic'
+          ? { pass: 2, shoot: 0, through: 3, skill: 1, switch: 4, sprint: 5, press: 6, tackle: 7 }
+          : gamepadLayout === 'traditional'
+            ? { pass: 0, shoot: 2, through: 1, skill: 3, switch: 4, sprint: 5, press: 6, tackle: 7 }
+            : { pass: 0, shoot: 1, through: 2, skill: 3, switch: 4, sprint: 5, press: 6, tackle: 7 };
+        const held = (index: number) => Boolean(pad.buttons[index]?.pressed);
+        const pressed = (index: number) => held(index) && !gamepadButtonsRef.current[index];
+        if (pressed(layout.pass)) inp.pendingPass = true;
+        if (pressed(layout.through)) inp.pendingThrough = true;
+        if (pressed(layout.skill)) {
+          if (inp.teamHasBall) inp.pendingSkill = true;
+          else inp.teamPressBtn = true;
+        }
+        if (pressed(layout.switch) && !inp.teamHasBall) inp.pendingSwitch = true;
+        inp.sprintBtn = held(layout.sprint);
+        inp.pressBtn = !inp.teamHasBall && held(layout.press);
+        if (held(layout.shoot) && !inp.gamepadShootHeld && inp.teamHasBall) {
+          inp.charging = true;
+          inp.chargeTime = 0;
+        } else if (!held(layout.shoot) && inp.gamepadShootHeld && inp.charging) {
+          inp.pendingKick = true;
+          inp.kickRatio = Math.min(1, inp.chargeTime / SHOT_MAX_CHARGE);
+          inp.charging = false;
+          inp.chargeTime = 0;
+        }
+        inp.gamepadShootHeld = held(layout.shoot);
+        if (pressed(layout.tackle) && !inp.teamHasBall) inp.pendingTackle = true;
+        gamepadButtonsRef.current = pad.buttons.map((button) => Boolean(button.pressed));
+      } else {
+        inp.joyX = 0; inp.joyY = 0; inp.sprintBtn = false; inp.pressBtn = false;
+        inp.gamepadShootHeld = false; gamepadButtonsRef.current = [];
+      }
+      timer = window.setTimeout(poll, 50);
+    };
+    poll();
+    const onConnect = () => setGamepadConnected(true);
+    const onDisconnect = () => { setGamepadConnected(false); gamepadButtonsRef.current = []; clearHeldInputs(); };
+    window.addEventListener('gamepadconnected', onConnect);
+    window.addEventListener('gamepaddisconnected', onDisconnect);
+    return () => { active = false; window.clearTimeout(timer); window.removeEventListener('gamepadconnected', onConnect); window.removeEventListener('gamepaddisconnected', onDisconnect); };
+  }, [gamepadLayout]);
 
   useEffect(() => {
     tarkamAudio.muted = muted;
@@ -1789,7 +1855,7 @@ export function TarkamArena3D() {
     };
 
     // Physics-calibrated real soccer passing (drag-matched speed + lane check + auto-loft + receiver lock!)
-    const performPass = (p: PlayerEntity, aimX?: number, aimZ?: number) => {
+    const performPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false, forceLow = false) => {
       if (p.stunTimer > 0 || curPhase !== 'PLAYING') return;
       if (performHeader(p, 'pass', aimX, aimZ)) return;
       const canKickLoose = !ball.owner && ball.pos.y <= 1.65 && p.pos.distanceTo(ball.pos) < 2.45;
@@ -1803,7 +1869,7 @@ export function TarkamArena3D() {
         if (bestMate) {
           const rawDist = Math.hypot(bestMate.pos.x - ball.pos.x, bestMate.pos.z - ball.pos.z);
           const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, bestMate.pos.x, bestMate.pos.z);
-          const loftPass = rawDist > 16.5 || blocked;
+          const loftPass = !forceLow && (forceLob || rawDist > 16.5 || blocked);
           // Calibrated against actual ball ground friction (1.28 * v * dt) + quadratic air drag (0.02 * v^2 * dt)
           const groundV0 = THREE.MathUtils.clamp(4.6 + rawDist * 1.12, 8.0, 21.8);
           const passSpd = loftPass ? THREE.MathUtils.clamp(rawDist * 0.88 + 5.2, 11.4, 21.0) : groundV0;
@@ -2650,10 +2716,14 @@ export function TarkamArena3D() {
           if (activePlayer) {
             if (inputRef.current.pendingPass) {
               inputRef.current.pendingPass = false;
+              const passAsLob = inputRef.current.pendingPassLob;
+              const passAsLowCross = inputRef.current.pendingLowCross;
+              inputRef.current.pendingPassLob = false;
+              inputRef.current.pendingLowCross = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                performPass(activePlayer, earlyInX, earlyInY);
+                performPass(activePlayer, earlyInX, earlyInY, passAsLob, passAsLowCross);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'ground';
@@ -2763,7 +2833,7 @@ export function TarkamArena3D() {
           inY /= inLen;
         }
         const wantSprintBtn =
-          inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || inLen >= 0.92;
+          inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || (controlMode === 'three' && inLen >= 0.92);
 
         // Determine defending pressing states & 2nd-defender presser (PRES 2)
         const curTeamHasBall = ball.owner?.teamId === 0;
@@ -4033,6 +4103,15 @@ export function TarkamArena3D() {
     inputRef.current.charging = true;
     inputRef.current.chargeTime = 0;
   };
+  const getSwipeDirection = (start: { x: number; y: number } | null, x: number, y: number) => {
+    if (!start) return 'tap';
+    const dx = x - start.x;
+    const dy = y - start.y;
+    if (Math.hypot(dx, dy) < 28) return 'tap';
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+    return dy > 0 ? 'down' : 'up';
+  };
+
   const releaseShotCharge = () => {
     if (inputRef.current.charging) {
       if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
@@ -4542,7 +4621,7 @@ export function TarkamArena3D() {
                 inputRef.current.sprintBtn = false;
                 setSprintVisual(false);
               }}
-              className="absolute bottom-1.5 left-0 w-[56px] h-[56px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+              className={`absolute bottom-1.5 left-0 w-[56px] h-[56px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer ${controlMode === 'three' ? 'hidden' : ''}`}
               style={{
                 borderColor: 'rgba(255,255,255,0.5)',
                 backgroundColor: 'rgba(20,23,21,0.68)',
@@ -4561,10 +4640,17 @@ export function TarkamArena3D() {
               <button
                 type="button"
                 title="Umpan terobosan (Q / U)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
-                  inputRef.current.pendingThrough = true;
+                  throughGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerUp={(e) => {
+                  const direction = getSwipeDirection(throughGestureRef.current, e.clientX, e.clientY);
+                  throughGestureRef.current = null;
+                  if (direction === 'left' || direction === 'right') inputRef.current.pendingPass = true;
+                  else inputRef.current.pendingThrough = true;
+                }}
+                onPointerCancel={() => { throughGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
               >
                 <Send className="w-4 h-4 text-[#8FE0B9]" />
@@ -4596,10 +4682,18 @@ export function TarkamArena3D() {
               <button
                 type="button"
                 title="Oper pendek (Space)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
-                  inputRef.current.pendingPass = true;
+                  passGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerUp={(e) => {
+                  const direction = getSwipeDirection(passGestureRef.current, e.clientX, e.clientY);
+                  passGestureRef.current = null;
+                  inputRef.current.pendingPass = true;
+                  if (direction === 'up') inputRef.current.pendingPassLob = true;
+                  if (direction === 'left') inputRef.current.pendingLowCross = true;
+                }}
+                onPointerCancel={() => { passGestureRef.current = null; }}
                 className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 border-[#55C78E]/95 bg-[#112A1F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
               >
                 <Footprints className="w-5 h-5 text-[#74E3B0]" />
@@ -4733,6 +4827,30 @@ export function TarkamArena3D() {
                 <span className="relative text-[11px] font-extrabold tracking-wide leading-none mt-1">TEKEL</span>
               </button>
             </div>
+          </div>
+
+          <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1">
+            <button type="button" onClick={() => setShowControlSettings((v) => !v)} className="px-3 py-1.5 rounded-md border border-[#6B5840] bg-[#181614]/95 text-[10px] font-bold text-[#F2C14E] shadow-lg">⚙ KONTROL</button>
+            {showControlSettings && (
+              <div className="w-[min(290px,88vw)] rounded-lg border border-[#514335] bg-[#171310]/96 p-3 shadow-2xl space-y-3">
+                <div>
+                  <p className="text-[10px] text-[#A89F94] mb-1">TIPE KONTROL</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button type="button" onClick={() => setControlMode('three')} className={`rounded px-2 py-2 text-xs ${controlMode === 'three' ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}>3 Tombol</button>
+                    <button type="button" onClick={() => setControlMode('four')} className={`rounded px-2 py-2 text-xs ${controlMode === 'four' ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}>4 Tombol</button>
+                  </div>
+                  <p className="text-[9px] text-[#A89F94] mt-1">3 tombol: dorong joystick hingga penuh untuk sprint. 4 tombol: gunakan tombol LARI.</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#A89F94] mb-1">LAYOUT GAMEPAD</p>
+                  <select value={gamepadLayout} onChange={(e) => setGamepadLayout(e.target.value as typeof gamepadLayout)} className="w-full rounded bg-[#29231D] border border-[#514335] px-2 py-2 text-xs text-white">
+                    <option value="default">Default</option><option value="traditional">Tradisional</option><option value="classic">Klasik</option>
+                  </select>
+                  <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
+                </div>
+                <p className="text-[9px] text-[#A89F94]">Geser OPER ke atas: umpan lambung. Geser ke kiri: umpan silang rendah. Geser TEROBOS: variasi operan.</p>
+              </div>
+            )}
           </div>
 
           {/* Collapsible Camera & Settings Dock */}
