@@ -1971,9 +1971,15 @@ export function TarkamArena3D() {
         const dirX = hasAim ? aimX! / aimLen : p.facing.x;
         const dirZ = hasAim ? aimZ! / aimLen : p.facing.z;
 
-        const bestMate = hasAim
-          ? findBestPassMate(p, dirX, dirZ, false)
-          : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
+        // A deliberate pass aimed out over a nearby touchline is a clearance,
+        // not an assisted pass redirected toward an infield teammate.
+        const sendOutForThrowIn =
+          hasAim && Math.abs(p.pos.z) >= PITCH_HALF_W - 8.0 && dirZ * p.pos.z > 0.35;
+        const bestMate = sendOutForThrowIn
+          ? null
+          : hasAim
+            ? findBestPassMate(p, dirX, dirZ, false)
+            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         passRecvTarget = null;
         passRecvTimer = 0;
@@ -2035,7 +2041,9 @@ export function TarkamArena3D() {
             matchStats.passes++;
           }
         } else {
-          kickBall(_vA.set(dirX, 0, dirZ), 12.2, 0.18, p, false, false);
+          // Give an intentional touchline clearance enough pace to cross the
+          // whole ball beyond the line and award the opponent a throw-in.
+          kickBall(_vA.set(dirX, 0, dirZ), sendOutForThrowIn ? 18.0 : 12.2, 0.18, p, false, false);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.55);
         }
@@ -3106,7 +3114,7 @@ export function TarkamArena3D() {
             p.knockback.multiplyScalar(Math.exp(-5.8 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.6, PITCH_HALF_L - 0.6);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.6, PITCH_HALF_W - 0.6);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
             p.stunGroup.visible = true;
             p.stunGroup.rotation.y += dt * 7;
             if (p.rigged) {
@@ -3129,7 +3137,7 @@ export function TarkamArena3D() {
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
             if (!p.rigged && p.visual) {
               p.visual.bodyTilt.rotation.x = -0.78;
             }
@@ -3587,7 +3595,7 @@ export function TarkamArena3D() {
             p.pos.x += (p.vel.x + p.knockback.x) * dt;
             p.pos.z += (p.vel.z + p.knockback.z) * dt;
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
 
             const moveSpd = Math.hypot(p.vel.x, p.vel.z);
             if (sprinting && dustCooldown <= 0 && moveSpd > 7.2) {
@@ -3816,9 +3824,9 @@ export function TarkamArena3D() {
                 const nx = dx / d;
                 const nz = dz / d;
                 a.pos.x = THREE.MathUtils.clamp(a.pos.x - nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+                a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
                 b.pos.x = THREE.MathUtils.clamp(b.pos.x + nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                b.pos.z = THREE.MathUtils.clamp(b.pos.z + nz * push, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+                b.pos.z = THREE.MathUtils.clamp(b.pos.z + nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
                 a.rootObj.position.set(a.pos.x, a.pos.y, a.pos.z);
                 b.rootObj.position.set(b.pos.x, b.pos.y, b.pos.z);
               }
@@ -3841,6 +3849,24 @@ export function TarkamArena3D() {
           ball.pos.z = THREE.MathUtils.lerp(ball.pos.z, anchorZ, ballAlpha);
           ball.pos.y = THREE.MathUtils.lerp(ball.pos.y, BALL_RADIUS, 1 - Math.exp(-16 * dt));
           ball.vel.copy(ball.owner.vel);
+          // A player may carry the ball beyond the touchline. The restart is
+          // awarded only once the entire ball has crossed the line.
+          if (
+            curPhase === 'PLAYING' &&
+            outGraceTimer <= 0 &&
+            Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS
+          ) {
+            const lastTouchTeam = ball.owner.teamId;
+            const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
+            triggerOutRestart(
+              'THROW_IN',
+              'LEMPARAN KE DALAM',
+              `Throw-in untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[lastTouchTeam === 0 ? 1 : 0]}`,
+              THREE.MathUtils.clamp(ball.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
+              sideZ,
+              lastTouchTeam === 0 ? 1 : 0
+            );
+          }
           ballMesh.rotation.x += ball.vel.z * dt * 4.1;
           ballMesh.rotation.z -= ball.vel.x * dt * 4.1;
         } else if (curPhase === 'PLAYING' || curPhase === 'GOAL') {
@@ -3987,7 +4013,7 @@ export function TarkamArena3D() {
           }
 
           // Aturan OUT: Lemparan ke dalam asli (overhead throw-in), Tendangan Gawang & Sudut
-          if (curPhase === 'PLAYING' && outGraceTimer <= 0 && Math.abs(ball.pos.z) > PITCH_HALF_W + 0.14) {
+          if (curPhase === 'PLAYING' && outGraceTimer <= 0 && Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS) {
             const nextTeam: 0 | 1 = ball.lastTeamTouch === 0 ? 1 : 0;
             const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
             triggerOutRestart(
@@ -3998,7 +4024,7 @@ export function TarkamArena3D() {
               sideZ,
               nextTeam
             );
-          } else if (curPhase === 'PLAYING' && outGraceTimer <= 0 && !inGoalMouthZ && Math.abs(ball.pos.x) > PITCH_HALF_L + 0.2) {
+          } else if (curPhase === 'PLAYING' && outGraceTimer <= 0 && !inGoalMouthZ && Math.abs(ball.pos.x) > PITCH_HALF_L + BALL_RADIUS) {
             const sideLeft = ball.pos.x < 0;
             const defenderTeam: 0 | 1 = sideLeft ? 0 : 1;
             const attackerTeam: 0 | 1 = sideLeft ? 1 : 0;
