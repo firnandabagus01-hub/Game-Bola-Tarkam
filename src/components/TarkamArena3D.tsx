@@ -3099,26 +3099,42 @@ export function TarkamArena3D() {
             } else {
               p.aiState = 'SUPPORT_SPACE';
               const teamAttacking = Boolean(ball.owner && ball.owner.teamId === p.teamId);
-              // Smart Tarkam 5v5 positioning: Bek hold defensive line, Penyerang attack open lanes!
-              let bias = 0;
-              let ballFollowX = 0.3;
-              let ballFollowZ = 0.32;
-              if (p.role === 'DEFENDER') {
-                bias = teamAttacking ? 2.4 : -3.4;
-                ballFollowX = 0.24;
-                ballFollowZ = 0.28;
-              } else {
-                bias = teamAttacking ? 6.2 : -0.6;
-                ballFollowX = 0.38;
-                ballFollowZ = 0.3;
+              // Role-aware shape: defenders protect the space behind the ball;
+              // strikers stay higher as an outlet instead of collapsing into midfield.
+              const isDefender = p.role === 'DEFENDER';
+              const bias = isDefender
+                ? teamAttacking ? 1.8 : -4.6
+                : teamAttacking ? 7.0 : 0.4;
+              const ballFollowX = isDefender
+                ? teamAttacking ? 0.2 : 0.16
+                : teamAttacking ? 0.38 : 0.2;
+              const ballFollowZ = isDefender ? 0.22 : 0.16;
+
+              let tx = p.homeAnchor.x + attackDir * bias + ball.pos.x * ballFollowX;
+              let tz = p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
+
+              // Local teammate separation prevents support players stacking on one point.
+              // The force fades smoothly with distance and never affects the controlled player.
+              let separateX = 0;
+              let separateZ = 0;
+              for (const mate of players) {
+                if (mate.teamId !== p.teamId || mate === p || mate.stunTimer > 0) continue;
+                const sx = p.pos.x - mate.pos.x;
+                const sz = p.pos.z - mate.pos.z;
+                const sd = Math.hypot(sx, sz);
+                if (sd > 0.01 && sd < 5.2) {
+                  const force = ((5.2 - sd) / 5.2) * 2.6;
+                  separateX += (sx / sd) * force;
+                  separateZ += (sz / sd) * force;
+                }
               }
-              const tx = THREE.MathUtils.clamp(
-                p.homeAnchor.x + attackDir * bias + ball.pos.x * ballFollowX,
+              tx = THREE.MathUtils.clamp(
+                tx + separateX,
                 -PITCH_HALF_L + 2.8,
                 PITCH_HALF_L - 2.8
               );
-              const tz = THREE.MathUtils.clamp(
-                p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ,
+              tz = THREE.MathUtils.clamp(
+                tz + separateZ,
                 -PITCH_HALF_W + 1.8,
                 PITCH_HALF_W - 1.8
               );
