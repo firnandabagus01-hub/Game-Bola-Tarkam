@@ -1780,12 +1780,27 @@ export function TarkamArena3D() {
         let mate: PlayerEntity | null = null;
         let bestSc = -Infinity;
         for (const m of players) {
-          if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
-          const dist = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
+          if (m.teamId !== p.teamId || m === p || m.stunTimer > 0 || m.role === 'KEEPER') continue;
+          const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.28, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.28, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const dx = leadX - p.pos.x;
+          const dz = leadZ - p.pos.z;
+          const dist = Math.hypot(dx, dz);
           if (dist < 2.2 || dist > 20) continue;
-          const align = ((m.pos.x - p.pos.x) * dxA + (m.pos.z - p.pos.z) * dzA) / dist;
-          if (align > bestSc) {
-            bestSc = align;
+          const align = (dx * dxA + dz * dzA) / dist;
+          // A directional header must not select a teammate behind the passer.
+          if (align < -0.05) continue;
+          let minOppDist = 12;
+          for (const opp of players) {
+            if (opp.teamId === p.teamId) continue;
+            const od = Math.hypot(opp.pos.x - leadX, opp.pos.z - leadZ);
+            if (od < minOppDist) minOppDist = od;
+          }
+          if (minOppDist < 1.8) continue;
+          const lanePenalty = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, leadX, leadZ) ? 0.85 : 0;
+          const score = align * 2.2 + Math.min(7, minOppDist) * 0.22 - dist * 0.035 - lanePenalty;
+          if (score > bestSc) {
+            bestSc = score;
             mate = m;
           }
         }
