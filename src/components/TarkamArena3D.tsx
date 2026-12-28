@@ -5116,7 +5116,7 @@ export function TarkamArena3D() {
               {/* OPER (bottom-middle arc) */}
               <button
                 type="button"
-                title="Oper pendek (Space)"
+                title="OPER: tap = umpan terarah • ↑ lambung • ↓ one-two • ← crossing rendah • → arah umpan"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -5145,12 +5145,14 @@ export function TarkamArena3D() {
               >
                 <Footprints className="w-5 h-5 text-[#74E3B0]" />
                 <span className="text-[10px] font-bold tracking-wide leading-none mt-0.5">OPER</span>
+                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">↑ LAMBUNG · ↓ 1-2</span>
+                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">← CROSS · → ARAH</span>
               </button>
 
               {/* TEMBAK (primary large bottom-right, hold-to-charge) */}
               <button
                 type="button"
-                title="Tap/tahan: tembak • geser atas: cungkil • geser bawah: mendatar"
+                title="Tap/tahan: tembak normal • ↑ cungkil • ↓ mendatar • ←/→ arahkan"
                 onPointerDown={startShotCharge}
                 onPointerUp={releaseShotCharge}
                 onPointerLeave={releaseShotCharge}
@@ -5166,7 +5168,8 @@ export function TarkamArena3D() {
                 <span ref={shotLabelRef} className="relative text-[11px] font-extrabold tracking-wide leading-none mt-1">
                   TEMBAK
                 </span>
-                <span className="relative text-[7px] font-semibold opacity-80">↑ CUNGKIL · ↓ DATAR</span>
+                <span className="relative text-[6px] font-semibold opacity-85 whitespace-nowrap">↑ CUNGKIL · ↓ DATAR</span>
+                <span className="relative text-[6px] font-semibold opacity-75">← / → ARAH</span>
               </button>
             </div>
 
@@ -5268,11 +5271,17 @@ export function TarkamArena3D() {
                   setPressVisual(false);
                 }}
                 onPointerLeave={() => {
+                  pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
+                  inputRef.current.sprintBtn = false;
+                  setSprintVisual(false);
                   setPressVisual(false);
                 }}
                 onPointerCancel={() => {
+                  pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
+                  inputRef.current.sprintBtn = false;
+                  setSprintVisual(false);
                   setPressVisual(false);
                 }}
                 className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
@@ -5350,7 +5359,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: geser ke arah rekan untuk mengarahkan umpan; atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: geser ke ruang yang dituju; atas/bawah = lambung. TEMBAK: geser untuk arahkan. TEKAN: kiri/kanan = match-up. GANTI: geser pilih pemain. JURUS: atas rainbow, bawah roulette, kiri step-over, kanan elastico.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: tap untuk umpan terarah; ↑ lambung, ↓ one-two, ← crossing rendah, → arah umpan. TEMBAK: tap/tahan untuk tembakan normal; ↑ cungkil, ↓ mendatar, ←/→ arah tembakan. TEROBOS: geser ke ruang tujuan; atas/bawah = lambung. TEKAN: tahan untuk lari + pressing; geser kiri/kanan untuk match-up. GANTI: geser untuk memilih pemain. JURUS: ↑ rainbow, ↓ roulette, ← step-over, → elastico.</p>
               </div>
             )}
           </div>
