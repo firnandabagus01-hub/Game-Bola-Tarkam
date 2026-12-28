@@ -231,7 +231,7 @@ export function TarkamArena3D() {
   const [teamPreset, setTeamPreset] = useState<TeamPreset>('kampung');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('maghrib');
   const [camPreset, setCamPreset] = useState<CamPreset>('broadcast');
-  const [matchDuration, setMatchDuration] = useState<60 | 90 | 120>(90);
+  const [matchDuration, setMatchDuration] = useState<180 | 240 | 300>(240);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(1);
   const [selectedSkill, setSelectedSkill] = useState<TarkamSkillId>('rainbow_flick');
   const [matchHalf, setMatchHalf] = useState<1 | 2>(1);
@@ -436,7 +436,7 @@ export function TarkamArena3D() {
     timeOfDay: 'maghrib' as TimeOfDay,
     teamPreset: 'kampung' as TeamPreset,
     camPreset: 'broadcast' as CamPreset,
-    matchDuration: 90 as 60 | 90 | 120,
+    matchDuration: 240 as 180 | 240 | 300,
     format: '5v5' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
     selectedSkill: 'rainbow_flick' as TarkamSkillId,
@@ -1813,13 +1813,7 @@ export function TarkamArena3D() {
           ball.passer = p;
           passRecvTarget = mate;
           passRecvTimer = Math.max(1.0, d / spd + 0.65);
-          if (p.teamId === 0) {
-            assignControlled(mate);
-            inputRef.current.joyX = 0;
-            inputRef.current.joyY = 0;
-            inputRef.current.sprintBtn = false;
-            switchGraceTimer = 0.34;
-          }
+
         } else {
           ball.vel.set(dxA * 10.5, 1.6, dzA * 10.5);
         }
@@ -1989,7 +1983,7 @@ export function TarkamArena3D() {
           const loftPass = !forceLow && (forceLob || rawDist > 20.5 || blocked);
           // Pass power is calibrated for the actual ground-friction and air-drag integrator.
           // Keep ordinary passes low; use a controlled loft only for long or blocked lanes.
-          const groundV0 = THREE.MathUtils.clamp(6.8 + rawDist * 1.08, 11.0, 30.5);
+          const groundV0 = THREE.MathUtils.clamp(3.0 + rawDist * 1.2, 8.5, 30.5);
           const passSpd = loftPass ? THREE.MathUtils.clamp(8.2 + rawDist * 0.92, 15.0, 30.5) : groundV0;
           const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
           const flightT = THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25);
@@ -2016,13 +2010,22 @@ export function TarkamArena3D() {
           if (dist > 0.1) toMate.normalize();
           else toMate.set(dirX, 0, dirZ);
 
-          const lift = loftPass ? THREE.MathUtils.clamp(1.8 + rawDist * 0.10, 2.4, 4.8) : 0.12;
-          kickBall(toMate, passSpd, lift, p, false, false);
+          const targetDist = Math.max(0.1, dist);
+          const tunedPassSpd = loftPass
+            ? THREE.MathUtils.clamp(8.2 + targetDist * 0.92, 15.0, 30.5)
+            : THREE.MathUtils.clamp(3.0 + targetDist * 1.2, 8.5, 30.5);
+          const tunedFlightT = THREE.MathUtils.clamp(
+            targetDist / Math.max(7.0, tunedPassSpd * (loftPass ? 0.78 : 0.72)),
+            0.18,
+            1.25
+          );
+          const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.12;
+          kickBall(toMate, tunedPassSpd, lift, p, false, false);
           spawnThroughRing(leadX, leadZ);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.72);
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(1.25, flightT + 0.9);
+          passRecvTimer = Math.max(1.25, tunedFlightT + 0.9);
           if (oneTwo) {
             p.oneTwoReturnAnchor.copy(p.homeAnchor);
             p.homeAnchor.set(
@@ -2033,11 +2036,6 @@ export function TarkamArena3D() {
             p.oneTwoRunTimer = 1.8;
           }
           if (p.teamId === 0) {
-            assignControlled(bestMate);
-            inputRef.current.joyX = 0;
-            inputRef.current.joyY = 0;
-            inputRef.current.sprintBtn = false;
-            switchGraceTimer = 0.34;
             matchStats.passes++;
           }
         } else {
@@ -2128,13 +2126,6 @@ export function TarkamArena3D() {
         }
         if (p.teamId === 0) {
           matchStats.passes++;
-          if (bestMate) {
-            assignControlled(bestMate);
-            inputRef.current.joyX = 0;
-            inputRef.current.joyY = 0;
-            inputRef.current.sprintBtn = false;
-            switchGraceTimer = 0.38;
-          }
         }
         tarkamAudio.playPass();
         emitCommentary('through', p.kidName);
@@ -3341,13 +3332,7 @@ export function TarkamArena3D() {
                   passRecvTarget = openMate;
                   // Keep the keeper's intended receiver committed for the full aerial/ground pass window.
                   passRecvTimer = Math.max(1.25, flightT + 0.9);
-                  if (p.teamId === 0) {
-                     assignControlled(openMate);
-                     inputRef.current.joyX = 0;
-                     inputRef.current.joyY = 0;
-                     inputRef.current.sprintBtn = false;
-                     switchGraceTimer = 0.34;
-                   }
+
                 } else {
                   kickBall(_vA.set(attackDir, 0, (Math.random() - 0.5) * 0.5), 17.5, 2.8, p, false, false);
                   ball.passer = p;
@@ -3410,13 +3395,7 @@ export function TarkamArena3D() {
                   ball.passer = p;
                   passRecvTarget = mate;
                   passRecvTimer = Math.max(1.1, fT + 0.75);
-                  if (p.teamId === 0) {
-                    assignControlled(mate);
-                    inputRef.current.joyX = 0;
-                    inputRef.current.joyY = 0;
-                    inputRef.current.sprintBtn = false;
-                    switchGraceTimer = 0.34;
-                  }
+
                   p.aiKickCd = isEnemy ? 1.35 : 0.85;
                   tarkamAudio.playPass();
                 } else if (d > 0.4) {
@@ -3586,8 +3565,8 @@ export function TarkamArena3D() {
 
             const speedMult = ball.owner === p ? 0.9 : 1.0;
             const chargeMult = p.isControlled && inputRef.current.charging ? 0.68 : 1.0;
-            const targetSpd = (sprinting ? 9.5 : 7.0) * speedMult * chargeMult * aiDiffMult;
-            const damping = dirX !== 0 || dirZ !== 0 ? 10.5 : 8.5;
+            const targetSpd = (sprinting ? 8.0 : 5.9) * speedMult * chargeMult * aiDiffMult;
+            const damping = dirX !== 0 || dirZ !== 0 ? 9.2 : 7.5;
             const velAlpha = 1 - Math.exp(-damping * dt);
             p.vel.x = THREE.MathUtils.lerp(p.vel.x, dirX * targetSpd, velAlpha);
             p.vel.z = THREE.MathUtils.lerp(p.vel.z, dirZ * targetSpd, velAlpha);
@@ -4533,7 +4512,7 @@ export function TarkamArena3D() {
                 <button
                   type="button"
                   onClick={() =>
-                    setMatchDuration((d) => (d === 60 ? 90 : d === 90 ? 120 : 60))
+                    setMatchDuration((d) => (d === 180 ? 240 : d === 240 ? 300 : 180))
                   }
                   className="py-2 rounded-md border border-[#332C26] bg-[#1D1916] font-mono font-semibold text-[#F3EFE8] hover:border-[#F2C14E]/60 cursor-pointer tabular-nums"
                 >
