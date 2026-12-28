@@ -1822,20 +1822,25 @@ export function TarkamArena3D() {
       let bestScore = -Infinity;
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) continue;
-        const dx = m.pos.x - p.pos.x;
-        const dz = m.pos.z - p.pos.z;
+        // Evaluate where a moving teammate is likely to arrive, not only their current feet.
+        const leadT = 0.32;
+        const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+        const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+        const dx = targetX - p.pos.x;
+        const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
         if (dist < 3.8 || dist > 23.5) continue;
         const forwardGain = dx * attackDir;
         if (forwardGain < -1.5) continue;
-        // Measure space around receiver
+        // Measure opponent pressure and passing-lane safety at the predicted arrival point.
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
-          const od = Math.hypot(opp.pos.x - m.pos.x, opp.pos.z - m.pos.z);
+          const od = Math.hypot(opp.pos.x - targetX, opp.pos.z - targetZ);
           if (od < minOppDist) minOppDist = od;
         }
-        const score = forwardGain * 0.48 + Math.min(7.5, minOppDist) * 1.05 - dist * 0.28;
+        const lanePenalty = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ) ? 1.35 : 0;
+        const score = forwardGain * 0.48 + Math.min(7.5, minOppDist) * 1.05 - dist * 0.28 - lanePenalty;
         if (score > bestScore && minOppDist > 2.4) {
           bestScore = score;
           best = m;
