@@ -243,7 +243,25 @@ export function TarkamArena3D() {
   const [gamepadLayout, setGamepadLayout] = useState<'default' | 'traditional' | 'classic'>('default');
   const [gamepadConnected, setGamepadConnected] = useState(false);
   const [showControlSettings, setShowControlSettings] = useState(false);
+  const [controlButtonScale, setControlButtonScale] = useState(1);
+  const [controlSpacingScale, setControlSpacingScale] = useState(1);
   const [modelsReady, setModelsReady] = useState(Boolean(getLoadedRiggedGltfs()));
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('tarkam-control-layout-v1');
+      if (saved) {
+        const value = JSON.parse(saved) as { button?: number; spacing?: number };
+        if (typeof value.button === 'number' && Number.isFinite(value.button)) setControlButtonScale(THREE.MathUtils.clamp(value.button, 0.8, 1.25));
+        if (typeof value.spacing === 'number' && Number.isFinite(value.spacing)) setControlSpacingScale(THREE.MathUtils.clamp(value.spacing, 0.8, 1.25));
+      }
+    } catch { /* Ignore invalid local control preferences. */ }
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem('tarkam-control-layout-v1', JSON.stringify({ button: controlButtonScale, spacing: controlSpacingScale })); }
+    catch { /* Controls remain usable when storage is unavailable. */ }
+  }, [controlButtonScale, controlSpacingScale]);
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
@@ -4736,7 +4754,7 @@ export function TarkamArena3D() {
             </button>
 
             {/* Attack Cluster (permanently mounted, toggled via DOM ref!) */}
-            <div ref={attackClusterRef} className="hidden absolute inset-0 pointer-events-none [&>button]:pointer-events-auto">
+            <div ref={attackClusterRef} style={{ zoom: controlSpacingScale, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="hidden absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
               {/* TEROBOS (upper-left arc) */}
               <button
                 type="button"
@@ -4847,7 +4865,7 @@ export function TarkamArena3D() {
             </div>
 
             {/* Defense Cluster (permanently mounted, toggled via DOM ref!) */}
-            <div ref={defenseClusterRef} className="absolute inset-0 pointer-events-none [&>button]:pointer-events-auto">
+            <div ref={defenseClusterRef} style={{ zoom: controlSpacingScale, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
               {/* GANTI (upper-left arc) */}
               <button
                 type="button"
@@ -4992,6 +5010,21 @@ export function TarkamArena3D() {
                     <button type="button" onClick={() => setControlMode('four')} className={`rounded px-2 py-2 text-xs ${controlMode === 'four' ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}>4 Tombol</button>
                   </div>
                   <p className="text-[9px] text-[#A89F94] mt-1">3 tombol: dorong joystick hingga penuh untuk sprint. 4 tombol: gunakan tombol LARI.</p>
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="tarkam-button-scale" className="text-[10px] text-[#A89F94]">UKURAN TOMBOL</label>
+                    <span className="text-[10px] text-[#F2C14E]">{Math.round(controlButtonScale * 100)}%</span>
+                  </div>
+                  <input id="tarkam-button-scale" type="range" min="0.8" max="1.25" step="0.05" value={controlButtonScale} onChange={(e) => setControlButtonScale(Number(e.target.value))} className="w-full accent-[#F2C14E]" />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="tarkam-control-spacing" className="text-[10px] text-[#A89F94]">JARAK ANTAR TOMBOL</label>
+                    <span className="text-[10px] text-[#F2C14E]">{Math.round(controlSpacingScale * 100)}%</span>
+                  </div>
+                  <input id="tarkam-control-spacing" type="range" min="0.8" max="1.25" step="0.05" value={controlSpacingScale} onChange={(e) => setControlSpacingScale(Number(e.target.value))} className="w-full accent-[#F2C14E]" />
+                  <button type="button" onClick={() => { setControlButtonScale(1); setControlSpacingScale(1); }} className="mt-1 w-full rounded px-2 py-1.5 text-[10px] bg-[#29231D] text-[#CFC8BE]">Reset tata letak kontrol</button>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#A89F94] mb-1">POSISI JOYSTICK</p>
