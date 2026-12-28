@@ -106,6 +106,8 @@ interface PlayerEntity {
   vel: THREE.Vector3;
   facing: THREE.Vector3;
   homeAnchor: THREE.Vector3;
+  oneTwoReturnAnchor: THREE.Vector3;
+  oneTwoRunTimer: number;
   knockback: THREE.Vector3;
   stunTimer: number;
   slideTimer: number;
@@ -435,8 +437,10 @@ export function TarkamArena3D() {
     chargeTime: 0,
     pendingPass: false,
     pendingPassLob: false,
+    pendingOneTwo: false,
     pendingLowCross: false,
     pendingThrough: false,
+    pendingThroughLob: false,
     pendingSwitch: false,
     pendingTackle: false,
     pendingSkill: false,
@@ -464,8 +468,10 @@ export function TarkamArena3D() {
     inp.chargeTime = 0;
     inp.pendingPass = false;
     inp.pendingPassLob = false;
+    inp.pendingOneTwo = false;
     inp.pendingLowCross = false;
     inp.pendingThrough = false;
+    inp.pendingThroughLob = false;
     inp.pendingSwitch = false;
     inp.pendingTackle = false;
     inp.pendingSkill = false;
@@ -1378,6 +1384,8 @@ export function TarkamArena3D() {
             vel: new THREE.Vector3(),
             facing: new THREE.Vector3(attackDir, 0, 0),
             homeAnchor: startPos.clone(),
+            oneTwoReturnAnchor: startPos.clone(),
+            oneTwoRunTimer: 0,
             knockback: new THREE.Vector3(),
             stunTimer: 0,
             slideTimer: 0,
@@ -1474,6 +1482,8 @@ export function TarkamArena3D() {
           if (!p) continue;
           p.pos.set(f.x * attackDir, 0, f.z);
           p.homeAnchor.copy(p.pos);
+          p.oneTwoReturnAnchor.copy(p.pos);
+          p.oneTwoRunTimer = 0;
           p.vel.set(0, 0, 0);
           p.knockback.set(0, 0, 0);
           p.facing.set(attackDir, 0, 0);
