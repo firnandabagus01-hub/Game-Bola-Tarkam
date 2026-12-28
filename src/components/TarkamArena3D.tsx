@@ -1939,14 +1939,21 @@ export function TarkamArena3D() {
           const passSpd = loftPass ? THREE.MathUtils.clamp(8.2 + rawDist * 0.92, 15.0, 30.5) : groundV0;
           const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
           const flightT = THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25);
-          const leadFactor = loftPass ? 0.28 : 0.22;
+          // Lead the receiver farther when they are already moving into space.
+          // This targets the teammate's likely arrival point rather than their current feet.
+          const leadFactor = loftPass ? 0.52 : 0.46;
+          const leadTime = flightT * leadFactor;
+          const receiverLeadX = bestMate.vel.x * leadTime;
+          const receiverLeadZ = bestMate.vel.z * leadTime;
+          const receiverLeadLen = Math.hypot(receiverLeadX, receiverLeadZ);
+          const leadScale = receiverLeadLen > 4.2 ? 4.2 / receiverLeadLen : 1;
           const leadX = THREE.MathUtils.clamp(
-            bestMate.pos.x + bestMate.vel.x * (flightT * leadFactor),
+            bestMate.pos.x + receiverLeadX * leadScale,
             -PITCH_HALF_L + 1.0,
             PITCH_HALF_L - 1.0
           );
           const leadZ = THREE.MathUtils.clamp(
-            bestMate.pos.z + bestMate.vel.z * (flightT * leadFactor),
+            bestMate.pos.z + receiverLeadZ * leadScale,
             -PITCH_HALF_W + 1.0,
             PITCH_HALF_W - 1.0
           );
