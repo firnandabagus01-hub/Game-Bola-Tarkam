@@ -1797,7 +1797,13 @@ export function TarkamArena3D() {
           ball.passer = p;
           passRecvTarget = mate;
           passRecvTimer = Math.max(0.75, d / spd + 0.45);
-          if (p.teamId === 0) assignControlled(mate);
+          if (p.teamId === 0) {
+            assignControlled(mate);
+            inputRef.current.joyX = 0;
+            inputRef.current.joyY = 0;
+            inputRef.current.sprintBtn = false;
+            switchGraceTimer = 0.34;
+          }
         } else {
           ball.vel.set(dxA * 10.5, 1.6, dzA * 10.5);
         }
@@ -3263,7 +3269,13 @@ export function TarkamArena3D() {
                   ball.passer = p;
                   passRecvTarget = openMate;
                   passRecvTimer = Math.max(0.8, rawD / kSpd + 0.55);
-                  if (p.teamId === 0) assignControlled(openMate);
+                  if (p.teamId === 0) {
+                     assignControlled(openMate);
+                     inputRef.current.joyX = 0;
+                     inputRef.current.joyY = 0;
+                     inputRef.current.sprintBtn = false;
+                     switchGraceTimer = 0.34;
+                   }
                 } else {
                   kickBall(_vA.set(attackDir, 0, (Math.random() - 0.5) * 0.5), 17.5, 2.8, p, false, false);
                   ball.passer = p;
@@ -3322,6 +3334,13 @@ export function TarkamArena3D() {
                   ball.passer = p;
                   passRecvTarget = mate;
                   passRecvTimer = Math.max(0.75, fT + 0.55);
+                  if (p.teamId === 0) {
+                    assignControlled(mate);
+                    inputRef.current.joyX = 0;
+                    inputRef.current.joyY = 0;
+                    inputRef.current.sprintBtn = false;
+                    switchGraceTimer = 0.34;
+                  }
                   p.aiKickCd = isEnemy ? 1.35 : 0.85;
                   tarkamAudio.playPass();
                 } else if (d > 0.4) {
