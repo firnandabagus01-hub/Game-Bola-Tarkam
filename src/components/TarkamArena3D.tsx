@@ -3202,8 +3202,18 @@ export function TarkamArena3D() {
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
                 const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
-                const rx = ball.pos.x + ball.vel.x * travelTime;
-                const rz = ball.pos.z + ball.vel.z * travelTime;
+                // Keep the controlled receiver's interception point inside the playable pitch,
+                // matching the boundary handling used by the AI teammate chase path.
+                const rx = THREE.MathUtils.clamp(
+                  ball.pos.x + ball.vel.x * travelTime,
+                  -PITCH_HALF_L + 1.0,
+                  PITCH_HALF_L - 1.0
+                );
+                const rz = THREE.MathUtils.clamp(
+                  ball.pos.z + ball.vel.z * travelTime,
+                  -PITCH_HALF_W + 1.0,
+                  PITCH_HALF_W - 1.0
+                );
                 const dx = rx - p.pos.x;
                 const dz = rz - p.pos.z;
                 const d = Math.hypot(dx, dz);
