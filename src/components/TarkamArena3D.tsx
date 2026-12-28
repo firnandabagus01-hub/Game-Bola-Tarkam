@@ -473,6 +473,7 @@ export function TarkamArena3D() {
     switchAimZ: 0,
     pendingKick: false,
     kickRatio: 0,
+    shotMode: 'normal' as 'normal' | 'chip' | 'driven',
     shotAimX: 0,
     shotAimZ: 0,
     teamHasBall: false,
@@ -516,6 +517,7 @@ export function TarkamArena3D() {
     inp.switchAimZ = 0;
     inp.pendingKick = false;
     inp.kickRatio = 0;
+    inp.shotMode = 'normal';
     inp.shotAimX = 0;
     inp.shotAimZ = 0;
     joyPointerId.current = null;
@@ -2983,13 +2985,20 @@ export function TarkamArena3D() {
                     const dGoal = Math.hypot(goalX - ball.pos.x, -ball.pos.z);
                     const isLongAttempt = dGoal >= 14.5 && inputRef.current.kickRatio >= 0.55;
                     const maxSpd = isLongAttempt ? 31.0 : SHOT_MAX_SPEED;
-                    const spd = SHOT_MIN_SPEED + inputRef.current.kickRatio * (maxSpd - SHOT_MIN_SPEED);
-                    const lift = isLongAttempt
-                      ? 3.8 + inputRef.current.kickRatio * 3.0
-                      : 1.8 + inputRef.current.kickRatio * 3.8;
+                    const shotMode = inputRef.current.shotMode;
+                    const spd = SHOT_MIN_SPEED + inputRef.current.kickRatio * (maxSpd - SHOT_MIN_SPEED)
+                      + (shotMode === 'driven' ? 2.2 : 0);
+                    const lift = shotMode === 'chip'
+                      ? 6.4 + inputRef.current.kickRatio * 2.0
+                      : shotMode === 'driven'
+                        ? 0.55 + inputRef.current.kickRatio * 0.45
+                        : isLongAttempt
+                          ? 3.8 + inputRef.current.kickRatio * 3.0
+                          : 1.8 + inputRef.current.kickRatio * 3.8;
                     const shotAim = _vB.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
                     const shotDirection = shotAim.lengthSq() > 0.04 ? shotAim.normalize() : activePlayer.facing;
                     kickBall(shotDirection, spd, lift, activePlayer, true, true);
+                    inputRef.current.shotMode = 'normal';
                     inputRef.current.shotAimX = 0;
                     inputRef.current.shotAimZ = 0;
                     activePlayer.aiKickCd = 0.35;
@@ -3007,7 +3016,12 @@ export function TarkamArena3D() {
               const isLongAttempt = dGoal >= 14.5 && shotBufferRatio >= 0.55;
               const maxSpd = isLongAttempt ? 31.0 : SHOT_MAX_SPEED;
               const spd = SHOT_MIN_SPEED + shotBufferRatio * (maxSpd - SHOT_MIN_SPEED);
-              const lift = isLongAttempt ? 3.8 + shotBufferRatio * 3.0 : 1.8 + shotBufferRatio * 3.8;
+              const shotMode = inputRef.current.shotMode;
+              const lift = shotMode === 'chip'
+                ? 6.4 + shotBufferRatio * 2.0
+                : shotMode === 'driven'
+                  ? 0.55 + shotBufferRatio * 0.45
+                  : isLongAttempt ? 3.8 + shotBufferRatio * 3.0 : 1.8 + shotBufferRatio * 3.8;
               kickBall(activePlayer.facing, spd, lift, activePlayer, true, true);
               activePlayer.aiKickCd = 0.35;
             }
@@ -4444,9 +4458,11 @@ export function TarkamArena3D() {
   };
 
   const releaseShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e && shotGestureRef.current) {
-      const dx = e.clientX - shotGestureRef.current.x;
-      const dy = e.clientY - shotGestureRef.current.y;
+    const start = shotGestureRef.current;
+    const direction = getSwipeDirection(start, e?.clientX ?? start?.x ?? 0, e?.clientY ?? start?.y ?? 0);
+    if (e && start) {
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
       const length = Math.hypot(dx, dy);
       if (length >= 28) {
         inputRef.current.shotAimX = -dy / length;
@@ -4457,6 +4473,7 @@ export function TarkamArena3D() {
     if (inputRef.current.charging) {
       if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
         inputRef.current.pendingKick = true;
+        inputRef.current.shotMode = direction === 'up' ? 'chip' : direction === 'down' ? 'driven' : 'normal';
         inputRef.current.kickRatio = Math.min(1, inputRef.current.chargeTime / SHOT_MAX_CHARGE);
       }
       inputRef.current.charging = false;
@@ -5127,7 +5144,7 @@ export function TarkamArena3D() {
               {/* TEMBAK (primary large bottom-right, hold-to-charge) */}
               <button
                 type="button"
-                title="Tahan & lepas untuk menembak (K)"
+                title="Tap/tahan: tembak • geser atas: cungkil • geser bawah: mendatar"
                 onPointerDown={startShotCharge}
                 onPointerUp={releaseShotCharge}
                 onPointerLeave={releaseShotCharge}
@@ -5143,6 +5160,7 @@ export function TarkamArena3D() {
                 <span ref={shotLabelRef} className="relative text-[11px] font-extrabold tracking-wide leading-none mt-1">
                   TEMBAK
                 </span>
+                <span className="relative text-[7px] font-semibold opacity-80">↑ CUNGKIL · ↓ DATAR</span>
               </button>
             </div>
 
@@ -5223,6 +5241,8 @@ export function TarkamArena3D() {
                   e.currentTarget.setPointerCapture(e.pointerId);
                   pressGestureRef.current = { x: e.clientX, y: e.clientY };
                   inputRef.current.pressBtn = true;
+                  inputRef.current.sprintBtn = true;
+                  setSprintVisual(true);
                   setPressVisual(true);
                 }}
                 onPointerUp={(e) => {
@@ -5237,6 +5257,8 @@ export function TarkamArena3D() {
                   }
                   pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
+                  inputRef.current.sprintBtn = false;
+                  setSprintVisual(false);
                   setPressVisual(false);
                 }}
                 onPointerLeave={() => {
@@ -5257,7 +5279,7 @@ export function TarkamArena3D() {
                 <span ref={pressIconRef} style={{ color: '#F2C14E' }}>
                   <Shield className="w-5 h-5" />
                 </span>
-                <span className="text-[10px] font-bold tracking-wide leading-none mt-0.5">TEKAN</span>
+                <span className="text-[9px] font-bold tracking-wide leading-none mt-0.5">LARI + TEKAN</span>
               </button>
 
               {/* TEKEL / Slide Tackle (primary large bottom-right, tap) */}
