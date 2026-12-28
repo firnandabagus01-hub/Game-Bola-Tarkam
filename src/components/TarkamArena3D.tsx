@@ -3287,7 +3287,8 @@ export function TarkamArena3D() {
                   kickBall(toM, kSpd, 0.5, p, false, false);
                   ball.passer = p;
                   passRecvTarget = openMate;
-                  passRecvTimer = Math.max(0.8, rawD / kSpd + 0.55);
+                  // Keep the keeper's intended receiver committed for the full aerial/ground pass window.
+                  passRecvTimer = Math.max(1.25, flightT + 0.9);
                   if (p.teamId === 0) {
                      assignControlled(openMate);
                      inputRef.current.joyX = 0;
