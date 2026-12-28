@@ -75,7 +75,7 @@ const TACKLE_LUNGE_SPEED = 10.8;
 const TACKLE_REACH = 2.25;
 const PRESS_STEAL_REACH = 1.52;
 
-type Role = 'KEEPER' | 'DEFENDER' | 'WINGER' | 'STRIKER';
+type Role = 'KEEPER' | 'DEFENDER' | 'MIDFIELDER' | 'WINGER' | 'STRIKER';
 type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
 type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'ENDED';
 type TimeOfDay = 'maghrib' | 'sore' | 'siang';
@@ -1205,7 +1205,7 @@ export function TarkamArena3D() {
         return [
           { role: 'KEEPER', x: -28.4, z: 0.0 },
           { role: 'DEFENDER', x: -17.0, z: -7.8 },
-          { role: 'DEFENDER', x: -17.0, z: 7.8 },
+          { role: 'MIDFIELDER', x: -11.0, z: 1.5 },
           { role: 'WINGER', x: -7.2, z: -12.0 },
           { role: 'STRIKER', x: -5.6, z: 4.8 },
         ];
@@ -1887,7 +1887,9 @@ export function TarkamArena3D() {
         const keeperPenalty = m.role === 'KEEPER' ? (keeperEmergency ? 1.6 : 9.0) : 0;
         const roleFit = m.role === 'DEFENDER'
           ? inOwnDefensiveThird ? 1.8 : 0.25
-          : m.role === 'STRIKER' && inOwnDefensiveThird ? -0.85 : 0;
+          : m.role === 'MIDFIELDER'
+            ? inOwnDefensiveThird ? 0.45 : 0.9
+            : m.role === 'STRIKER' && inOwnDefensiveThird ? -0.85 : 0;
         const hysteresisBonus = m === passRecvTarget && passRecvTimer > 0 ? 1.65 : 0;
         const moveToBall =
           (m.vel.x * (predX - m.pos.x) + m.vel.z * (predZ - m.pos.z)) / Math.max(1, d * 8);
@@ -3302,18 +3304,23 @@ export function TarkamArena3D() {
               // Role-aware shape: defenders protect the space behind the ball;
               // strikers stay higher as an outlet instead of collapsing into midfield.
               const isDefender = p.role === 'DEFENDER';
+              const isMidfielder = p.role === 'MIDFIELDER';
               const isWinger = p.role === 'WINGER';
               const bias = isDefender
                 ? teamAttacking ? 1.8 : -4.6
-                : isWinger
-                  ? teamAttacking ? 5.0 : 1.2
-                  : teamAttacking ? 8.5 : 0.4;
+                : isMidfielder
+                  ? teamAttacking ? 3.6 : -1.2
+                  : isWinger
+                    ? teamAttacking ? 5.0 : 1.2
+                    : teamAttacking ? 8.5 : 0.4;
               const ballFollowX = isDefender
                 ? teamAttacking ? 0.2 : 0.16
-                : isWinger
-                  ? teamAttacking ? 0.3 : 0.18
-                  : teamAttacking ? 0.38 : 0.2;
-              const ballFollowZ = isDefender ? 0.22 : isWinger ? 0.1 : 0.16;
+                : isMidfielder
+                  ? teamAttacking ? 0.34 : 0.28
+                  : isWinger
+                    ? teamAttacking ? 0.3 : 0.18
+                    : teamAttacking ? 0.38 : 0.2;
+              const ballFollowZ = isDefender ? 0.22 : isMidfielder ? 0.28 : isWinger ? 0.1 : 0.16;
 
               let tx = p.homeAnchor.x + attackDir * bias + ball.pos.x * ballFollowX;
               // Wingers hold a genuine wide lane; only drift inward slightly when the ball changes flank.
