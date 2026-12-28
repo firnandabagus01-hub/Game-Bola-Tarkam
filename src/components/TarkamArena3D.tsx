@@ -3114,7 +3114,7 @@ export function TarkamArena3D() {
             p.knockback.multiplyScalar(Math.exp(-5.8 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.6, PITCH_HALF_L - 0.6);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.6, PITCH_HALF_W - 0.6);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
             p.stunGroup.visible = true;
             p.stunGroup.rotation.y += dt * 7;
             if (p.rigged) {
@@ -3137,7 +3137,7 @@ export function TarkamArena3D() {
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
             if (!p.rigged && p.visual) {
               p.visual.bodyTilt.rotation.x = -0.78;
             }
@@ -3595,7 +3595,7 @@ export function TarkamArena3D() {
             p.pos.x += (p.vel.x + p.knockback.x) * dt;
             p.pos.z += (p.vel.z + p.knockback.z) * dt;
             p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
 
             const moveSpd = Math.hypot(p.vel.x, p.vel.z);
             if (sprinting && dustCooldown <= 0 && moveSpd > 7.2) {
@@ -3824,9 +3824,9 @@ export function TarkamArena3D() {
                 const nx = dx / d;
                 const nz = dz / d;
                 a.pos.x = THREE.MathUtils.clamp(a.pos.x - nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+                a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
                 b.pos.x = THREE.MathUtils.clamp(b.pos.x + nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                b.pos.z = THREE.MathUtils.clamp(b.pos.z + nz * push, -PITCH_HALF_W + 0.55, PITCH_HALF_W - 0.55);
+                b.pos.z = THREE.MathUtils.clamp(b.pos.z + nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
                 a.rootObj.position.set(a.pos.x, a.pos.y, a.pos.z);
                 b.rootObj.position.set(b.pos.x, b.pos.y, b.pos.z);
               }
@@ -3849,6 +3849,24 @@ export function TarkamArena3D() {
           ball.pos.z = THREE.MathUtils.lerp(ball.pos.z, anchorZ, ballAlpha);
           ball.pos.y = THREE.MathUtils.lerp(ball.pos.y, BALL_RADIUS, 1 - Math.exp(-16 * dt));
           ball.vel.copy(ball.owner.vel);
+          // A player may carry the ball beyond the touchline. The restart is
+          // awarded only once the entire ball has crossed the line.
+          if (
+            curPhase === 'PLAYING' &&
+            outGraceTimer <= 0 &&
+            Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS
+          ) {
+            const lastTouchTeam = ball.owner.teamId;
+            const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
+            triggerOutRestart(
+              'THROW_IN',
+              'LEMPARAN KE DALAM',
+              `Throw-in untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[lastTouchTeam === 0 ? 1 : 0]}`,
+              THREE.MathUtils.clamp(ball.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
+              sideZ,
+              lastTouchTeam === 0 ? 1 : 0
+            );
+          }
           ballMesh.rotation.x += ball.vel.z * dt * 4.1;
           ballMesh.rotation.z -= ball.vel.x * dt * 4.1;
         } else if (curPhase === 'PLAYING' || curPhase === 'GOAL') {
