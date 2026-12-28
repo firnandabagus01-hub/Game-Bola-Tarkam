@@ -3607,7 +3607,7 @@ export function TarkamArena3D() {
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
                 p.aiKickCd = shotCd;
-              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012))) {
+              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing)) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
                 const mate = findOpenPassTarget(p);
