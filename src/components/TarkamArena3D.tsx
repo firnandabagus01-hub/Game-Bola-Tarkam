@@ -21,6 +21,8 @@ import {
   TARKAM_SKILLS,
   TEAM_ROSTERS,
   buildBambooClump,
+  buildBananaPlant,
+  buildKampungUtilityLine,
   buildBambooFenceSegment,
   buildBuntingLine,
   buildCoconutTree,
@@ -930,12 +932,34 @@ export function TarkamArena3D() {
       { x: 16.5, z: -29.0, rot: -0.05, wall: 0xc8d2be, roof: 0x9b4831 },
       { x: -41.5, z: -8, rot: Math.PI / 2, wall: 0xe2d4ba, roof: 0xa24d34 },
       { x: 41.5, z: -6, rot: -Math.PI / 2, wall: 0xd5c9b6, roof: 0x914430 },
+      { x: -49.5, z: -33.8, rot: 0.12, wall: 0xd8c8ae, roof: 0x87432f },
+      { x: 48.5, z: -34.5, rot: -0.08, wall: 0xc9c6b8, roof: 0x9a4b35 },
     ];
     houseConfigs.forEach((h) => {
       const mesh = buildKampungHouse(h.wall, h.roof);
       mesh.position.set(h.x, -0.02, h.z);
       mesh.rotation.y = h.rot;
       scene.add(mesh);
+    });
+
+    // Village utility line on the distant skyline, with gently sagging cables.
+    const utilityLine = buildKampungUtilityLine(68);
+    utilityLine.position.set(0, 0, -39.5);
+    scene.add(utilityLine);
+
+    // Banana plants and low yard greenery break up the repeated tree silhouettes.
+    const bananaYards: [number, number, number, number][] = [
+      [-35.5, -31.5, 1.12, 0],
+      [-22.8, -33.2, 0.92, 1],
+      [8.8, -33.0, 1.04, 0],
+      [25.8, -31.8, 1.16, 1],
+      [-44.0, 3.8, 0.92, 1],
+      [45.0, 4.2, 1.02, 0],
+    ];
+    bananaYards.forEach(([x, z, scale, tint]) => {
+      const plant = buildBananaPlant(scale, tint);
+      plant.position.set(x, -0.03, z);
+      scene.add(plant);
     });
 
     const treePositions = [
