@@ -1776,6 +1776,7 @@ export function TarkamArena3D() {
         const dzA = hasAim ? aimZ! / Math.hypot(aimX!, aimZ!) : p.facing.z;
         passRecvTarget = null;
         passRecvTimer = 0;
+        ball.passer = p;
         let mate: PlayerEntity | null = null;
         let bestSc = -Infinity;
         for (const m of players) {
