@@ -13,6 +13,32 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const MAX_CACHE_ENTRIES = 120;
 const MAX_TEXT_LENGTH = 160;
 const MAX_CONCURRENT_TTS = 4;
+const TTS_RATE_WINDOW_MS = 60_000;
+const TTS_RATE_LIMIT = 40;
+const MAX_RATE_LIMIT_KEYS = 5_000;
+
+const ttsRequestBuckets = new Map<string, { startedAt: number; count: number }>();
+
+function consumeTtsRequest(ip: string, now = Date.now()): number {
+  const current = ttsRequestBuckets.get(ip);
+  if (!current || now - current.startedAt >= TTS_RATE_WINDOW_MS) {
+    if (!current && ttsRequestBuckets.size >= MAX_RATE_LIMIT_KEYS) {
+      for (const [key, bucket] of ttsRequestBuckets) {
+        if (now - bucket.startedAt >= TTS_RATE_WINDOW_MS * 2) {
+          ttsRequestBuckets.delete(key);
+        }
+      }
+      if (ttsRequestBuckets.size >= MAX_RATE_LIMIT_KEYS) return 60;
+    }
+    ttsRequestBuckets.set(ip, { startedAt: now, count: 1 });
+    return 0;
+  }
+  if (current.count >= TTS_RATE_LIMIT) {
+    return Math.max(1, Math.ceil((TTS_RATE_WINDOW_MS - (now - current.startedAt)) / 1000));
+  }
+  current.count += 1;
+  return 0;
+}
 
 // Dedicated module-scope v1beta client for Gemini 3.8 TTS
 const audioAi = new GoogleGenAI({
@@ -101,6 +127,15 @@ async function startServer(): Promise<void> {
 
       if (rawText.length < 2 || rawText.length > MAX_TEXT_LENGTH) {
         res.status(400).json({ error: 'Commentary text must be between 2 and 160 characters.' });
+        return;
+      }
+
+      // Per-process IP throttling protects the public TTS route from repeated abuse.
+      // Use the socket peer address rather than trusting caller-supplied forwarding headers.
+      const retryAfter = consumeTtsRequest(req.socket.remoteAddress || 'unknown');
+      if (retryAfter > 0) {
+        res.setHeader('Retry-After', String(retryAfter));
+        res.status(429).json({ error: 'Too many commentary requests. Please try again shortly.' });
         return;
       }
 
