@@ -3157,8 +3157,15 @@ export function TarkamArena3D() {
               ) {
                 // Auto-receive a pass, then keep chasing if it misses or becomes a loose ball.
                 const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
-                const interceptT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
-                // Match the ball's actual planar slowdown instead of projecting constant velocity.
+                const intendedReceiver = passRecvTimer > 0 && passRecvTarget === p;
+                const catchHeight = intendedReceiver ? 1.65 : 1.45;
+                const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
+                const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
+                const descendT = ball.pos.y > catchHeight
+                  ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
+                  : approachT;
+                const interceptT = THREE.MathUtils.clamp(Math.min(approachT, Math.max(0.08, descendT)), 0.08, 0.58);
+                // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
                 const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
                 const rx = ball.pos.x + ball.vel.x * travelTime;
@@ -3373,7 +3380,15 @@ export function TarkamArena3D() {
               p.aiState = 'CHASE_BALL';
               // Predictive ball interception (chases where fast moving ball WILL be!)
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
-              const leadT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
+              const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
+              const catchHeight = passRecvTimer > 0 && passRecvTarget === p ? 1.65 : 1.45;
+              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
+              const descendT = ball.pos.y > catchHeight
+                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
+                : approachT;
+              const leadT = ball.owner
+                ? 0.08
+                : THREE.MathUtils.clamp(Math.min(approachT, Math.max(0.08, descendT)), 0.08, 0.58);
               // Predict the reachable point after ground friction / air drag slows the ball.
               const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
