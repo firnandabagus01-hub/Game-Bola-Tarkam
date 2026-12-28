@@ -4986,7 +4986,7 @@ export function TarkamArena3D() {
             }}
             className="absolute bottom-6 left-5 z-10 w-32 h-32 rounded-full border-2 border-white/35 bg-[#12100E]/42 shadow-inner touch-none flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
             aria-label="Joystick Arah"
-            style={{ opacity: controlOpacity, width: `${128 * joystickSize}px`, height: `${128 * joystickSize}px`, left: `${20 + joystickOffsetX}px`, bottom: `${24 + joystickOffsetY}px` }}
+            style={{ opacity: controlOpacity, width: `${128 * joystickSize}px`, height: `${128 * joystickSize}px`, left: `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)` }}
           >
             {editControlLayout && <div
               role="button" aria-label="Geser posisi joystick" title="Tarik untuk memindahkan joystick"
@@ -5034,7 +5034,7 @@ export function TarkamArena3D() {
           </div>
 
           {/* Right Classic Mobile Football Arc Gamepad (BOTH clusters stay mounted — zero steal hitch!) */}
-          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none" style={{ opacity: controlOpacity, right: `${20 - controlOffsetX}px`, bottom: `${20 + controlOffsetY}px` }}>
+          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none" style={{ opacity: controlOpacity, right: `calc(env(safe-area-inset-right, 0px) + ${20 - controlOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${20 + controlOffsetY}px)` }}>
             {editControlLayout && <div
               role="button" aria-label="Geser kelompok tombol aksi" title="Tarik untuk memindahkan tombol aksi"
               onPointerDown={e => beginControlDrag('actions', e)} onPointerMove={moveControlDrag}
