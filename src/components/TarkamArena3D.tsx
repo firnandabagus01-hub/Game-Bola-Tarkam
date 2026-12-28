@@ -2231,7 +2231,7 @@ export function TarkamArena3D() {
       }
       const myD = p.pos.distanceTo(ball.pos);
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0 || m.isControlled) {
+        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) {
           continue;
         }
         if (passRecvTimer > 0 && ball.passer === m) continue;
