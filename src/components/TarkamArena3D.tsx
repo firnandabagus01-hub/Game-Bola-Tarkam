@@ -1649,6 +1649,8 @@ export function TarkamArena3D() {
       isShot = false,
       curveAmount = 0
     ) => {
+      passRecvTarget = null;
+      passRecvTimer = 0;
       const flat = _vA.set(dir.x, 0, dir.z);
       if (flat.lengthSq() < 0.001) flat.set(kicker.teamId === 0 ? 1 : -1, 0, 0);
       flat.normalize();
