@@ -4464,6 +4464,15 @@ export function TarkamArena3D() {
 
   return (
     <div className="relative w-full h-full min-h-[560px] rounded-xl overflow-hidden border border-[#2D2925] bg-[#141210] select-none">
+      {/* Portrait guidance: the match layout is designed for landscape screens. */}
+      <div className="tarkam-landscape-hint absolute inset-0 z-[60] hidden items-center justify-center bg-[#100D0B]/95 p-8 text-center">
+        <div className="max-w-xs space-y-3">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-[#F2C14E]/60 bg-[#2C2018] text-3xl">↻</div>
+          <p className="font-display text-3xl font-bold tracking-wide text-[#F2C14E]">PUTAR PERANGKAT</p>
+          <p className="text-sm leading-relaxed text-[#F3EFE8]">Bola Tarkam dimainkan dalam posisi landscape. Putar ponsel ke samping untuk mendapatkan tampilan lapangan dan kontrol yang utuh.</p>
+        </div>
+      </div>
+
       {/* WebGL Canvas */}
       <div ref={mountRef} className="w-full h-full" />
 
@@ -4576,8 +4585,21 @@ export function TarkamArena3D() {
 
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 tarkamAudio.unlock();
+                // Request immersive landscape mode from this user gesture.
+                // Browsers that do not support orientation locking will still
+                // show the rotate-device guidance while in portrait.
+                try {
+                  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                    await document.documentElement.requestFullscreen();
+                  }
+                } catch { /* Fullscreen may be unavailable in embedded previews. */ }
+                try {
+                  if (screen.orientation && 'lock' in screen.orientation) {
+                    await screen.orientation.lock('landscape');
+                  }
+                } catch { /* Device/browser may not permit orientation locking. */ }
                 inputRef.current.command = 'START';
               }}
               className="w-full py-3.5 rounded-lg bg-[#D95333] hover:bg-[#E46344] active:scale-[0.99] text-white font-display text-2xl font-bold tracking-wider shadow-lg transition-all cursor-pointer"
