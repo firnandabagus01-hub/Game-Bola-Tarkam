@@ -5044,7 +5044,7 @@ export function TarkamArena3D() {
             </button>
 
             {/* Attack Cluster (permanently mounted, toggled via DOM ref!) */}
-            <div ref={attackClusterRef} style={{ zoom: controlSpacingScale, opacity: controlOpacity, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="hidden absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
+            <div ref={attackClusterRef} style={{ zoom: controlSpacingScale, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="hidden absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
               {/* TEROBOS (upper-left arc) */}
               <button
                 type="button"
@@ -5175,7 +5175,7 @@ export function TarkamArena3D() {
             </div>
 
             {/* Defense Cluster (permanently mounted, toggled via DOM ref!) */}
-            <div ref={defenseClusterRef} style={{ zoom: controlSpacingScale, opacity: controlOpacity, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
+            <div ref={defenseClusterRef} style={{ zoom: controlSpacingScale, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
               {/* GANTI (upper-left arc) */}
               <button
                 type="button"
