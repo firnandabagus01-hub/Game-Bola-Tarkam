@@ -3432,6 +3432,37 @@ export function TarkamArena3D() {
                 dirZ = dz / d;
                 sprinting = !isEnemy || diff >= 2 || d > 7.5;
               }
+            } else if (!ball.owner && passRecvTimer > 0 && passRecvTarget === p) {
+              // A committed pass receiver has priority over generic ball-chaser selection.
+              // Keep the intended teammate moving toward the predicted interception point.
+              p.aiState = 'CHASE_BALL';
+              const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
+              const catchHeight = 1.65;
+              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
+              const descendT = ball.pos.y > catchHeight
+                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
+                : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+              const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
+              const targetX = THREE.MathUtils.clamp(
+                ball.pos.x + ball.vel.x * travelTime,
+                -PITCH_HALF_L + 1.0,
+                PITCH_HALF_L - 1.0
+              );
+              const targetZ = THREE.MathUtils.clamp(
+                ball.pos.z + ball.vel.z * travelTime,
+                -PITCH_HALF_W + 1.0,
+                PITCH_HALF_W - 1.0
+              );
+              const dx = targetX - p.pos.x;
+              const dz = targetZ - p.pos.z;
+              const d = Math.hypot(dx, dz);
+              if (d > 0.28) {
+                dirX = dx / d;
+                dirZ = dz / d;
+                sprinting = d > 3.0 && p.stamina > 0.05;
+              }
             } else if (isClosestChaser(p) && (!ball.owner || ball.owner.teamId !== p.teamId)) {
               p.aiState = 'CHASE_BALL';
               // Predictive ball interception (chases where fast moving ball WILL be!)
