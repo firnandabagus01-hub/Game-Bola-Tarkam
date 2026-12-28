@@ -5222,16 +5222,13 @@ export function TarkamArena3D() {
                 ref={teamPressBtnElRef}
                 type="button"
                 title="Panggil rekan mengejar bola (E / L)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   inputRef.current.teamPressBtn = true;
                   setTeamPressVisual(true);
                 }}
                 onPointerUp={() => {
-                  inputRef.current.teamPressBtn = false;
-                  setTeamPressVisual(false);
-                }}
-                onPointerLeave={() => {
                   inputRef.current.teamPressBtn = false;
                   setTeamPressVisual(false);
                 }}
@@ -5276,13 +5273,6 @@ export function TarkamArena3D() {
                       inputRef.current.matchUpTimer = 0.9;
                     }
                   }
-                  pressGestureRef.current = null;
-                  inputRef.current.pressBtn = false;
-                  inputRef.current.sprintBtn = false;
-                  setSprintVisual(false);
-                  setPressVisual(false);
-                }}
-                onPointerLeave={() => {
                   pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
                   inputRef.current.sprintBtn = false;
