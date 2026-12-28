@@ -1206,8 +1206,8 @@ export function TarkamArena3D() {
           { role: 'KEEPER', x: -28.4, z: 0.0 },
           { role: 'DEFENDER', x: -17.0, z: -7.8 },
           { role: 'DEFENDER', x: -17.0, z: 7.8 },
-          { role: 'STRIKER', x: -5.6, z: -5.8 },
-          { role: 'STRIKER', x: -5.6, z: 5.8 },
+          { role: 'WINGER', x: -7.2, z: -12.0 },
+          { role: 'STRIKER', x: -5.6, z: 4.8 },
         ];
       }
       return [
@@ -1379,7 +1379,7 @@ export function TarkamArena3D() {
         for (let i = 0; i < forms.length; i++) {
           const f = forms[i];
           const app = roster[i % roster.length];
-          const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z);
+          const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
 
           let visual: PlayerVisualRefs | undefined;
           let rigged: RiggedPlayerVisual | undefined;
@@ -1521,7 +1521,7 @@ export function TarkamArena3D() {
         for (const f of forms) {
           const p = players[idx++];
           if (!p) continue;
-          p.pos.set(f.x * attackDir, 0, f.z);
+          p.pos.set(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
           p.homeAnchor.copy(p.pos);
           p.oneTwoReturnAnchor.copy(p.pos);
           p.oneTwoRunTimer = 0;
@@ -3302,16 +3302,24 @@ export function TarkamArena3D() {
               // Role-aware shape: defenders protect the space behind the ball;
               // strikers stay higher as an outlet instead of collapsing into midfield.
               const isDefender = p.role === 'DEFENDER';
+              const isWinger = p.role === 'WINGER';
               const bias = isDefender
                 ? teamAttacking ? 1.8 : -4.6
-                : teamAttacking ? 7.0 : 0.4;
+                : isWinger
+                  ? teamAttacking ? 5.0 : 1.2
+                  : teamAttacking ? 7.0 : 0.4;
               const ballFollowX = isDefender
                 ? teamAttacking ? 0.2 : 0.16
-                : teamAttacking ? 0.38 : 0.2;
-              const ballFollowZ = isDefender ? 0.22 : 0.16;
+                : isWinger
+                  ? teamAttacking ? 0.3 : 0.18
+                  : teamAttacking ? 0.38 : 0.2;
+              const ballFollowZ = isDefender ? 0.22 : isWinger ? 0.1 : 0.16;
 
               let tx = p.homeAnchor.x + attackDir * bias + ball.pos.x * ballFollowX;
-              let tz = p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
+              // Wingers preserve a wide outlet lane instead of collapsing into the striker's channel.
+              let tz = isWinger
+                ? p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ
+                : p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
 
               // Local teammate separation prevents support players stacking on one point.
               // The force fades smoothly with distance and never affects the controlled player.
@@ -3344,7 +3352,7 @@ export function TarkamArena3D() {
               if (d > 0.55) {
                 dirX = dx / d;
                 dirZ = dz / d;
-                sprinting = teamAttacking && p.role === 'STRIKER' && d > 5.0;
+                sprinting = teamAttacking && (p.role === 'STRIKER' || p.role === 'WINGER') && d > 5.0;
               }
             }
 
