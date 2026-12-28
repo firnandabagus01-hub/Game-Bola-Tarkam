@@ -12,6 +12,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 const MAX_CACHE_ENTRIES = 120;
 const MAX_TEXT_LENGTH = 160;
+const MAX_CONCURRENT_TTS = 4;
 
 // Dedicated module-scope v1beta client for Gemini 3.8 TTS
 const audioAi = new GoogleGenAI({
@@ -113,6 +114,12 @@ async function startServer(): Promise<void> {
       }
 
       let pending = inFlight.get(cacheKey);
+      if (!pending && inFlight.size >= MAX_CONCURRENT_TTS) {
+        res.setHeader('Retry-After', '5');
+        res.status(429).json({ error: 'Commentary audio is busy. Please try again shortly.' });
+        return;
+      }
+
       if (!pending) {
         pending = synthesizeCommentaryWav(rawText, mood)
           .then((buf) => {
@@ -132,7 +139,7 @@ async function startServer(): Promise<void> {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'TTS generation failed.';
       console.error('[commentary-tts]', msg);
-      res.status(502).json({ error: msg });
+      res.status(502).json({ error: 'Commentary audio is temporarily unavailable.' });
     }
   });
 
