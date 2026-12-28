@@ -174,7 +174,7 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
 }
 
 export function createOuterGrassTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -182,23 +182,43 @@ export function createOuterGrassTexture(): THREE.CanvasTexture {
   const rand = seededRand(9001);
   ctx.fillStyle = '#4A6631';
   ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 500; i++) {
+  // Broad irregular color variation prevents the village ground from reading as a tiled carpet.
+  for (let i = 0; i < 1150; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 4 + rand() * 12;
-    ctx.fillStyle = rand() < 0.5 ? 'rgba(96, 126, 52, 0.26)' : 'rgba(52, 74, 30, 0.24)';
+    const rx = 3 + rand() * 15;
+    const ry = 2 + rand() * 8;
+    const pick = rand();
+    ctx.fillStyle = pick < 0.48 ? 'rgba(112, 139, 66, 0.22)' : pick < 0.72 ? 'rgba(42, 66, 29, 0.22)' : 'rgba(151, 126, 73, 0.12)';
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Fine grass blades and occasional dry-earth flecks add detail at low camera angles.
+  for (let i = 0; i < 3200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 1.5 + rand() * 5.5;
+    ctx.strokeStyle = rand() < 0.52 ? 'rgba(169, 184, 99, 0.20)' : 'rgba(35, 53, 27, 0.22)';
+    ctx.lineWidth = 0.55 + rand() * 0.65;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rand() - 0.5) * 2.2, y - len);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    ctx.fillStyle = 'rgba(174, 126, 73, 0.20)';
+    ctx.fillRect(x, y, 1 + rand() * 2, 1 + rand() * 2);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
+  tex.repeat.set(12, 12);
   return tex;
 }
-
 export function createSoccerBallTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const w = 512;
   const h = 256;
