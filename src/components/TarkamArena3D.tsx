@@ -3015,14 +3015,20 @@ export function TarkamArena3D() {
               const dGoal = Math.hypot(goalX - ball.pos.x, -ball.pos.z);
               const isLongAttempt = dGoal >= 14.5 && shotBufferRatio >= 0.55;
               const maxSpd = isLongAttempt ? 31.0 : SHOT_MAX_SPEED;
-              const spd = SHOT_MIN_SPEED + shotBufferRatio * (maxSpd - SHOT_MIN_SPEED);
               const shotMode = inputRef.current.shotMode;
+              const spd = SHOT_MIN_SPEED + shotBufferRatio * (maxSpd - SHOT_MIN_SPEED)
+                + (shotMode === 'driven' ? 2.2 : 0);
               const lift = shotMode === 'chip'
                 ? 6.4 + shotBufferRatio * 2.0
                 : shotMode === 'driven'
                   ? 0.55 + shotBufferRatio * 0.45
                   : isLongAttempt ? 3.8 + shotBufferRatio * 3.0 : 1.8 + shotBufferRatio * 3.8;
-              kickBall(activePlayer.facing, spd, lift, activePlayer, true, true);
+              const shotAim = _vB.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
+              const shotDirection = shotAim.lengthSq() > 0.04 ? shotAim.normalize() : activePlayer.facing;
+              kickBall(shotDirection, spd, lift, activePlayer, true, true);
+              inputRef.current.shotMode = 'normal';
+              inputRef.current.shotAimX = 0;
+              inputRef.current.shotAimZ = 0;
               activePlayer.aiKickCd = 0.35;
             }
           }
