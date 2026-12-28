@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import * as THREE from 'three';
 import {
   ArrowRightLeft,
@@ -446,6 +446,8 @@ export function TarkamArena3D() {
     pendingSkill: false,
     pendingKick: false,
     kickRatio: 0,
+    shotAimX: 0,
+    shotAimZ: 0,
     teamHasBall: false,
     command: '' as '' | 'START' | 'MENU' | 'RESTART',
   });
@@ -477,6 +479,8 @@ export function TarkamArena3D() {
     inp.pendingSkill = false;
     inp.pendingKick = false;
     inp.kickRatio = 0;
+    inp.shotAimX = 0;
+    inp.shotAimZ = 0;
     joyPointerId.current = null;
     setJoyThumbVisual(0, 0);
     setChargeUi(0);
@@ -2820,7 +2824,11 @@ export function TarkamArena3D() {
                     const lift = isLongAttempt
                       ? 3.8 + inputRef.current.kickRatio * 3.0
                       : 1.8 + inputRef.current.kickRatio * 3.8;
-                    kickBall(activePlayer.facing, spd, lift, activePlayer, true, true);
+                    const shotAim = _vB.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
+                    const shotDirection = shotAim.lengthSq() > 0.04 ? shotAim.normalize() : activePlayer.facing;
+                    kickBall(shotDirection, spd, lift, activePlayer, true, true);
+                    inputRef.current.shotAimX = 0;
+                    inputRef.current.shotAimZ = 0;
                     activePlayer.aiKickCd = 0.35;
                     shotBufferTimer = 0;
                   } else {
@@ -4125,9 +4133,14 @@ export function TarkamArena3D() {
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
-  const startShotCharge = () => {
+  const shotGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const startShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
     if (flagsRef.current.phase !== 'PLAYING' || flagsRef.current.paused) return;
     tarkamAudio.unlock();
+    if (e) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      shotGestureRef.current = { x: e.clientX, y: e.clientY };
+    }
     inputRef.current.charging = true;
     inputRef.current.chargeTime = 0;
   };
@@ -4140,7 +4153,17 @@ export function TarkamArena3D() {
     return dy > 0 ? 'down' : 'up';
   };
 
-  const releaseShotCharge = () => {
+  const releaseShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e && shotGestureRef.current) {
+      const dx = e.clientX - shotGestureRef.current.x;
+      const dy = e.clientY - shotGestureRef.current.y;
+      const length = Math.hypot(dx, dy);
+      if (length >= 28) {
+        inputRef.current.shotAimX = -dy / length;
+        inputRef.current.shotAimZ = dx / length;
+      }
+    }
+    shotGestureRef.current = null;
     if (inputRef.current.charging) {
       if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
         inputRef.current.pendingKick = true;
@@ -4907,7 +4930,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung. TEMBAK: geser saat menahan untuk arahkan tendangan.</p>
               </div>
             )}
           </div>
