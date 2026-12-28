@@ -248,9 +248,21 @@ class TarkamCommentator {
   public prefetchEssentials(): void {
     if (this.preloadStarted || typeof window === 'undefined') return;
     this.preloadStarted = true;
-    for (const url of ALL_CLIP_URLS) {
-      void this.loadClipBuffer(url);
-    }
+
+    // Avoid starting every network request and MP3 decode at once on mobile.
+    // A small worker pool warms the cache without creating a burst of CPU work.
+    const concurrency = Math.min(3, ALL_CLIP_URLS.length);
+    let nextIndex = 0;
+    const preloadWorker = async () => {
+      while (nextIndex < ALL_CLIP_URLS.length) {
+        const url = ALL_CLIP_URLS[nextIndex++];
+        await this.loadClipBuffer(url);
+      }
+    };
+
+    void Promise.all(
+      Array.from({ length: concurrency }, () => preloadWorker())
+    );
   }
 
   public stopVoice(): void {
