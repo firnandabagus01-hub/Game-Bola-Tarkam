@@ -1756,16 +1756,27 @@ export function TarkamArena3D() {
     const switchToBestDefender = (p: PlayerEntity) => {
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
-      const predX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * 0.18, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-      const predZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * 0.18, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+      const predX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * 0.22, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+      const predZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * 0.22, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+      const inOwnDefensiveThird = predX < -PITCH_HALF_L * 0.28;
+      const keeperEmergency = predX < -PITCH_HALF_L + 10.5 && Math.abs(predZ) < GOAL_HALF_W + 5.0;
       for (const m of players) {
         if (m.teamId !== 0 || m === p || m.stunTimer > 0) continue;
         const d = Math.hypot(m.pos.x - predX, m.pos.z - predZ);
-        const keeperPenalty = m.role === 'KEEPER' ? 9.0 : 0;
+        // Keep the keeper out of routine field-player switching, but allow an emergency box intervention.
+        const keeperPenalty = m.role === 'KEEPER' ? (keeperEmergency ? 1.6 : 9.0) : 0;
+        const roleFit = m.role === 'DEFENDER'
+          ? inOwnDefensiveThird ? 1.8 : 0.25
+          : m.role === 'STRIKER' && inOwnDefensiveThird ? -0.85 : 0;
         const hysteresisBonus = m === passRecvTarget && passRecvTimer > 0 ? 1.65 : 0;
         const moveToBall =
           (m.vel.x * (predX - m.pos.x) + m.vel.z * (predZ - m.pos.z)) / Math.max(1, d * 8);
-        const sc = -d - keeperPenalty + hysteresisBonus + THREE.MathUtils.clamp(moveToBall, -0.5, 0.8);
+        const sc =
+          -d -
+          keeperPenalty +
+          roleFit +
+          hysteresisBonus +
+          THREE.MathUtils.clamp(moveToBall, -0.5, 0.8);
         if (sc > bestScore) {
           bestScore = sc;
           best = m;
