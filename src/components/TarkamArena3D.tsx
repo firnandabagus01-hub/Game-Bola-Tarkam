@@ -3307,7 +3307,7 @@ export function TarkamArena3D() {
                 ? teamAttacking ? 1.8 : -4.6
                 : isWinger
                   ? teamAttacking ? 5.0 : 1.2
-                  : teamAttacking ? 7.0 : 0.4;
+                  : teamAttacking ? 8.5 : 0.4;
               const ballFollowX = isDefender
                 ? teamAttacking ? 0.2 : 0.16
                 : isWinger
@@ -3316,9 +3316,11 @@ export function TarkamArena3D() {
               const ballFollowZ = isDefender ? 0.22 : isWinger ? 0.1 : 0.16;
 
               let tx = p.homeAnchor.x + attackDir * bias + ball.pos.x * ballFollowX;
-              // Wingers preserve a wide outlet lane instead of collapsing into the striker's channel.
+              // Wingers hold a genuine wide lane; only drift inward slightly when the ball changes flank.
+              const wingSide = Math.sign(p.homeAnchor.z) || 1;
+              const wingWidth = Math.max(8.5, Math.abs(p.homeAnchor.z) - Math.min(2.0, Math.abs(ball.pos.z - p.homeAnchor.z) * 0.08));
               let tz = isWinger
-                ? p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ
+                ? wingSide * wingWidth + (ball.pos.z - p.homeAnchor.z) * 0.06
                 : p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
 
               // Local teammate separation prevents support players stacking on one point.
