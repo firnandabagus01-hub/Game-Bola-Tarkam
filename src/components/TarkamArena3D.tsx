@@ -4176,18 +4176,27 @@ export function TarkamArena3D() {
 
           if (ball.pos.y < BALL_RADIUS) {
             ball.pos.y = BALL_RADIUS;
+            // Village pitches are rarely perfectly level. A deterministic, low-amplitude
+            // surface profile makes rebounds and roll-outs vary by location without random frame jitter.
+            const surfaceWave = (
+              Math.sin(ball.pos.x * 0.73 + ball.pos.z * 0.31) *
+              Math.cos(ball.pos.z * 0.61 - ball.pos.x * 0.17) + 1
+            ) * 0.5;
+            const localBounce = 0.49 + surfaceWave * 0.14;
             if (Math.abs(ball.vel.y) > 0.85) {
-              ball.vel.y = -ball.vel.y * 0.56;
-              // Topspin kicks forward on bounce, sidespin nudges lateral bounce slightly
-              ball.vel.x += ball.spin.z * 0.06;
-              ball.vel.z -= ball.spin.x * 0.06;
+              ball.vel.y = -ball.vel.y * localBounce;
+              // Topspin kicks forward; uneven ground adds a subtle, location-dependent side deflection.
+              ball.vel.x += ball.spin.z * 0.06 + Math.sin(ball.pos.z * 1.7 + ball.pos.x * 0.4) * 0.12;
+              ball.vel.z -= ball.spin.x * 0.06 + Math.cos(ball.pos.x * 1.3 - ball.pos.z * 0.6) * 0.12;
               ball.spin.multiplyScalar(0.72);
               spawnDust(ball.pos.x, 0, ball.pos.z, 1);
             } else {
               ball.vel.y = 0;
               ball.spin.multiplyScalar(Math.exp(-2.8 * dt));
             }
-            const friction = Math.max(0, 1 - 1.28 * dt);
+            // Mean drag stays close to the calibrated pass model; rough patches vary it slightly.
+            const groundDrag = 1.18 + surfaceWave * 0.20;
+            const friction = Math.max(0, 1 - groundDrag * dt);
             ball.vel.x *= friction;
             ball.vel.z *= friction;
           }
