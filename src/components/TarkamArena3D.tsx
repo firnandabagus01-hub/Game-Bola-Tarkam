@@ -2950,12 +2950,26 @@ export function TarkamArena3D() {
         const teamPressing = curPhase === 'PLAYING' && !curTeamHasBall && inputRef.current.teamPressBtn;
         let secondPresser: PlayerEntity | null = null;
         if (teamPressing) {
-          let bestD = Infinity;
+          let bestScore = Infinity;
+          const pressTarget = ball.owner ? ball.owner.pos : ball.pos;
+          const inOwnDefensiveThird = pressTarget.x < -PITCH_HALF_L * 0.28;
+          const inAttackingThird = pressTarget.x > PITCH_HALF_L * 0.28;
+          const inWideLane = Math.abs(pressTarget.z) > PITCH_HALF_W * 0.38;
           for (const m of players) {
             if (m.teamId !== 0 || m.role === 'KEEPER' || m.isControlled || m.stunTimer > 0) continue;
-            const d = m.pos.distanceTo(ball.owner ? ball.owner.pos : ball.pos);
-            if (d < bestD) {
-              bestD = d;
+            const d = m.pos.distanceTo(pressTarget);
+            // Keep distance as the main factor, but let the role suited to the ball zone
+            // become the supporting presser when candidates are reasonably close.
+            const roleBonus = m.role === 'MIDFIELDER'
+              ? 1.25
+              : m.role === 'DEFENDER'
+                ? inOwnDefensiveThird ? 1.0 : 0
+                : m.role === 'WINGER'
+                  ? inWideLane ? 0.75 : 0
+                  : m.role === 'STRIKER' && inAttackingThird ? 0.65 : 0;
+            const score = d - roleBonus;
+            if (score < bestScore) {
+              bestScore = score;
               secondPresser = m;
             }
           }
