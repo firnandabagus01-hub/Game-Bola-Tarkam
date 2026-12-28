@@ -86,6 +86,23 @@ type FormatPreset = '3v3' | '5v5';
 type DifficultyLevel = 1 | 2 | 3;
 type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK';
 
+interface PlayerAttributes {
+  pace: number;
+  endurance: number;
+  passing: number;
+  tackling: number;
+  finishing: number;
+}
+
+// Role profiles give each position a recognisable strength without making any player universally best.
+const ROLE_ATTRIBUTES: Record<Role, PlayerAttributes> = {
+  KEEPER: { pace: 0.92, endurance: 0.96, passing: 0.88, tackling: 0.78, finishing: 0.48 },
+  DEFENDER: { pace: 0.96, endurance: 1.12, passing: 0.86, tackling: 1.18, finishing: 0.62 },
+  MIDFIELDER: { pace: 1.02, endurance: 1.18, passing: 1.18, tackling: 0.94, finishing: 0.86 },
+  WINGER: { pace: 1.16, endurance: 1.04, passing: 0.98, tackling: 0.82, finishing: 0.94 },
+  STRIKER: { pace: 1.08, endurance: 0.98, passing: 0.90, tackling: 0.86, finishing: 1.18 },
+};
+
 const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
   1: 'Santai',
   2: 'Normal',
@@ -128,6 +145,7 @@ interface PlayerEntity {
   biteTimer: number;
   biteTarget: THREE.Vector3;
   stamina: number;
+  attributes: PlayerAttributes;
   isControlled: boolean;
   animPhase: number;
   visual?: PlayerVisualRefs;
@@ -1540,6 +1558,7 @@ export function TarkamArena3D() {
             biteTimer: 0,
             biteTarget: new THREE.Vector3(),
             stamina: 1,
+            attributes: { ...ROLE_ATTRIBUTES[f.role] },
             isControlled: false,
             animPhase: Math.random() * 6,
             visual,
@@ -3387,8 +3406,6 @@ export function TarkamArena3D() {
                 sprinting = wantSprintBtn && inLen > 0.2 && p.stamina > 0.05;
               }
               p.aiState = 'CHASE_BALL';
-              if (sprinting) p.stamina = Math.max(0, p.stamina - dt * 0.28);
-              else p.stamina = Math.min(1, p.stamina + dt * 0.22);
 
               // Clean standing poke-steal saat TEKAN aktif ditahan di dekat pembawa bola lawan
               if (
@@ -3553,7 +3570,7 @@ export function TarkamArena3D() {
               }
 
               const shotDist = isEnemy ? (diff === 1 ? 8.8 : diff === 2 ? 10.2 : 12.0) : 12.2;
-              const shotSpd = isEnemy ? (diff === 1 ? 15.0 : diff === 2 ? 17.6 : 20.5) : 21.0;
+              const shotSpd = (isEnemy ? (diff === 1 ? 15.0 : diff === 2 ? 17.6 : 20.5) : 21.0) * p.attributes.finishing;
               const shotCd = isEnemy ? (diff === 1 ? 2.1 : diff === 2 ? 1.55 : 1.15) : 1.05;
               const useAssist = isEnemy ? diff >= 2 : true;
 
@@ -3590,7 +3607,7 @@ export function TarkamArena3D() {
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
                 p.aiKickCd = shotCd;
-              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012))) {
+              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing)) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
                 const mate = findOpenPassTarget(p);
@@ -3679,7 +3696,7 @@ export function TarkamArena3D() {
                 dirZ = dz / d;
                 sprinting = isEnemy ? (diff === 3 ? d > 2.5 : diff === 2 ? d > 4.2 : d > 6.5) : d > 2.4;
               }
-              const tackleChance = isEnemy ? (diff === 1 ? 0.004 : diff === 2 ? 0.009 : 0.016) : 0.018;
+              const tackleChance = (isEnemy ? (diff === 1 ? 0.004 : diff === 2 ? 0.009 : 0.016) : 0.018) * p.attributes.tackling;
               if (
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
@@ -3829,7 +3846,15 @@ export function TarkamArena3D() {
               }
             }
 
-            const speedMult = ball.owner === p ? 0.9 : 1.0;
+            // Stamina is shared by human and AI players: repeated sprints have a visible cost,
+            // while jogging/standing lets every player recover. Endurance changes recovery rate.
+            if (sprinting) {
+              p.stamina = Math.max(0, p.stamina - dt * (0.18 / p.attributes.endurance));
+            } else {
+              p.stamina = Math.min(1, p.stamina + dt * 0.105 * p.attributes.endurance);
+            }
+            const fatigueMult = 0.74 + p.stamina * 0.26;
+            const speedMult = (ball.owner === p ? 0.9 : 1.0) * p.attributes.pace * fatigueMult;
             const chargeMult = p.isControlled && inputRef.current.charging ? 0.68 : 1.0;
             const targetSpd = (sprinting ? 8.0 : 5.9) * speedMult * chargeMult * aiDiffMult;
             const damping = dirX !== 0 || dirZ !== 0 ? 9.2 : 7.5;
