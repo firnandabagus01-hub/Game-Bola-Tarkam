@@ -1808,7 +1808,7 @@ export function TarkamArena3D() {
         const dx = m.pos.x - p.pos.x;
         const dz = m.pos.z - p.pos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 4.5 || dist > 27.0) continue;
+        if (dist < 3.8 || dist > 23.5) continue;
         const forwardGain = dx * attackDir;
         if (forwardGain < -1.5) continue;
         // Measure space around receiver
@@ -1818,7 +1818,7 @@ export function TarkamArena3D() {
           const od = Math.hypot(opp.pos.x - m.pos.x, opp.pos.z - m.pos.z);
           if (od < minOppDist) minOppDist = od;
         }
-        const score = forwardGain * 0.65 + Math.min(6.5, minOppDist) * 1.15 - dist * 0.2;
+        const score = forwardGain * 0.48 + Math.min(7.5, minOppDist) * 1.05 - dist * 0.28;
         if (score > bestScore && minOppDist > 2.4) {
           bestScore = score;
           best = m;
@@ -1839,7 +1839,7 @@ export function TarkamArena3D() {
         const dx = m.pos.x - p.pos.x;
         const dz = m.pos.z - p.pos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < (forThrough ? 2.8 : 2.1) || dist > 33.0) continue;
+        if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
@@ -1916,17 +1916,20 @@ export function TarkamArena3D() {
         const dirX = hasAim ? aimX! / aimLen : p.facing.x;
         const dirZ = hasAim ? aimZ! / aimLen : p.facing.z;
 
-        const bestMate = findBestPassMate(p, dirX, dirZ, false);
+        const bestMate = hasAim
+          ? findBestPassMate(p, dirX, dirZ, false)
+          : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
         if (bestMate) {
           const rawDist = Math.hypot(bestMate.pos.x - ball.pos.x, bestMate.pos.z - ball.pos.z);
           const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, bestMate.pos.x, bestMate.pos.z);
-          const loftPass = !forceLow && (forceLob || rawDist > 16.5 || blocked);
-          // Calibrated against actual ball ground friction (1.28 * v * dt) + quadratic air drag (0.02 * v^2 * dt)
-          const groundV0 = THREE.MathUtils.clamp(4.6 + rawDist * 1.12, 8.0, 21.8);
-          const passSpd = loftPass ? THREE.MathUtils.clamp(rawDist * 0.88 + 5.2, 11.4, 21.0) : groundV0;
-          const avgSpd = passSpd * (loftPass ? 0.88 : 0.78);
-          const flightT = THREE.MathUtils.clamp(rawDist / Math.max(6.2, avgSpd), 0.16, 1.05);
-          const leadFactor = loftPass ? 0.42 : 0.48;
+          const loftPass = !forceLow && (forceLob || rawDist > 20.5 || blocked);
+          // Pass power is calibrated for the actual ground-friction and air-drag integrator.
+          // Keep ordinary passes low; use a controlled loft only for long or blocked lanes.
+          const groundV0 = THREE.MathUtils.clamp(6.8 + rawDist * 1.08, 11.0, 30.5);
+          const passSpd = loftPass ? THREE.MathUtils.clamp(8.2 + rawDist * 0.92, 15.0, 30.5) : groundV0;
+          const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
+          const flightT = THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25);
+          const leadFactor = loftPass ? 0.28 : 0.22;
           const leadX = THREE.MathUtils.clamp(
             bestMate.pos.x + bestMate.vel.x * (flightT * leadFactor),
             -PITCH_HALF_L + 1.0,
@@ -1942,13 +1945,13 @@ export function TarkamArena3D() {
           if (dist > 0.1) toMate.normalize();
           else toMate.set(dirX, 0, dirZ);
 
-          const lift = loftPass ? THREE.MathUtils.clamp(2.5 + rawDist * 0.13, 3.1, 5.4) : 0.14;
+          const lift = loftPass ? THREE.MathUtils.clamp(1.8 + rawDist * 0.10, 2.4, 4.8) : 0.12;
           kickBall(toMate, passSpd, lift, p, false, false);
           spawnThroughRing(leadX, leadZ);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.72);
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(0.85, flightT + 0.55);
+          passRecvTimer = Math.max(1.25, flightT + 0.9);
           if (oneTwo) {
             p.oneTwoReturnAnchor.copy(p.homeAnchor);
             p.homeAnchor.set(
@@ -1960,6 +1963,9 @@ export function TarkamArena3D() {
           }
           if (p.teamId === 0) {
             assignControlled(bestMate);
+            inputRef.current.joyX = 0;
+            inputRef.current.joyY = 0;
+            inputRef.current.sprintBtn = false;
             switchGraceTimer = 0.34;
             matchStats.passes++;
           }
@@ -3051,14 +3057,14 @@ export function TarkamArena3D() {
                   sprinting = p.stamina > 0.05;
                 }
               } else if (
-                passRecvTimer > 0 &&
-                passRecvTarget === p &&
                 !ball.owner &&
-                inLen < 0.2
+                inLen < 0.2 &&
+                ((passRecvTimer > 0 && passRecvTarget === p) || isClosestChaser(p))
               ) {
-                // Automatically step cleanly to receive incoming teammate pass when user isn't steering away!
-                const rx = ball.pos.x + ball.vel.x * 0.16;
-                const rz = ball.pos.z + ball.vel.z * 0.16;
+                // Auto-receive a pass, then keep chasing if it misses or becomes a loose ball.
+                const interceptT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 20, 0.08, 0.38);
+                const rx = ball.pos.x + ball.vel.x * interceptT;
+                const rz = ball.pos.z + ball.vel.z * interceptT;
                 const dx = rx - p.pos.x;
                 const dz = rz - p.pos.z;
                 const d = Math.hypot(dx, dz);
