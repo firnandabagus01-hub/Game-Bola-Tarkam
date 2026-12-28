@@ -420,6 +420,7 @@ export function TarkamArena3D() {
     format: '5v5' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
     selectedSkill: 'rainbow_flick' as TarkamSkillId,
+    controlMode: 'three' as 'three' | 'four',
   });
 
   const inputRef = useRef({
@@ -490,7 +491,8 @@ export function TarkamArena3D() {
     flagsRef.current.format = format;
     flagsRef.current.difficulty = difficulty;
     flagsRef.current.selectedSkill = selectedSkill;
-  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, format, difficulty, selectedSkill]);
+    flagsRef.current.controlMode = controlMode;
+  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, format, difficulty, selectedSkill, controlMode]);
 
   useEffect(() => {
     if (paused || phase === 'MENU' || phase === 'ENDED') {
@@ -2832,7 +2834,7 @@ export function TarkamArena3D() {
           inY /= inLen;
         }
         const wantSprintBtn =
-          inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || (controlMode === 'three' && inLen >= 0.92);
+          inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || (flagsRef.current.controlMode === 'three' && inLen >= 0.92);
 
         // Determine defending pressing states & 2nd-defender presser (PRES 2)
         const curTeamHasBall = ball.owner?.teamId === 0;
