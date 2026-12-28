@@ -2776,7 +2776,9 @@ export function TarkamArena3D() {
             const earlyLen = hasEarlyAim ? Math.hypot(earlyInX, earlyInY) : 1;
             const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
             const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
-            passLockTarget = findBestPassMate(activePlayer, pDirX, pDirZ, false);
+            passLockTarget = hasEarlyAim
+              ? findBestPassMate(activePlayer, pDirX, pDirZ, false)
+              : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false));
           } else if (passRecvTimer > 0 && passRecvTarget && passRecvTarget.teamId === 0 && !ball.owner) {
             passLockTarget = passRecvTarget;
           } else {
@@ -5084,7 +5086,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two. TEROBOS: atas/bawah = lambung. TEMBAK: geser untuk arahkan. TEKAN: kiri/kanan = match-up. GANTI: geser pilih pemain. JURUS: atas rainbow, bawah roulette, kiri step-over, kanan elastico.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: geser ke arah rekan untuk mengarahkan umpan; atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: geser ke ruang yang dituju; atas/bawah = lambung. TEMBAK: geser untuk arahkan. TEKAN: kiri/kanan = match-up. GANTI: geser pilih pemain. JURUS: atas rainbow, bawah roulette, kiri step-over, kanan elastico.</p>
               </div>
             )}
           </div>
