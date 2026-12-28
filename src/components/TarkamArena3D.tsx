@@ -286,6 +286,30 @@ export function TarkamArena3D() {
     controlDragRef.current = null;
     e.stopPropagation();
   };
+  const applyControlPreset = (preset: 'balanced' | 'compact' | 'wide') => {
+    setEditControlLayout(false);
+    setControlOffsetX(0);
+    setControlOffsetY(0);
+    setJoystickOffsetX(0);
+    setJoystickOffsetY(0);
+    if (preset === 'compact') {
+      setControlButtonScale(0.9);
+      setControlSpacingScale(0.85);
+      setControlOpacity(0.88);
+      setJoystickSize(0.9);
+    } else if (preset === 'wide') {
+      setControlButtonScale(1.1);
+      setControlSpacingScale(1.15);
+      setControlOpacity(0.82);
+      setJoystickSize(1.05);
+    } else {
+      setControlButtonScale(1);
+      setControlSpacingScale(1);
+      setControlOpacity(0.82);
+      setJoystickSize(1);
+    }
+  };
+
   const [modelsReady, setModelsReady] = useState(Boolean(getLoadedRiggedGltfs()));
 
   useEffect(() => {
@@ -4634,6 +4658,14 @@ export function TarkamArena3D() {
             <button type="button" onClick={() => setShowMenuControlSettings(v => !v)} className="w-full py-2 rounded-md border border-[#6B5840] bg-[#211B15] text-xs font-bold text-[#F2C14E]">⚙ PENGATURAN TOMBOL {showMenuControlSettings ? '▲' : '▼'}</button>
             {showMenuControlSettings && <div className="rounded-lg border border-[#514335] bg-[#100E0C]/95 p-3 space-y-2 text-left">
               <p className="text-[10px] font-bold text-[#F2C14E]">TATA LETAK KONTROL</p>
+              <p className="text-[10px] font-bold text-[#F2C14E]">PRESET TATA LETAK</p>
+              <div className="grid grid-cols-3 gap-1">
+                <button type="button" onClick={() => applyControlPreset('balanced')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">SEIMBANG</button>
+                <button type="button" onClick={() => applyControlPreset('compact')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">RINGKAS</button>
+                <button type="button" onClick={() => applyControlPreset('wide')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">LEBAR</button>
+              </div>
+              <p className="text-[9px] text-[#A89F94]">Pilih preset sebagai titik awal, lalu sesuaikan ukuran, jarak, opasitas, atau geser tombol secara manual.</p>
+
               <button type="button" onClick={() => setEditControlLayout(v => !v)} className={`w-full rounded px-2 py-2 text-[10px] font-bold border ${editControlLayout ? 'border-[#F2C14E] bg-[#4A351A] text-[#FFE6A0]' : 'border-[#514335] bg-[#29231D] text-[#F3EFE8]'}`}>
                 {editControlLayout ? 'SELESAI ATUR POSISI' : 'GESER TOMBOL DENGAN JARI'}
               </button>
