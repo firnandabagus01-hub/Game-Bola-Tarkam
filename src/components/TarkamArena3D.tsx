@@ -2598,7 +2598,9 @@ export function TarkamArena3D() {
           const ballSlow = Math.hypot(ball.vel.x, ball.vel.z) < 3.2;
           const recvFar =
             passRecvTarget !== null && passRecvTarget.pos.distanceTo(ball.pos) > 5.5;
-          if (passRecvTimer <= 0 || ball.owner || (ballSlow && recvFar)) {
+          // Keep the intended receiver committed while the ball is slowing or settling.
+          // Only release the target near the end of its grace window if it is still far away.
+          if (passRecvTimer <= 0 || ball.owner || (ballSlow && recvFar && passRecvTimer < 0.28)) {
             passRecvTarget = null;
             ball.passer = null;
           }
