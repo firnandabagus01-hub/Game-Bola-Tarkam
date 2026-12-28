@@ -3397,7 +3397,27 @@ export function TarkamArena3D() {
                 if (od < nearestOppD) nearestOppD = od;
               }
 
-              if (d < shotDist && p.aiKickCd <= 0) {
+              // Avoid shooting straight through a packed defensive line.
+              // A very close chance may still be taken even with a defender nearby.
+              let shotLaneBlocked = false;
+              if (d >= 6.8) {
+                const shotLenSq = dx * dx + dz * dz;
+                for (const defender of players) {
+                  if (defender.teamId === p.teamId || defender.role === 'KEEPER') continue;
+                  const relX = defender.pos.x - p.pos.x;
+                  const relZ = defender.pos.z - p.pos.z;
+                  const along = THREE.MathUtils.clamp((relX * dx + relZ * dz) / Math.max(0.001, shotLenSq), 0.08, 0.92);
+                  const nearX = p.pos.x + dx * along;
+                  const nearZ = p.pos.z + dz * along;
+                  if (Math.hypot(defender.pos.x - nearX, defender.pos.z - nearZ) < 1.65) {
+                    shotLaneBlocked = true;
+                    break;
+                  }
+                }
+              }
+              const shouldShoot = d < shotDist && (!shotLaneBlocked || d < 6.8);
+
+              if (shouldShoot && p.aiKickCd <= 0) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
