@@ -274,11 +274,11 @@ export function TarkamArena3D() {
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
     if (drag.target === 'actions') {
-      setControlOffsetX(THREE.MathUtils.clamp(drag.originX - dx, -60, 60));
+      setControlOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
       setControlOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
     } else {
       setJoystickOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
-      setJoystickOffsetY(THREE.MathUtils.clamp(drag.originY + dy, -60, 60));
+      setJoystickOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
     }
   };
   const endControlDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
