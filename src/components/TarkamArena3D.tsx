@@ -2990,13 +2990,35 @@ export function TarkamArena3D() {
           pressLine.visible = false;
         }
 
+        let secondPressTargetX = pressTarget.x;
+        let secondPressTargetZ = pressTarget.z;
+        if (teamPressing && secondPresser && ball.owner && ball.owner.teamId !== 0) {
+          // The second presser screens the route toward our goal instead of
+          // following the first presser into the exact same tackle lane.
+          const goalSideX = -1;
+          const roleLaneOffset = secondPresser.role === 'WINGER'
+            ? Math.sign(secondPresser.pos.z || pressTarget.z || 1) * 1.15
+            : secondPresser.role === 'DEFENDER'
+              ? -Math.sign(pressTarget.z || 1) * 0.65
+              : 0;
+          secondPressTargetX = THREE.MathUtils.clamp(
+            pressTarget.x + goalSideX * 2.6,
+            -PITCH_HALF_L + 1.5,
+            PITCH_HALF_L - 1.5
+          );
+          secondPressTargetZ = THREE.MathUtils.clamp(
+            pressTarget.z + roleLaneOffset,
+            -PITCH_HALF_W + 1.5,
+            PITCH_HALF_W - 1.5
+          );
+        }
         if (teamPressing && secondPresser) {
           teamPressLineArr[0] = secondPresser.pos.x;
           teamPressLineArr[1] = 0.22;
           teamPressLineArr[2] = secondPresser.pos.z;
-          teamPressLineArr[3] = pressTarget.x;
+          teamPressLineArr[3] = secondPressTargetX;
           teamPressLineArr[4] = 0.22;
-          teamPressLineArr[5] = pressTarget.z;
+          teamPressLineArr[5] = secondPressTargetZ;
           teamPressLineGeo.attributes.position.needsUpdate = true;
           teamPressLine.visible = true;
         } else {
@@ -3138,8 +3160,8 @@ export function TarkamArena3D() {
             } else if (p === secondPresser) {
               // PRES 2: rekan AI terdekat membantu double-team pembawa bola
               p.aiState = 'CHASE_BALL';
-              const dx = pressTarget.x - p.pos.x;
-              const dz = pressTarget.z - p.pos.z;
+              const dx = secondPressTargetX - p.pos.x;
+              const dz = secondPressTargetZ - p.pos.z;
               const d = Math.hypot(dx, dz);
               if (d > 0.35) {
                 dirX = dx / d;
