@@ -1797,7 +1797,7 @@ export function TarkamArena3D() {
           ball.vel.set(dir.x * spd, 1.4, dir.z * spd);
           ball.passer = p;
           passRecvTarget = mate;
-          passRecvTimer = Math.max(0.75, d / spd + 0.45);
+          passRecvTimer = Math.max(1.0, d / spd + 0.65);
           if (p.teamId === 0) {
             assignControlled(mate);
             inputRef.current.joyX = 0;
@@ -2087,7 +2087,7 @@ export function TarkamArena3D() {
         p.aiKickCd = Math.max(p.aiKickCd, 0.78);
         if (bestMate) {
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(0.95, flightT + 0.58);
+          passRecvTimer = Math.max(1.2, flightT + 0.75);
         }
         if (p.teamId === 0) {
           matchStats.passes++;
@@ -3362,7 +3362,7 @@ export function TarkamArena3D() {
                   kickBall(toM, aiSpd, rawD > 13 ? 0.45 : 0.18, p, false, false);
                   ball.passer = p;
                   passRecvTarget = mate;
-                  passRecvTimer = Math.max(0.75, fT + 0.55);
+                  passRecvTimer = Math.max(1.1, fT + 0.75);
                   if (p.teamId === 0) {
                     assignControlled(mate);
                     inputRef.current.joyX = 0;
