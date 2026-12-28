@@ -1847,6 +1847,8 @@ export function TarkamArena3D() {
         const dist = Math.hypot(dx, dz);
         if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
+        // A directional gesture must not silently select a teammate behind the passer.
+        if (align < (forThrough ? 0.05 : -0.05)) continue;
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
           const coneBonus = align >= minConeCos ? 0.9 : -0.5;
