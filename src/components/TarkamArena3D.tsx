@@ -2057,6 +2057,9 @@ export function TarkamArena3D() {
           matchStats.passes++;
           if (bestMate) {
             assignControlled(bestMate);
+            inputRef.current.joyX = 0;
+            inputRef.current.joyY = 0;
+            inputRef.current.sprintBtn = false;
             switchGraceTimer = 0.38;
           }
         }
@@ -3084,7 +3087,8 @@ export function TarkamArena3D() {
                 ((passRecvTimer > 0 && passRecvTarget === p) || isClosestChaser(p))
               ) {
                 // Auto-receive a pass, then keep chasing if it misses or becomes a loose ball.
-                const interceptT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 20, 0.08, 0.38);
+                const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
+                const interceptT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
                 const rx = ball.pos.x + ball.vel.x * interceptT;
                 const rz = ball.pos.z + ball.vel.z * interceptT;
                 const dx = rx - p.pos.x;
@@ -3268,7 +3272,8 @@ export function TarkamArena3D() {
             } else if (isClosestChaser(p) && (!ball.owner || ball.owner.teamId !== p.teamId)) {
               p.aiState = 'CHASE_BALL';
               // Predictive ball interception (chases where fast moving ball WILL be!)
-              const leadT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 18, 0.08, 0.34);
+              const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
+              const leadT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
               const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
               const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * leadT, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
               const dx = targetX - p.pos.x;
