@@ -3384,6 +3384,38 @@ export function TarkamArena3D() {
               const d = Math.hypot(dx, dz);
               const diff = flagsRef.current.difficulty;
               const isEnemy = p.teamId === 1;
+
+              // Evaluate short dribble lanes instead of always running straight
+              // into a defender or a crowded central channel.
+              let dribbleX = d > 0.01 ? dx / d : attackDir;
+              let dribbleZ = d > 0.01 ? dz / d : 0;
+              let bestDribbleScore = -Infinity;
+              for (const angle of [0, -0.58, 0.58]) {
+                const c = Math.cos(angle);
+                const sn = Math.sin(angle);
+                const candidateX = dribbleX * c - dribbleZ * sn;
+                const candidateZ = dribbleX * sn + dribbleZ * c;
+                const lookX = p.pos.x + candidateX * 4.8;
+                const lookZ = p.pos.z + candidateZ * 4.8;
+                if (Math.abs(lookZ) > PITCH_HALF_W - 1.0 || Math.abs(lookX) > PITCH_HALF_L - 1.0) continue;
+                let nearestLaneGap = 12;
+                for (const opp of players) {
+                  if (opp.teamId === p.teamId) continue;
+                  const relX = opp.pos.x - p.pos.x;
+                  const relZ = opp.pos.z - p.pos.z;
+                  const along = THREE.MathUtils.clamp((relX * candidateX + relZ * candidateZ) / 4.8, 0, 1);
+                  const gap = Math.hypot(relX - candidateX * along * 4.8, relZ - candidateZ * along * 4.8);
+                  nearestLaneGap = Math.min(nearestLaneGap, gap);
+                }
+                const score = candidateX * attackDir * 2.2 + Math.min(5.5, nearestLaneGap) * 1.15
+                  + Math.min(4.0, PITCH_HALF_W - Math.abs(lookZ)) * 0.12;
+                if (score > bestDribbleScore) {
+                  bestDribbleScore = score;
+                  dribbleX = candidateX;
+                  dribbleZ = candidateZ;
+                }
+              }
+
               const shotDist = isEnemy ? (diff === 1 ? 8.8 : diff === 2 ? 10.2 : 12.0) : 12.2;
               const shotSpd = isEnemy ? (diff === 1 ? 15.0 : diff === 2 ? 17.6 : 20.5) : 21.0;
               const shotCd = isEnemy ? (diff === 1 ? 2.1 : diff === 2 ? 1.55 : 1.15) : 1.05;
@@ -3423,13 +3455,13 @@ export function TarkamArena3D() {
                   p.aiKickCd = isEnemy ? 1.35 : 0.85;
                   tarkamAudio.playPass();
                 } else if (d > 0.4) {
-                  dirX = dx / d;
-                  dirZ = dz / d;
+                  dirX = dribbleX;
+                  dirZ = dribbleZ;
                   sprinting = !isEnemy || diff >= 2 || d > 7.5;
                 }
               } else if (d > 0.4) {
-                dirX = dx / d;
-                dirZ = dz / d;
+                dirX = dribbleX;
+                dirZ = dribbleZ;
                 sprinting = !isEnemy || diff >= 2 || d > 7.5;
               }
             } else if (isClosestChaser(p) && (!ball.owner || ball.owner.teamId !== p.teamId)) {
