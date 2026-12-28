@@ -1873,28 +1873,42 @@ export function TarkamArena3D() {
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
         if (forThrough && m.role === 'KEEPER') continue;
-        const dx = m.pos.x - p.pos.x;
-        const dz = m.pos.z - p.pos.z;
+        // Score the teammate's likely receiving position, not a stale snapshot of their feet.
+        const leadT = forThrough ? 0.38 : 0.3;
+        const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+        const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+        const dx = targetX - p.pos.x;
+        const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
         if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
         // A directional gesture must not silently select a teammate behind the passer.
         if (align < (forThrough ? 0.05 : -0.05)) continue;
+        let minOppDist = 12;
+        for (const opp of players) {
+          if (opp.teamId === p.teamId) continue;
+          const od = Math.hypot(opp.pos.x - targetX, opp.pos.z - targetZ);
+          if (od < minOppDist) minOppDist = od;
+        }
+        if (minOppDist < (forThrough ? 1.65 : 1.35)) continue;
+        const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ);
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
           const coneBonus = align >= minConeCos ? 0.9 : -0.5;
-          const openPenalty = isLaneBlocked(p.teamId, p.pos.x, p.pos.z, m.pos.x, m.pos.z) ? -0.45 : 0.35;
-          const sc = align * 2.4 + forwardBonus + coneBonus + openPenalty - dist / 34;
+          const openPenalty = laneBlocked ? -0.45 : 0.35;
+          const pressureBonus = Math.min(6, minOppDist) * 0.12;
+          const sc = align * 2.4 + forwardBonus + coneBonus + openPenalty + pressureBonus - dist / 34;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
           }
         } else {
-          const blockedPenalty = isLaneBlocked(p.teamId, p.pos.x, p.pos.z, m.pos.x, m.pos.z) ? -0.85 : 0.42;
+          const blockedPenalty = laneBlocked ? -0.85 : 0.42;
           const coneBonus = align >= minConeCos ? 1.15 : -0.65;
           const distBonus = dist >= 3.8 && dist <= 18.5 ? 0.55 : -dist / 36;
           const keeperPenalty = m.role === 'KEEPER' ? -1.45 : 0;
-          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + keeperPenalty;
+          const pressureBonus = Math.min(6, minOppDist) * 0.1;
+          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + keeperPenalty + pressureBonus;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
