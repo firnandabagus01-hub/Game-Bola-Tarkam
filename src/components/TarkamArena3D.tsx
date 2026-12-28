@@ -431,6 +431,8 @@ export function TarkamArena3D() {
     keys: new Set<string>(),
     sprintBtn: false,
     pressBtn: false,
+    matchUpSide: 0,
+    matchUpTimer: 0,
     gamepadShootHeld: false,
     teamPressBtn: false,
     charging: false,
@@ -457,6 +459,7 @@ export function TarkamArena3D() {
   const gamepadButtonsRef = useRef<boolean[]>([]);
   const passGestureRef = useRef<{ x: number; y: number } | null>(null);
   const throughGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const pressGestureRef = useRef<{ x: number; y: number } | null>(null);
 
   const clearHeldInputs = () => {
     const inp = inputRef.current;
@@ -465,6 +468,8 @@ export function TarkamArena3D() {
     inp.joyY = 0;
     inp.sprintBtn = false;
     inp.pressBtn = false;
+    inp.matchUpSide = 0;
+    inp.matchUpTimer = 0;
     inp.teamPressBtn = false;
     inp.charging = false;
     inp.chargeTime = 0;
@@ -2859,6 +2864,7 @@ export function TarkamArena3D() {
         if (ks.has('KeyD') || ks.has('ArrowRight')) inX += 1;
         if (ks.has('KeyW') || ks.has('ArrowUp')) inY -= 1;
         if (ks.has('KeyS') || ks.has('ArrowDown')) inY += 1;
+        inputRef.current.matchUpTimer = Math.max(0, inputRef.current.matchUpTimer - dt);
         const inLen = Math.hypot(inX, inY);
         if (inLen > 1) {
           inX /= inLen;
@@ -2990,7 +2996,14 @@ export function TarkamArena3D() {
             const attackDir = p.teamId === 0 ? 1 : -1;
 
             if (p.isControlled) {
-              if (activePressing && inLen < 0.35) {
+              if (activePressing && inputRef.current.matchUpTimer > 0 && inputRef.current.matchUpSide !== 0) {
+                const dx = pressTarget.x - p.pos.x;
+                const dz = pressTarget.z - p.pos.z;
+                const distance = Math.hypot(dx, dz) || 1;
+                dirX = (-dz / distance) * inputRef.current.matchUpSide;
+                dirZ = (dx / distance) * inputRef.current.matchUpSide;
+                sprinting = false;
+              } else if (activePressing && inLen < 0.35) {
                 // TEKAN aktif: otomatis kejar pembawa bola lawan dengan sprint agresif
                 const dx = pressTarget.x - p.pos.x;
                 const dz = pressTarget.z - p.pos.z;
@@ -4853,12 +4866,24 @@ export function TarkamArena3D() {
                 ref={pressBtnElRef}
                 type="button"
                 title="Tahan untuk pressing otomatis (Space)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  pressGestureRef.current = { x: e.clientX, y: e.clientY };
                   inputRef.current.pressBtn = true;
                   setPressVisual(true);
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
+                  const start = pressGestureRef.current;
+                  if (start) {
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    if (Math.hypot(dx, dy) > 28 && Math.abs(dx) > Math.abs(dy)) {
+                      inputRef.current.matchUpSide = dx > 0 ? 1 : -1;
+                      inputRef.current.matchUpTimer = 0.9;
+                    }
+                  }
+                  pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
                   setPressVisual(false);
                 }}
@@ -4930,7 +4955,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung. TEMBAK: geser saat menahan untuk arahkan tendangan.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung. TEMBAK: geser untuk arahkan. TEKAN: geser kiri/kanan untuk match-up.</p>
               </div>
             )}
           </div>
