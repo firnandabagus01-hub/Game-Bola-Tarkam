@@ -85,3 +85,11 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Match play is landscape-first; keep the portrait state clear on phones. */
+@media (orientation: portrait) and (max-width: 900px) {
+  .tarkam-landscape-hint {
+    display: flex !important;
+  }
+}
