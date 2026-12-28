@@ -525,10 +525,8 @@ export function TarkamArena3D() {
         const pressed = (index: number) => held(index) && !gamepadButtonsRef.current[index];
         if (pressed(layout.pass)) inp.pendingPass = true;
         if (pressed(layout.through)) inp.pendingThrough = true;
-        if (pressed(layout.skill)) {
-          if (inp.teamHasBall) inp.pendingSkill = true;
-          else inp.teamPressBtn = true;
-        }
+        if (pressed(layout.skill) && inp.teamHasBall) inp.pendingSkill = true;
+        inp.teamPressBtn = !inp.teamHasBall && held(layout.skill);
         if (pressed(layout.switch) && !inp.teamHasBall) inp.pendingSwitch = true;
         inp.sprintBtn = held(layout.sprint);
         inp.pressBtn = !inp.teamHasBall && held(layout.press);
@@ -545,7 +543,7 @@ export function TarkamArena3D() {
         if (pressed(layout.tackle) && !inp.teamHasBall) inp.pendingTackle = true;
         gamepadButtonsRef.current = pad.buttons.map((button) => Boolean(button.pressed));
       } else {
-        inp.joyX = 0; inp.joyY = 0; inp.sprintBtn = false; inp.pressBtn = false;
+        inp.joyX = 0; inp.joyY = 0; inp.sprintBtn = false; inp.pressBtn = false; inp.teamPressBtn = false;
         inp.gamepadShootHeld = false; gamepadButtonsRef.current = [];
       }
       timer = window.setTimeout(poll, 50);
@@ -4642,6 +4640,7 @@ export function TarkamArena3D() {
                 title="Umpan terobosan (Q / U)"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   throughGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
                 onPointerUp={(e) => {
@@ -4684,6 +4683,7 @@ export function TarkamArena3D() {
                 title="Oper pendek (Space)"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   passGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
                 onPointerUp={(e) => {
