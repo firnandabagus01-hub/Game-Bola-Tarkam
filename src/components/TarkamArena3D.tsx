@@ -3136,8 +3136,11 @@ export function TarkamArena3D() {
                 // Auto-receive a pass, then keep chasing if it misses or becomes a loose ball.
                 const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
                 const interceptT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
-                const rx = ball.pos.x + ball.vel.x * interceptT;
-                const rz = ball.pos.z + ball.vel.z * interceptT;
+                // Match the ball's actual planar slowdown instead of projecting constant velocity.
+                const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+                const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
+                const rx = ball.pos.x + ball.vel.x * travelTime;
+                const rz = ball.pos.z + ball.vel.z * travelTime;
                 const dx = rx - p.pos.x;
                 const dz = rz - p.pos.z;
                 const d = Math.hypot(dx, dz);
@@ -3321,8 +3324,11 @@ export function TarkamArena3D() {
               // Predictive ball interception (chases where fast moving ball WILL be!)
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const leadT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / Math.max(7.5, ballPlanarSpeed), 0.08, 0.58);
-              const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
-              const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * leadT, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+              // Predict the reachable point after ground friction / air drag slows the ball.
+              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
+              const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * travelTime, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+              const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * travelTime, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
               const dx = targetX - p.pos.x;
               const dz = targetZ - p.pos.z;
               const d = Math.hypot(dx, dz);
