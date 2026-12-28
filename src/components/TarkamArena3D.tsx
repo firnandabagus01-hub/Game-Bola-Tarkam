@@ -237,6 +237,7 @@ export function TarkamArena3D() {
   const [showGoalBoxes, setShowGoalBoxes] = useState(false);
   const [dockOpen, setDockOpen] = useState(false);
   const [controlMode, setControlMode] = useState<'three' | 'four'>('three');
+  const [joystickMode, setJoystickMode] = useState<'fixed' | 'dynamic'>('fixed');
   const [gamepadLayout, setGamepadLayout] = useState<'default' | 'traditional' | 'classic'>('default');
   const [gamepadConnected, setGamepadConnected] = useState(false);
   const [showControlSettings, setShowControlSettings] = useState(false);
@@ -4512,6 +4513,15 @@ export function TarkamArena3D() {
               tarkamAudio.unlock();
               joyPointerId.current = e.pointerId;
               e.currentTarget.setPointerCapture(e.pointerId);
+              if (joystickMode === 'dynamic') {
+                const parent = e.currentTarget.parentElement;
+                const bounds = parent?.getBoundingClientRect();
+                if (bounds) {
+                  e.currentTarget.style.left = `${Math.max(8, Math.min(bounds.width - e.currentTarget.offsetWidth - 8, e.clientX - bounds.left - e.currentTarget.offsetWidth / 2))}px`;
+                  e.currentTarget.style.top = `${Math.max(8, Math.min(bounds.height - e.currentTarget.offsetHeight - 8, e.clientY - bounds.top - e.currentTarget.offsetHeight / 2))}px`;
+                  e.currentTarget.style.bottom = 'auto';
+                }
+              }
               handleJoyUpdate(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
@@ -4524,15 +4534,24 @@ export function TarkamArena3D() {
                 inputRef.current.joyX = 0;
                 inputRef.current.joyY = 0;
                 setJoyThumbVisual(0, 0);
+                e.currentTarget.style.removeProperty('left');
+                e.currentTarget.style.removeProperty('top');
+                e.currentTarget.style.removeProperty('bottom');
               }
             }}
-            onPointerCancel={() => {
+            onPointerCancel={(e) => {
+              e.currentTarget.style.removeProperty('left');
+              e.currentTarget.style.removeProperty('top');
+              e.currentTarget.style.removeProperty('bottom');
               joyPointerId.current = null;
               inputRef.current.joyX = 0;
               inputRef.current.joyY = 0;
               setJoyThumbVisual(0, 0);
             }}
-            onLostPointerCapture={() => {
+            onLostPointerCapture={(e) => {
+              e.currentTarget.style.removeProperty('left');
+              e.currentTarget.style.removeProperty('top');
+              e.currentTarget.style.removeProperty('bottom');
               joyPointerId.current = null;
               inputRef.current.joyX = 0;
               inputRef.current.joyY = 0;
@@ -4842,13 +4861,20 @@ export function TarkamArena3D() {
                   <p className="text-[9px] text-[#A89F94] mt-1">3 tombol: dorong joystick hingga penuh untuk sprint. 4 tombol: gunakan tombol LARI.</p>
                 </div>
                 <div>
+                  <p className="text-[10px] text-[#A89F94] mb-1">POSISI JOYSTICK</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    <button type="button" onClick={() => setJoystickMode('fixed')} className={`rounded px-2 py-2 text-xs ${joystickMode === 'fixed' ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}>Fix</button>
+                    <button type="button" onClick={() => setJoystickMode('dynamic')} className={`rounded px-2 py-2 text-xs ${joystickMode === 'dynamic' ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}>Dynamic</button>
+                  </div>
+                </div>
+                <div>
                   <p className="text-[10px] text-[#A89F94] mb-1">LAYOUT GAMEPAD</p>
                   <select value={gamepadLayout} onChange={(e) => setGamepadLayout(e.target.value as typeof gamepadLayout)} className="w-full rounded bg-[#29231D] border border-[#514335] px-2 py-2 text-xs text-white">
                     <option value="default">Default</option><option value="traditional">Tradisional</option><option value="classic">Klasik</option>
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">Geser OPER ke atas: umpan lambung. Geser ke kiri: umpan silang rendah. Geser TEROBOS: variasi operan.</p>
+                <p className="text-[9px] text-[#A89F94]">Geser OPER ke atas: umpan lambung. Geser ke kiri: operan datar. Geser TEROBOS ke samping: operan biasa.</p>
               </div>
             )}
           </div>
