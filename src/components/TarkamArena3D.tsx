@@ -1866,7 +1866,7 @@ export function TarkamArena3D() {
     };
 
     // Physics-calibrated real soccer passing (drag-matched speed + lane check + auto-loft + receiver lock!)
-    const performPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false, forceLow = false) => {
+    const performPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false, forceLow = false, oneTwo = false) => {
       if (p.stunTimer > 0 || curPhase !== 'PLAYING') return;
       if (performHeader(p, 'pass', aimX, aimZ)) return;
       const canKickLoose = !ball.owner && ball.pos.y <= 1.65 && p.pos.distanceTo(ball.pos) < 2.45;
@@ -1909,6 +1909,15 @@ export function TarkamArena3D() {
           p.aiKickCd = Math.max(p.aiKickCd, 0.72);
           passRecvTarget = bestMate;
           passRecvTimer = Math.max(0.85, flightT + 0.55);
+          if (oneTwo) {
+            p.oneTwoReturnAnchor.copy(p.homeAnchor);
+            p.homeAnchor.set(
+              THREE.MathUtils.clamp(p.pos.x + (p.teamId === 0 ? 1 : -1) * 7.5, -PITCH_HALF_L + 2, PITCH_HALF_L - 2),
+              0,
+              THREE.MathUtils.clamp(p.pos.z + (p.pos.z >= 0 ? -2.8 : 2.8), -PITCH_HALF_W + 1.5, PITCH_HALF_W - 1.5)
+            );
+            p.oneTwoRunTimer = 1.8;
+          }
           if (p.teamId === 0) {
             assignControlled(bestMate);
             switchGraceTimer = 0.34;
@@ -1927,7 +1936,7 @@ export function TarkamArena3D() {
     };
 
     // Real space-targeting through ball: picks safest left/right gap away from defenders, lofts when blocked!
-    const performThroughPass = (p: PlayerEntity, aimX?: number, aimZ?: number) => {
+    const performThroughPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false) => {
       if (p.stunTimer > 0 || curPhase !== 'PLAYING') return;
       const attackDir = p.teamId === 0 ? 1 : -1;
       const canKickLoose = !ball.owner && ball.pos.y <= 1.65 && p.pos.distanceTo(ball.pos) < 2.45;
@@ -1976,7 +1985,7 @@ export function TarkamArena3D() {
         else toSpace.set(dirX, 0, dirZ);
 
         const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, tx, tz);
-        const loftThrough = dist > 15.5 || blocked;
+        const loftThrough = forceLob || dist > 15.5 || blocked;
         const thruSpd = loftThrough
           ? THREE.MathUtils.clamp(dist * 0.88 + 4.8, 11.2, 21.2)
           : THREE.MathUtils.clamp(5.2 + dist * 1.08, 9.8, 21.4);
@@ -2728,13 +2737,15 @@ export function TarkamArena3D() {
             if (inputRef.current.pendingPass) {
               inputRef.current.pendingPass = false;
               const passAsLob = inputRef.current.pendingPassLob;
+              const passAsOneTwo = inputRef.current.pendingOneTwo;
               const passAsLowCross = inputRef.current.pendingLowCross;
               inputRef.current.pendingPassLob = false;
+              inputRef.current.pendingOneTwo = false;
               inputRef.current.pendingLowCross = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                performPass(activePlayer, earlyInX, earlyInY, passAsLob, passAsLowCross);
+                performPass(activePlayer, earlyInX, earlyInY, passAsLob, passAsLowCross, passAsOneTwo);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'ground';
@@ -2746,10 +2757,12 @@ export function TarkamArena3D() {
             }
             if (inputRef.current.pendingThrough) {
               inputRef.current.pendingThrough = false;
+              const throughAsLob = inputRef.current.pendingThroughLob;
+              inputRef.current.pendingThroughLob = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                performThroughPass(activePlayer, earlyInX, earlyInY);
+                performThroughPass(activePlayer, earlyInX, earlyInY, throughAsLob);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'through';
@@ -2895,6 +2908,10 @@ export function TarkamArena3D() {
         // Update all players
         for (const p of players) {
           p.aiKickCd = Math.max(0, p.aiKickCd - dt);
+          if (p.oneTwoRunTimer > 0) {
+            p.oneTwoRunTimer = Math.max(0, p.oneTwoRunTimer - dt);
+            if (p.oneTwoRunTimer === 0) p.homeAnchor.copy(p.oneTwoReturnAnchor);
+          }
           p.skillCd = Math.max(0, p.skillCd - dt);
           p.tackleCd = Math.max(0, p.tackleCd - dt);
           p.stealRecovery = Math.max(0, p.stealRecovery - dt);
@@ -4678,7 +4695,10 @@ export function TarkamArena3D() {
                   const direction = getSwipeDirection(throughGestureRef.current, e.clientX, e.clientY);
                   throughGestureRef.current = null;
                   if (direction === 'left' || direction === 'right') inputRef.current.pendingPass = true;
-                  else inputRef.current.pendingThrough = true;
+                  else {
+                    inputRef.current.pendingThrough = true;
+                    if (direction === 'up' || direction === 'down') inputRef.current.pendingThroughLob = true;
+                  }
                 }}
                 onPointerCancel={() => { throughGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
@@ -4722,6 +4742,7 @@ export function TarkamArena3D() {
                   passGestureRef.current = null;
                   inputRef.current.pendingPass = true;
                   if (direction === 'up') inputRef.current.pendingPassLob = true;
+                  if (direction === 'down') inputRef.current.pendingOneTwo = true;
                   if (direction === 'left') inputRef.current.pendingLowCross = true;
                 }}
                 onPointerCancel={() => { passGestureRef.current = null; }}
@@ -4886,7 +4907,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">Geser OPER ke atas: umpan lambung. Geser ke kiri: operan datar. Geser TEROBOS ke samping: operan biasa.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung.</p>
               </div>
             )}
           </div>
