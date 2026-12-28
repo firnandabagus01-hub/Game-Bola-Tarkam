@@ -446,6 +446,9 @@ export function TarkamArena3D() {
     pendingSwitch: false,
     pendingTackle: false,
     pendingSkill: false,
+    pendingSkillId: null as TarkamSkillId | null,
+    switchAimX: 0,
+    switchAimZ: 0,
     pendingKick: false,
     kickRatio: 0,
     shotAimX: 0,
@@ -460,6 +463,8 @@ export function TarkamArena3D() {
   const passGestureRef = useRef<{ x: number; y: number } | null>(null);
   const throughGestureRef = useRef<{ x: number; y: number } | null>(null);
   const pressGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const switchGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const skillGestureRef = useRef<{ x: number; y: number } | null>(null);
 
   const clearHeldInputs = () => {
     const inp = inputRef.current;
@@ -482,6 +487,9 @@ export function TarkamArena3D() {
     inp.pendingSwitch = false;
     inp.pendingTackle = false;
     inp.pendingSkill = false;
+    inp.pendingSkillId = null;
+    inp.switchAimX = 0;
+    inp.switchAimZ = 0;
     inp.pendingKick = false;
     inp.kickRatio = 0;
     inp.shotAimX = 0;
@@ -1839,7 +1847,7 @@ export function TarkamArena3D() {
       return bestMate;
     };
 
-    const switchToBestDefender = (p: PlayerEntity) => {
+    const switchToBestDefender = (p: PlayerEntity, aimX = 0, aimZ = 0) => {
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const predX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * 0.22, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
@@ -1857,9 +1865,14 @@ export function TarkamArena3D() {
         const hysteresisBonus = m === passRecvTarget && passRecvTimer > 0 ? 1.65 : 0;
         const moveToBall =
           (m.vel.x * (predX - m.pos.x) + m.vel.z * (predZ - m.pos.z)) / Math.max(1, d * 8);
+        const candidateLen = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) || 1;
+        const directionalFit = aimX || aimZ
+          ? ((m.pos.x - p.pos.x) / candidateLen) * aimX + ((m.pos.z - p.pos.z) / candidateLen) * aimZ
+          : 0;
         const sc =
           -d -
           keeperPenalty +
+          directionalFit * 4.2 +
           roleFit +
           hysteresisBonus +
           THREE.MathUtils.clamp(moveToBall, -0.5, 0.8);
@@ -2796,7 +2809,11 @@ export function TarkamArena3D() {
             }
             if (inputRef.current.pendingSwitch) {
               inputRef.current.pendingSwitch = false;
-              switchToBestDefender(activePlayer);
+              const switchX = inputRef.current.switchAimX;
+              const switchZ = inputRef.current.switchAimZ;
+              inputRef.current.switchAimX = 0;
+              inputRef.current.switchAimZ = 0;
+              switchToBestDefender(activePlayer, switchX, switchZ);
             }
             if (inputRef.current.pendingTackle) {
               inputRef.current.pendingTackle = false;
@@ -2804,8 +2821,10 @@ export function TarkamArena3D() {
             }
             if (inputRef.current.pendingSkill) {
               inputRef.current.pendingSkill = false;
+              const gestureSkill = inputRef.current.pendingSkillId;
+              inputRef.current.pendingSkillId = null;
               if (ball.owner === activePlayer || activePlayer.pos.distanceTo(ball.pos) < 2.2) {
-                performTarkamSkill(activePlayer);
+                performTarkamSkill(activePlayer, gestureSkill ?? undefined);
               } else {
                 performSlideTackle(activePlayer);
               }
@@ -4747,10 +4766,27 @@ export function TarkamArena3D() {
               <button
                 type="button"
                 title="Jurus / Skill (E / L)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  skillGestureRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  const start = skillGestureRef.current;
+                  if (start) {
+                    const direction = getSwipeDirection(start, e.clientX, e.clientY);
+                    const skillByDirection: Partial<Record<'up' | 'down' | 'left' | 'right', TarkamSkillId>> = {
+                      up: 'rainbow_flick',
+                      down: 'roulette',
+                      left: 'step_over',
+                      right: 'elastico',
+                    };
+                    inputRef.current.pendingSkillId = skillByDirection[direction as 'up' | 'down' | 'left' | 'right'] ?? null;
+                  }
+                  skillGestureRef.current = null;
                   inputRef.current.pendingSkill = true;
                 }}
+                onPointerCancel={() => { skillGestureRef.current = null; }}
                 className="absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
               >
                 <div
@@ -4816,10 +4852,26 @@ export function TarkamArena3D() {
               <button
                 type="button"
                 title="Ganti pemain (Q / Tab)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  switchGestureRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  const start = switchGestureRef.current;
+                  if (start) {
+                    const dx = e.clientX - start.x;
+                    const dy = e.clientY - start.y;
+                    const length = Math.hypot(dx, dy);
+                    if (length >= 28) {
+                      inputRef.current.switchAimX = -dy / length;
+                      inputRef.current.switchAimZ = dx / length;
+                    }
+                  }
+                  switchGestureRef.current = null;
                   inputRef.current.pendingSwitch = true;
                 }}
+                onPointerCancel={() => { switchGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#89B7E5]/90 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
               >
                 <ArrowRightLeft className="w-4 h-4 text-[#89B7E5]" />
@@ -4955,7 +5007,7 @@ export function TarkamArena3D() {
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two, kiri = crossing rendah. TEROBOS: atas/bawah = terobosan lambung. TEMBAK: geser untuk arahkan. TEKAN: geser kiri/kanan untuk match-up.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: atas = lambung, bawah = one-two. TEROBOS: atas/bawah = lambung. TEMBAK: geser untuk arahkan. TEKAN: kiri/kanan = match-up. GANTI: geser pilih pemain. JURUS: atas rainbow, bawah roulette, kiri step-over, kanan elastico.</p>
               </div>
             )}
           </div>
