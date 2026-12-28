@@ -3557,6 +3557,22 @@ export function TarkamArena3D() {
                 ? wingSide * wingWidth + (ball.pos.z - p.homeAnchor.z) * 0.06
                 : p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
 
+              // Give the attack a few distinct forward outlets instead of making
+              // every teammate converge on the ball carrier.
+              if (teamAttacking && ball.owner) {
+                if (p.role === 'STRIKER') {
+                  const runTarget = ball.owner.pos.x + attackDir * 7.0;
+                  tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
+                } else if (isWinger) {
+                  const runTarget = ball.owner.pos.x + attackDir * 4.2;
+                  tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
+                } else if (isMidfielder) {
+                  const supportTarget = ball.owner.pos.x + attackDir * 2.8;
+                  tx = THREE.MathUtils.lerp(tx, supportTarget, 0.32);
+                  tz = THREE.MathUtils.lerp(tz, ball.owner.pos.z * 0.55 + p.homeAnchor.z * 0.45, 0.28);
+                }
+              }
+
               // The second closest teammate protects the route behind the press,
               // instead of joining the chase and leaving the middle of the pitch open.
               if (!teamAttacking && ball.owner && ball.owner.teamId !== p.teamId && isSecondPressCover(p)) {
