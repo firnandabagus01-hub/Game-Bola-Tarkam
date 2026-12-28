@@ -3267,7 +3267,16 @@ export function TarkamArena3D() {
                 if (openMate) {
                   const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
                   const kSpd = THREE.MathUtils.clamp(PASS_BASE_SPEED + rawD * 0.48, 11.2, 19.5);
-                  const toM = _vA.set(openMate.pos.x - ball.pos.x, 0, openMate.pos.z - ball.pos.z).normalize();
+                  const flightT = THREE.MathUtils.clamp(rawD / Math.max(8, kSpd), 0.14, 0.7);
+                  const leadX = openMate.vel.x * (flightT * 0.42);
+                  const leadZ = openMate.vel.z * (flightT * 0.42);
+                  const leadLen = Math.hypot(leadX, leadZ);
+                  const leadScale = leadLen > 4.2 ? 4.2 / leadLen : 1;
+                  const toM = _vA.set(
+                    openMate.pos.x + leadX * leadScale - ball.pos.x,
+                    0,
+                    openMate.pos.z + leadZ * leadScale - ball.pos.z
+                  ).normalize();
                   kickBall(toM, kSpd, 0.5, p, false, false);
                   ball.passer = p;
                   passRecvTarget = openMate;
