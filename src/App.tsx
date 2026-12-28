@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { Download } from 'lucide-react';
+import { GODOT_SCRIPTS, SETUP_README_MD } from './data/godotScripts';
+import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
+import { TarkamArena3D } from './components/TarkamArena3D';
+import { PhaseAView } from './components/PhaseAView';
+import { PhaseBView } from './components/PhaseBView';
+import { RoadmapView } from './components/RoadmapView';
+import { WorkDraftView } from './components/WorkDraftView';
+
+type TabKey = 'arena' | 'draft' | 'faseA' | 'faseB' | 'roadmap';
+
+const NAV_ITEMS: { key: TabKey; label: string }[] = [
+  { key: 'arena', label: 'Arena 3D' },
+  { key: 'draft', label: 'Draft Kerja' },
+  { key: 'faseA', label: 'Fase A' },
+  { key: 'faseB', label: 'Fase B' },
+  { key: 'roadmap', label: 'Peta A–F' },
+];
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabKey>('arena');
+  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');
+
+  const handleOpenScript = (scriptId: string) => {
+    setSelectedScriptId(scriptId);
+    setActiveTab('faseB');
+  };
+
+  const handleDownloadBundle = () => {
+    const entries = [
+      ...GODOT_SCRIPTS.map((s) => ({ path: s.zipPath, content: s.code })),
+      { path: 'README_SETUP_FASE_AB.md', content: SETUP_README_MD },
+    ];
+    const zipBlob = buildZipBlob(entries);
+    triggerDownload(zipBlob, 'bola_tarkam_godot4_fase_ab.zip');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#11100F] text-[#F3EFE8]">
+      {/* Strict 3-Zone Top Bar Contract */}
+      <header className="sticky top-0 z-30 h-16 px-6 flex items-center justify-between gap-8 border-b border-[#2D2925] bg-[#141210]">
+        <button
+          type="button"
+          onClick={() => setActiveTab('arena')}
+          className="font-display text-2xl font-bold tracking-wide text-[#F3EFE8] whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          Bola Tarkam Studio
+        </button>
+
+        <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Navigasi utama">
+          {NAV_ITEMS.map((item) => {
+            const active = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                className={`py-1 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'border-[#D95333] text-[#F3EFE8]'
+                    : 'border-transparent text-[#A89F94] hover:text-[#F3EFE8]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <button
+          type="button"
+          onClick={handleDownloadBundle}
+          className="hidden sm:inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-md bg-[#D95333] hover:bg-[#E46344] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Unduh Paket .zip</span>
+        </button>
+      </header>
+
+      <main className="flex-1">
+        {activeTab === 'arena' && (
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A89F94] shrink-0">
+              <span>
+                Bola Tarkam 3D · Kebun Bambu Edition · Karakter anak kampung, aturan lengkap &amp; kamera Total Football
+              </span>
+              <span className="font-mono text-[#CFC8BE] hidden md:inline">
+                WASD · Shift Lari · Space Oper/Tekan · Q Terobos/Ganti · K Tembak/Tekel · E Jurus/Pres 2
+              </span>
+            </div>
+            <div className="flex-1 min-h-0">
+              <TarkamArena3D />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'draft' && <WorkDraftView onOpenArena={() => setActiveTab('arena')} />}
+
+        {activeTab === 'faseA' && <PhaseAView onOpenScript={handleOpenScript} />}
+
+        {activeTab === 'faseB' && (
+          <PhaseBView
+            selectedScriptId={selectedScriptId}
+            onSelectScript={setSelectedScriptId}
+            onOpenArena={() => setActiveTab('arena')}
+          />
+        )}
+
+        {activeTab === 'roadmap' && (
+          <RoadmapView onNavigateTab={(t) => setActiveTab(t)} />
+        )}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Bola Tarkam 3D Studio",
+  "description": "Blueprint arsitektur Godot 4 Fase A & B (scene tree, collision matrix, skrip GDScript lengkap siap tempel) serta prototipe interaktif 3D Bola Tarkam KP. Manggis vs KP. Salak.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

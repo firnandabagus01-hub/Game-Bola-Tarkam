@@ -1,0 +1,579 @@
+import * as THREE from 'three';
+
+function seededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * 2;
+  canvas.height = h * 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
+  const rand = seededRand(4207);
+
+  // Lush tropical Indonesian kampung grass base (vivid, natural contrast with red/white kits)
+  ctx.fillStyle = '#5D7A3B';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle alternating mowed/sunlit grass bands for clear depth perception
+  for (let i = 0; i < 12; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(116, 146, 62, 0.24)' : 'rgba(64, 92, 42, 0.16)';
+    ctx.fillRect(i * (w / 12), 0, w / 12, h);
+  }
+
+  // Worn sandy/terracotta red-earth patches where kampung kids play hardest
+  const drawPatch = (cx: number, cy: number, rx: number, ry: number, color: string, alpha: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const grad = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.55, color);
+    grad.addColorStop(1, 'rgba(158,84,52,0)');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // Authentic tarkam worn dirt: center circle, both penalty boxes, and wing footpaths
+  drawPatch(w * 0.5, h * 0.5, 225, 165, '#B26E42', 0.86);
+  drawPatch(w * 0.5, h * 0.5, 128, 98, '#C88454', 0.65);
+  drawPatch(w * 0.12, h * 0.5, 155, 200, '#B06A40', 0.9);
+  drawPatch(w * 0.88, h * 0.5, 155, 200, '#B06A40', 0.9);
+  drawPatch(w * 0.08, h * 0.5, 92, 130, '#CA8858', 0.72);
+  drawPatch(w * 0.92, h * 0.5, 92, 130, '#CA8858', 0.72);
+  drawPatch(w * 0.3, h * 0.48, 175, 105, '#A86E42', 0.46);
+  drawPatch(w * 0.7, h * 0.52, 175, 105, '#A86E42', 0.46);
+
+  // Natural patchy grass tufts & clover variation
+  for (let i = 0; i < 900; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const r = 5 + rand() * 20;
+    const pick = rand();
+    ctx.fillStyle =
+      pick < 0.42
+        ? 'rgba(72, 108, 42, 0.28)'
+        : pick < 0.78
+          ? 'rgba(132, 158, 66, 0.2)'
+          : 'rgba(164, 104, 62, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * (0.45 + rand() * 0.55), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fine red dust grain, pebbles & dry grass speckles for micro-crispness
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    const sz = 1 + rand() * 2.1;
+    ctx.fillStyle =
+      rand() < 0.48 ? 'rgba(54, 34, 18, 0.18)' : 'rgba(232, 198, 152, 0.16)';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  // Subtle diagonal foot-scuffed tracks connecting both penalty boxes
+  ctx.strokeStyle = 'rgba(196, 134, 88, 0.22)';
+  for (let i = 0; i < 10; i++) {
+    ctx.lineWidth = 10 + rand() * 14;
+    const y = 76 + rand() * (h - 152);
+    ctx.beginPath();
+    ctx.moveTo(40, y);
+    ctx.quadraticCurveTo(w * 0.5, y + (rand() - 0.5) * 46, w - 40, y + (rand() - 0.5) * 24);
+    ctx.stroke();
+  }
+
+  // Chalk lines (hand-painted tarkam thickness, aligned exactly to 62×40m on 65×43m plane)
+  const padX = 24;
+  const padY = 22;
+  const fw = w - padX * 2;
+  const fh = h - padY * 2;
+
+  ctx.strokeStyle = 'rgba(244, 239, 228, 0.88)';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Outer touchline rectangle
+  ctx.strokeRect(padX, padY, fw, fh);
+
+  // Halfway line
+  ctx.beginPath();
+  ctx.moveTo(w / 2, padY);
+  ctx.lineTo(w / 2, h - padY);
+  ctx.stroke();
+
+  // Center circle & spot
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, 76, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(244, 239, 228, 0.92)';
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Left & Right penalty boxes
+  const penW = 148;
+  const penH = 290;
+  ctx.strokeRect(padX, h / 2 - penH / 2, penW, penH);
+  ctx.strokeRect(w - padX - penW, h / 2 - penH / 2, penW, penH);
+
+  // Penalty arcs & spots
+  ctx.beginPath();
+  ctx.arc(padX + 108, h / 2, 6, 0, Math.PI * 2);
+  ctx.arc(w - padX - 108, h / 2, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(padX + 108, h / 2, 62, -0.82, 0.82);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(w - padX - 108, h / 2, 62, Math.PI - 0.82, Math.PI + 0.82);
+  ctx.stroke();
+
+  // Corner arcs
+  const cr = 24;
+  ctx.beginPath();
+  ctx.arc(padX, padY, cr, 0, Math.PI / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(w - padX, padY, cr, Math.PI / 2, Math.PI);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(w - padX, h - padY, cr, Math.PI, Math.PI * 1.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(padX, h - padY, cr, Math.PI * 1.5, Math.PI * 2);
+  ctx.stroke();
+
+  // Weather the chalk gently with dust speckles
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = 'rgba(158, 84, 52, 0.35)';
+    ctx.fillRect(rand() * w, rand() * h, 3, 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createOuterGrassTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rand = seededRand(9001);
+  ctx.fillStyle = '#4A6631';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 500; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 4 + rand() * 12;
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(96, 126, 52, 0.26)' : 'rgba(52, 74, 30, 0.24)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  return tex;
+}
+
+export function createSoccerBallTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#F2EDE2';
+  ctx.fillRect(0, 0, w, h);
+
+  // Classic pentagon-like dark patches
+  const drawPatch = (cx: number, cy: number, r: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  for (let row = 0; row < 3; row++) {
+    const count = row === 1 ? 6 : 4;
+    const y = row === 0 ? 48 : row === 1 ? 128 : 208;
+    const offset = row === 1 ? 0 : 40;
+    for (let i = 0; i < count; i++) {
+      const x = offset + (i / count) * w;
+      drawPatch(x, y, 22, row === 1 && i % 2 === 0 ? '#D95333' : '#1F1B18');
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(4, maxAnisotropy);
+  return tex;
+}
+
+export function createSoftShadowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 6, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(28, 12, 6, 0.58)');
+  grad.addColorStop(0.55, 'rgba(28, 12, 6, 0.24)');
+  grad.addColorStop(1, 'rgba(28, 12, 6, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createLabelSprite(text: string, bg: string, fg: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  drawLabelCanvas(canvas, text, bg, fg);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.3, 0.58, 1);
+  sprite.renderOrder = 20;
+  return sprite;
+}
+
+function drawLabelCanvas(canvas: HTMLCanvasElement, text: string, bg: string, fg: string) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(12, 10, 232, 44, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = fg;
+  ctx.font = '700 26px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 128, 33);
+}
+
+// Zero-GC in-place label updater — eliminates texture upload stutters during gameplay!
+export function updateLabelSpriteInPlace(sprite: THREE.Sprite, text: string, bg: string, fg: string): void {
+  const mat = sprite.material as THREE.SpriteMaterial;
+  const tex = mat.map as THREE.CanvasTexture | null;
+  if (!tex || !(tex.image instanceof HTMLCanvasElement)) return;
+  drawLabelCanvas(tex.image, text, bg, fg);
+  tex.needsUpdate = true;
+}
+
+export function createKidFaceTexture(skinHex: string, mood: 'happy' | 'focused' | 'keeper'): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = skinHex;
+  ctx.fillRect(0, 0, size, size);
+
+  // Warm forehead & lower-jaw natural shading
+  const skinGrad = ctx.createRadialGradient(size * 0.5, size * 0.42, 24, size * 0.5, size * 0.5, size * 0.62);
+  skinGrad.addColorStop(0, 'rgba(255, 232, 204, 0.22)');
+  skinGrad.addColorStop(0.7, 'rgba(255, 232, 204, 0)');
+  skinGrad.addColorStop(1, 'rgba(84, 42, 20, 0.24)');
+  ctx.fillStyle = skinGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle nose bridge highlight
+  ctx.fillStyle = 'rgba(255, 236, 214, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(128, 134, 8, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle sun-kissed cheeks
+  ctx.fillStyle = 'rgba(218, 92, 72, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(74, 148, 24, 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(182, 148, 24, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyebrows
+  ctx.strokeStyle = '#241812';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (mood === 'focused' || mood === 'keeper') {
+    ctx.moveTo(64, 96);
+    ctx.lineTo(106, 108);
+    ctx.moveTo(192, 96);
+    ctx.lineTo(150, 108);
+  } else {
+    ctx.moveTo(66, 98);
+    ctx.quadraticCurveTo(86, 86, 106, 98);
+    ctx.moveTo(150, 98);
+    ctx.quadraticCurveTo(170, 86, 190, 98);
+  }
+  ctx.stroke();
+
+  // Eyes (bright expressive arcade kid eyes)
+  for (const ex of [88, 168]) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(ex, 124, 21, 23, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#201610';
+    ctx.beginPath();
+    ctx.ellipse(ex, 126, 12, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(ex + 4, 120, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Cute button nose
+  ctx.fillStyle = 'rgba(128, 70, 42, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(128, 150, 10, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Mouth
+  ctx.strokeStyle = '#3B1E16';
+  ctx.lineWidth = 8;
+  if (mood === 'happy') {
+    ctx.fillStyle = '#99342D';
+    ctx.beginPath();
+    ctx.arc(128, 168, 28, 0.1, Math.PI - 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(108, 169, 40, 8);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(106, 178);
+    ctx.quadraticCurveTo(128, mood === 'keeper' ? 172 : 190, 150, 176);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createFabricTexture(baseHex: string, pattern: 0 | 1 | 2 = 0): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const base = new THREE.Color(baseHex);
+
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const br = Math.round(base.r * 255);
+  const bg = Math.round(base.g * 255);
+  const bb = Math.round(base.b * 255);
+
+  // Deterministic woven fabric inspired by TARKAM SORE CharacterMaterials.fabric
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const weave = 0.92 + (x % 4 === 0 ? 0.045 : 0) + (y % 4 === 0 ? 0.032 : 0);
+      let stripe = 1.0;
+      if (pattern === 0) stripe = x % 24 < 3 ? 0.84 : 1.0;
+      else if (pattern === 1) stripe = y % 16 < 2 ? 0.9 : 1.0;
+      else stripe = (x + y) % 14 < 2 ? 0.92 : 1.0;
+      const s = weave * stripe;
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.min(255, Math.round(br * s));
+      d[idx + 1] = Math.min(255, Math.round(bg * s));
+      d[idx + 2] = Math.min(255, Math.round(bb * s));
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1.5, 1.5);
+  return tex;
+}
+
+function overlayFabricWeave(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  ctx.save();
+  for (let y = 0; y < h; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.035)';
+    ctx.fillRect(0, y, w, 1);
+  }
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillStyle = 'rgba(0,0,0,0.025)';
+    ctx.fillRect(x, 0, 1, h);
+  }
+  // Subtle athletic sweat/fold shading around waist & shoulders
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(255,255,255,0.08)');
+  shade.addColorStop(0.55, 'rgba(0,0,0,0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.16)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+export function createJerseyBackTexture(
+  baseHex: string,
+  stripeHex: string,
+  numHex: string,
+  numberText: string,
+  kidName: string
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle woven pinstripes + athletic side accent
+  ctx.fillStyle = stripeHex;
+  ctx.globalAlpha = 0.14;
+  for (let px = 36; px < w - 36; px += 32) {
+    ctx.fillRect(px, 0, 6, h);
+  }
+  ctx.globalAlpha = 0.24;
+  ctx.fillRect(0, 0, 26, h);
+  ctx.fillRect(w - 26, 0, 26, h);
+  ctx.globalAlpha = 1;
+
+  // Collar band
+  ctx.fillStyle = stripeHex;
+  ctx.fillRect(0, 0, w, 18);
+
+  // Fabric weave grain & waist fold shadow
+  overlayFabricWeave(ctx, w, h);
+
+  // Kid nickname on back
+  ctx.fillStyle = numHex;
+  ctx.font = '700 30px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(kidName.toUpperCase(), w / 2, 54);
+
+  // Bold jersey number
+  ctx.font = '700 132px "Barlow Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillText(numberText, w / 2 + 4, 158 + 4);
+  ctx.fillStyle = numHex;
+  ctx.fillText(numberText, w / 2, 158);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createJerseyFrontTexture(
+  baseHex: string,
+  stripeHex: string,
+  crestHex: string,
+  shortCode: string
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle vertical jersey pinstripes
+  ctx.fillStyle = stripeHex;
+  ctx.globalAlpha = 0.12;
+  for (let px = 20; px < w; px += 28) {
+    ctx.fillRect(px, 0, 5, h);
+  }
+  ctx.globalAlpha = 1;
+
+  // Diagonal chest sash (classic tarkam team kit)
+  ctx.fillStyle = stripeHex;
+  ctx.beginPath();
+  ctx.moveTo(0, 65);
+  ctx.lineTo(w, 128);
+  ctx.lineTo(w, 178);
+  ctx.lineTo(0, 115);
+  ctx.closePath();
+  ctx.fill();
+
+  // Fabric weave grain & fold shadow
+  overlayFabricWeave(ctx, w, h);
+
+  // Collar trim
+  ctx.fillStyle = crestHex;
+  ctx.beginPath();
+  ctx.arc(w / 2, 0, 52, 0, Math.PI);
+  ctx.fill();
+  ctx.fillStyle = '#3B2316';
+  ctx.beginPath();
+  ctx.arc(w / 2, 0, 34, 0, Math.PI);
+  ctx.fill();
+
+  // Left chest village shield crest with trim
+  ctx.fillStyle = crestHex;
+  ctx.beginPath();
+  ctx.roundRect(166, 52, 44, 48, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Short code text inside chest band
+  ctx.fillStyle = '#181412';
+  ctx.font = '700 32px "Barlow Condensed", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(shortCode, w / 2, 124);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
