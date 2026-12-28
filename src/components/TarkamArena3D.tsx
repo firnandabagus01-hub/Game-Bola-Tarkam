@@ -2011,12 +2011,17 @@ export function TarkamArena3D() {
 
         const bestMate = findBestPassMate(p, dirX, dirZ, true);
 
+        // Lead the receiver along the chosen pass direction, not always toward the goal.
+        // This preserves deliberate diagonal/wide through-ball gestures.
+        const leadDistance = bestMate
+          ? THREE.MathUtils.clamp(3.2 + bestMate.pos.distanceTo(p.pos) * 0.12, 3.2, 6.8)
+          : 9.0;
         let leadX = bestMate
-          ? bestMate.pos.x +
-            attackDir * THREE.MathUtils.clamp(4.8 + bestMate.pos.distanceTo(p.pos) * 0.16, 4.5, 8.8) +
-            bestMate.vel.x * 0.38
-          : p.pos.x + dirX * 9.0;
-        let leadZ = bestMate ? bestMate.pos.z + bestMate.vel.z * 0.38 : p.pos.z + dirZ * 9.0;
+          ? bestMate.pos.x + dirX * leadDistance + bestMate.vel.x * 0.38
+          : p.pos.x + dirX * leadDistance;
+        let leadZ = bestMate
+          ? bestMate.pos.z + dirZ * leadDistance + bestMate.vel.z * 0.38
+          : p.pos.z + dirZ * leadDistance;
 
         // Evaluate center, left-shifted, and right-shifted lanes and pick maximum defender clearance!
         if (bestMate) {
