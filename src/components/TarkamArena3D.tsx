@@ -1929,6 +1929,9 @@ export function TarkamArena3D() {
         const bestMate = hasAim
           ? findBestPassMate(p, dirX, dirZ, false)
           : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
+        // A new kick replaces any previous receiver commitment, including open-space passes.
+        passRecvTarget = null;
+        passRecvTimer = 0;
         if (bestMate) {
           const rawDist = Math.hypot(bestMate.pos.x - ball.pos.x, bestMate.pos.z - ball.pos.z);
           const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, bestMate.pos.x, bestMate.pos.z);
@@ -2010,6 +2013,9 @@ export function TarkamArena3D() {
         const dirZ = hasAim ? aimZ! / aimLen : p.facing.z;
 
         const bestMate = findBestPassMate(p, dirX, dirZ, true);
+        // Do not let an older pass receiver stay locked when this ball is sent into open space.
+        passRecvTarget = null;
+        passRecvTimer = 0;
 
         // Lead the receiver along the chosen pass direction, not always toward the goal.
         // This preserves deliberate diagonal/wide through-ball gestures.
