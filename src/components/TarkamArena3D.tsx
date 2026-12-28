@@ -5168,7 +5168,6 @@ export function TarkamArena3D() {
                 title="Tap/tahan: tembak normal • ↑ cungkil • ↓ mendatar • ←/→ arahkan"
                 onPointerDown={startShotCharge}
                 onPointerUp={releaseShotCharge}
-                onPointerLeave={releaseShotCharge}
                 onPointerCancel={cancelShotCharge}
                 className="absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform cursor-pointer overflow-hidden"
               >
