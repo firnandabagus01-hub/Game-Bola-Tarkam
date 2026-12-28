@@ -2339,14 +2339,16 @@ export function TarkamArena3D() {
       if (!ball.owner || ball.owner.teamId === p.teamId || p.role === 'KEEPER') return false;
       let nearest = Infinity;
       let second = Infinity;
+      let nearestPlayer: PlayerEntity | null = null;
       let secondPlayer: PlayerEntity | null = null;
       for (const mate of players) {
         if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0) continue;
         const d = mate.pos.distanceTo(ball.owner.pos);
         if (d < nearest) {
           second = nearest;
-          secondPlayer = d < second ? null : secondPlayer;
+          secondPlayer = nearestPlayer;
           nearest = d;
+          nearestPlayer = mate;
         } else if (d < second) {
           second = d;
           secondPlayer = mate;
