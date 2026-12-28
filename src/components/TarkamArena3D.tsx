@@ -4463,6 +4463,19 @@ export function TarkamArena3D() {
     return dy > 0 ? 'down' : 'up';
   };
 
+  const cancelShotCharge = () => {
+    // A browser/OS pointer cancellation is not a deliberate shot release.
+    // Drop the pending charge and gesture without kicking the ball.
+    shotGestureRef.current = null;
+    inputRef.current.charging = false;
+    inputRef.current.chargeTime = 0;
+    inputRef.current.pendingKick = false;
+    inputRef.current.shotMode = 'normal';
+    inputRef.current.shotAimX = 0;
+    inputRef.current.shotAimZ = 0;
+    setChargeUi(0);
+  };
+
   const releaseShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
     const start = shotGestureRef.current;
     const direction = getSwipeDirection(start, e?.clientX ?? start?.x ?? 0, e?.clientY ?? start?.y ?? 0);
@@ -5156,7 +5169,7 @@ export function TarkamArena3D() {
                 onPointerDown={startShotCharge}
                 onPointerUp={releaseShotCharge}
                 onPointerLeave={releaseShotCharge}
-                onPointerCancel={releaseShotCharge}
+                onPointerCancel={cancelShotCharge}
                 className="absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform cursor-pointer overflow-hidden"
               >
                 <div
