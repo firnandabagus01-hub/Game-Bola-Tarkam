@@ -736,6 +736,79 @@ export function buildBambooFenceSegment(length: number): THREE.Group {
   return fence;
 }
 
+// Rural Indonesian kampung utility poles and sagging overhead cables.
+export function buildKampungUtilityLine(spanLength: number): THREE.Group {
+  const group = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x66513b, roughness: 0.94 });
+  const weatheredMat = new THREE.MeshStandardMaterial({ color: 0x8a765d, roughness: 0.88 });
+  const insulatorMat = new THREE.MeshStandardMaterial({ color: 0xaaa79a, roughness: 0.42 });
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0x282c2b, roughness: 0.72, metalness: 0.28 });
+  const poleXs = [-spanLength / 2, 0, spanLength / 2];
+
+  poleXs.forEach((x, index) => {
+    const height = index === 1 ? 10.8 : 9.8;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, height, 7), poleMat);
+    pole.position.set(x, height / 2, 0);
+    pole.castShadow = true;
+    group.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.18), weatheredMat);
+    arm.position.set(x, height - 0.72, 0);
+    arm.castShadow = true;
+    group.add(arm);
+
+    for (const offset of [-0.82, 0, 0.82]) {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.34, 7), weatheredMat);
+      pin.position.set(x + offset, height - 0.45, 0);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 8), insulatorMat);
+      cap.position.set(x + offset, height - 0.22, 0);
+      group.add(pin, cap);
+    }
+  });
+
+  // Three lightly sagging cable runs; each wire is one draw call.
+  for (const offset of [-0.82, 0, 0.82]) {
+    const points = [
+      new THREE.Vector3(poleXs[0] + offset, 9.58, 0),
+      new THREE.Vector3(poleXs[0] + spanLength * 0.25, 8.92, 0),
+      new THREE.Vector3(0, 8.72, 0),
+      new THREE.Vector3(poleXs[2] - spanLength * 0.25, 8.92, 0),
+      new THREE.Vector3(poleXs[2] + offset, 9.58, 0),
+    ];
+    const curve = new THREE.CatmullRomCurve3(points);
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.025, 5, false), wireMat);
+    group.add(wire);
+  }
+  return group;
+}
+
+// Broad tropical banana leaves add varied silhouettes around kampung yards.
+export function buildBananaPlant(scale = 1, tint = 0): THREE.Group {
+  const plant = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x6c7540, roughness: 0.9 });
+  const leafMats = [
+    new THREE.MeshStandardMaterial({ color: tint === 0 ? 0x3d743b : 0x4c7d3d, roughness: 0.92, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: 0x5c8844, roughness: 0.94, side: THREE.DoubleSide }),
+  ];
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.65, 6), stemMat);
+  stem.position.y = 0.82;
+  plant.add(stem);
+
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 + tint * 0.24;
+    const length = 1.55 + (i % 3) * 0.18;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 7, 5), leafMats[i % 2]);
+    leaf.scale.set(0.22, 0.055, length * 0.56);
+    leaf.position.set(Math.cos(angle) * length * 0.35, 1.48 + (i % 3) * 0.09, Math.sin(angle) * length * 0.35);
+    leaf.rotation.y = -angle;
+    leaf.rotation.x = -0.16 - (i % 2) * 0.12;
+    leaf.castShadow = true;
+    plant.add(leaf);
+  }
+  plant.scale.setScalar(scale);
+  return plant;
+}
+
 export function buildBambooClump(seed = 1, scale = 1): THREE.Group {
   const clump = new THREE.Group();
   let s = (seed * 9301 + 49297) % 233280;
