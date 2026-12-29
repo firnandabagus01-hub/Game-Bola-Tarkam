@@ -429,5 +429,5 @@ Pool membuat AudioStreamPlayer3D sekali saat _ready dan menggunakan ulang player
 
 ## Batas paket
 
-Kode pipeline dan koneksi event disediakan di Fase D. Model glTF serta rekaman SFX asli belum disertakan; gunakan aset berlisensi/rekaman milik sendiri. Uji animasi, mixing audio, dan performa akhir tetap harus dilakukan di perangkat Android.
+Karakter low-poly dan klip animasi prosedural sudah disertakan; model glTF/GLB eksternal bersifat opsional. Rekaman SFX asli belum disertakan, jadi isi stream melalui Inspector dengan aset berlisensi/rekaman milik sendiri. Uji visual, mixing audio, dan performa akhir tetap harus dilakukan di perangkat Android.
 `;
