@@ -62,6 +62,16 @@ const PITCH_HALF_W = 20.0;
 const GOAL_HALF_W = 4.2;
 const GOAL_HEIGHT = 2.8;
 const BALL_RADIUS = 0.19;
+
+// Match the rolling-ball drag to the same deterministic uneven-pitch profile
+// used by the physics step, so receiver and goalkeeper predictions stay aligned.
+const getSurfaceGroundDrag = (x: number, z: number): number => {
+  const surfaceWave = (
+    Math.sin(x * 0.73 + z * 0.31) *
+    Math.cos(z * 0.61 - x * 0.17) + 1
+  ) * 0.5;
+  return 1.18 + surfaceWave * 0.20;
+};
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
 const SHOT_MIN_SPEED = 16.0;
@@ -826,7 +836,10 @@ export function TarkamArena3D() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.75 : 2.0));
+    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.75 : 2.0);
+    const minPixelRatio = Math.min(1, maxPixelRatio);
+    let currentPixelRatio = maxPixelRatio;
+    renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
     renderer.shadowMap.enabled = false;
     renderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -2045,8 +2058,9 @@ export function TarkamArena3D() {
         const dist = Math.hypot(dx, dz);
         if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
-        // A directional gesture must not silently select a teammate behind the passer.
-        if (align < (forThrough ? 0.05 : -0.05)) continue;
+        // Respect the intended pass cone. A teammate outside this cone must not
+        // hijack a deliberate swipe and redirect the ball sideways or backwards.
+        if (align < minConeCos) continue;
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
@@ -2787,6 +2801,9 @@ export function TarkamArena3D() {
     let perfFrameMsTotal = 0;
     let perfFrameMsMax = 0;
     let previousPerfFrameMs = 0;
+    let previousFrameMs = 0;
+    let slowFrameStreak = 0;
+    let fastFrameStreak = 0;
     const tick = () => {
       if (disposed) return;
       const rawDt = Math.min(0.04, clock.getDelta());
@@ -2810,6 +2827,36 @@ export function TarkamArena3D() {
         }
       }
       previousPerfFrameMs = nowMs;
+
+      // Dynamic resolution scaling protects the 60 FPS frame budget on mobile.
+      // It changes render resolution only: player rigs, animation mixers, effects,
+      // simulation timing, and animation quality remain untouched.
+      if (!isSoftwareGl && previousFrameMs > 0) {
+        const frameMs = nowMs - previousFrameMs;
+        if (frameMs > 19) {
+          slowFrameStreak++;
+          fastFrameStreak = 0;
+        } else if (frameMs < 14.5) {
+          fastFrameStreak++;
+          slowFrameStreak = 0;
+        } else {
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        }
+
+        if (slowFrameStreak >= 8 && currentPixelRatio > minPixelRatio) {
+          currentPixelRatio = Math.max(minPixelRatio, currentPixelRatio - 0.1);
+          renderer.setPixelRatio(currentPixelRatio);
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        } else if (fastFrameStreak >= 120 && currentPixelRatio < maxPixelRatio) {
+          currentPixelRatio = Math.min(maxPixelRatio, currentPixelRatio + 0.05);
+          renderer.setPixelRatio(currentPixelRatio);
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        }
+      }
+      previousFrameMs = nowMs;
       labelUploadsLeft = 1;
 
       // Hot-swap into real rigged 62-bone GLBs the moment they finish loading
@@ -3471,7 +3518,7 @@ export function TarkamArena3D() {
                   : approachT;
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
-                const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+                const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
                 // Keep the controlled receiver's interception point inside the playable pitch,
                 // matching the boundary handling used by the AI teammate chase path.
@@ -3741,7 +3788,14 @@ export function TarkamArena3D() {
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
                 p.aiKickCd = shotCd;
-              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing)) {
+              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (
+                // Preserve the original 60 FPS decision rate while making AI passing
+                // consistent on devices running at different frame rates.
+                1 - Math.pow(
+                  1 - (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing,
+                  Math.max(0, dt) * 60
+                )
+              ))) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
                 const mate = findOpenPassTarget(p);
@@ -3782,7 +3836,7 @@ export function TarkamArena3D() {
                 ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
                 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
-              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
               const targetX = THREE.MathUtils.clamp(
                 ball.pos.x + ball.vel.x * travelTime,
@@ -3816,7 +3870,7 @@ export function TarkamArena3D() {
                 ? 0.08
                 : THREE.MathUtils.clamp(descendT, 0.08, 0.72);
               // Predict the reachable point after ground friction / air drag slows the ball.
-              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
               const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * travelTime, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
               const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * travelTime, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
@@ -4393,7 +4447,7 @@ export function TarkamArena3D() {
               ball.spin.multiplyScalar(Math.exp(-2.8 * dt));
             }
             // Mean drag stays close to the calibrated pass model; rough patches vary it slightly.
-            const groundDrag = 1.18 + surfaceWave * 0.20;
+            const groundDrag = getSurfaceGroundDrag(ball.pos.x, ball.pos.z);
             const friction = Math.max(0, 1 - groundDrag * dt);
             ball.vel.x *= friction;
             ball.vel.z *= friction;
