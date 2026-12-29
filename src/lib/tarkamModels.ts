@@ -23,7 +23,8 @@ export type TarkamSkillId =
   | 'heel_flick'
   | 'nutmeg'
   | 'bicycle_kick'
-  | 'power_shot';
+  | 'power_shot'
+  | 'keeper_distribution';
 
 export interface TarkamSkillSpec {
   id: TarkamSkillId;
@@ -46,6 +47,7 @@ export const TARKAM_SKILLS: TarkamSkillSpec[] = [
   { id: 'nutmeg', name: 'Nutmeg / Kolong', shortLabel: 'KOLONG', category: 'dribble', duration: 0.58, cooldown: 2.6, color: 0xfb7185 },
   { id: 'bicycle_kick', name: 'Salto / Bicycle', shortLabel: 'SALTO', category: 'shot', duration: 0.88, cooldown: 3.8, color: 0xd95333 },
   { id: 'power_shot', name: 'Power Shot', shortLabel: 'PETIR', category: 'shot', duration: 0.68, cooldown: 3.2, color: 0xff6b35 },
+  { id: 'keeper_distribution', name: 'Keeper Distribution', shortLabel: 'UMPAN GK', category: 'shot', duration: 0.72, cooldown: 4.2, color: 0x89b7e5 },
 ];
 
 export interface PlayerVisualRefs {

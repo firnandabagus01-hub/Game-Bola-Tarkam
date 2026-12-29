@@ -105,6 +105,12 @@ function findClip(clips: THREE.AnimationClip[], candidates: string[]): THREE.Ani
   return clips.find((c) => lower.some((k) => c.name.toLowerCase().includes(k))) ?? null;
 }
 
+function isFaceMesh(name: string): boolean {
+  return /head|face|skin|neck/i.test(name);
+}
+function isHairMesh(name: string): boolean {
+  return /hair|hairstyle|brow/i.test(name);
+}
 function isBodyMesh(name: string): boolean {
   return /body|torso|shirt|hoodie/i.test(name);
 }
@@ -192,11 +198,12 @@ export function buildRiggedPlayerModel(
     const matName = std.name || '';
     const mName = mesh.name || '';
 
-    if (/skin/i.test(matName)) {
+    if (/skin/i.test(matName) || isFaceMesh(mName)) {
+      // Preserve the source face texture while tinting skin meshes to each roster character.
       std.color.copy(skinColor);
       if (/darker/i.test(matName)) std.color.multiplyScalar(0.84);
       std.roughness = 0.68;
-    } else if (/hair/i.test(matName)) {
+    } else if (/hair/i.test(matName) || isHairMesh(mName)) {
       std.color.setHex(appearance.hairColor);
       std.roughness = 0.88;
     } else if (/eye|eyebrow/i.test(matName)) {
