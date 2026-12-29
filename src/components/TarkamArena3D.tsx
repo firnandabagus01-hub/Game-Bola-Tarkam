@@ -3732,7 +3732,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const inAttackingThird = pressTarget.x > PITCH_HALF_L * 0.28;
           const inWideLane = Math.abs(pressTarget.z) > PITCH_HALF_W * 0.38;
           for (const m of players) {
-            if (m.teamId !== 0 || m.role === 'KEEPER' || m.isControlled || m.stunTimer > 0) continue;
+            if (m.teamId !== 0 || m.role === 'KEEPER' || m.isControlled || m.stunTimer > 0 || m.slideTimer > 0) continue;
             const d = m.pos.distanceTo(pressTarget);
             // Keep distance as the main factor, but let the role suited to the ball zone
             // become the supporting presser when candidates are reasonably close.
