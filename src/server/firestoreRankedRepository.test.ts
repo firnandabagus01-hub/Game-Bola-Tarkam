@@ -175,6 +175,25 @@ test('claims two compatible tickets and creates match record in one transaction'
   assert.equal(db.read('rankedMatches', result.matchId)?.status, 'created');
 });
 
+test('does not match queued players whose trusted profiles are ineligible or stale', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedQueue', 'a', {
+    ticketId: 'ranked:a', playerId: 'a', rating: 1200, queuedAt: 1000,
+    mode: 'ranked-1v1', region: 'asia', status: 'queued',
+  });
+  db.seed('rankedQueue', 'b', {
+    ticketId: 'ranked:b', playerId: 'b', rating: 1210, queuedAt: 2000,
+    mode: 'ranked-1v1', region: 'asia', status: 'queued',
+  });
+  db.seed('players', 'a', { rating: 1200, region: 'asia', rankedEligible: false });
+  db.seed('players', 'b', { rating: 1210, region: 'asia', rankedEligible: true });
+  const repository = new FirestoreRankedRepository(db);
+  assert.equal(await repository.claimPairAndCreateMatch(10_000), null);
+  assert.equal(db.read('rankedQueue', 'a')?.status, 'queued');
+  assert.equal(db.read('rankedQueue', 'b')?.status, 'queued');
+  assert.equal(db.read('rankedMatches', 'generated-1'), undefined);
+});
+
 test('does not create a match if no compatible pair exists', async () => {
   const db = new MemoryFirestore();
   db.seed('rankedQueue', 'a', {
