@@ -61,3 +61,22 @@ export function resolvePenaltyAttempt(
   if (shotDirection < 0 || shotDirection > 2 || keeperDirection < 0 || keeperDirection > 2) return false;
   return shotDirection !== keeperDirection && missRoll >= Math.max(0, Math.min(1, missChance));
 }
+
+/** A foul by a defender inside the attacking team's penalty area awards a penalty. */
+export function isPenaltyAreaFoul(
+  attackingTeam: 0 | 1,
+  x: number,
+  z: number,
+  pitchHalfLength: number,
+  penaltyDepth = 11,
+  penaltyHalfWidth = 9.16,
+): boolean {
+  if (![x, z, pitchHalfLength, penaltyDepth, penaltyHalfWidth].every(Number.isFinite)) return false;
+  const attackDir = attackingTeam === 0 ? 1 : -1;
+  const distanceFromGoalLine = pitchHalfLength - attackDir * x;
+  return distanceFromGoalLine >= 0 && distanceFromGoalLine <= penaltyDepth && Math.abs(z) <= penaltyHalfWidth;
+}
+
+export function getPenaltySpot(attackingTeam: 0 | 1, pitchHalfLength: number): RestartPoint {
+  return { x: (attackingTeam === 0 ? 1 : -1) * (pitchHalfLength - 11), z: 0 };
+}
