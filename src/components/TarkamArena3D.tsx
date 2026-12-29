@@ -77,7 +77,6 @@ const SKILL_STUN_SEC = 1.3;
 const TACKLE_COOLDOWN = 1.6;
 const TACKLE_LUNGE_SPEED = 10.8;
 const TACKLE_REACH = 2.25;
-const PRESS_STEAL_REACH = 1.52;
 
 type Role = 'KEEPER' | 'DEFENDER' | 'MIDFIELDER' | 'WINGER' | 'STRIKER';
 type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
@@ -3695,7 +3694,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ball.owner.teamId !== 0 &&
                 ball.lockTimer <= 0 &&
                 p.stealRecovery <= 0 &&
-                p.pos.distanceTo(ball.owner.pos) <= PRESS_STEAL_REACH + 0.15
+                p.pos.distanceTo(ball.owner.pos) <= 1.22 &&
+                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > 0.25
               ) {
                 winBallCleanly(p, ball.owner, 4);
               }
@@ -3715,7 +3715,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ball.owner.teamId !== 0 &&
                 ball.lockTimer <= 0 &&
                 p.stealRecovery <= 0 &&
-                p.pos.distanceTo(ball.owner.pos) <= PRESS_STEAL_REACH + 0.1
+                p.pos.distanceTo(ball.owner.pos) <= 1.22 &&
+                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > 0.25
               ) {
                 winBallCleanly(p, ball.owner, 4);
               }
@@ -3755,7 +3756,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 p.gkDiveTimer = Math.max(0, p.gkDiveTimer - dt);
                 if (p.gkDiveTimer === 0) p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.48);
                 dirX = 0;
-                dirZ = p.gkDiveDir;
+                // A save is a short lateral push, not a full-speed run across the goalmouth.
+                dirZ = p.gkDiveDir * 0.42;
                 sprinting = true;
                 if (
                   !ball.owner &&
@@ -4335,7 +4337,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const highReach = p.gkDiveHeight;
               targetRotZ = -p.gkDiveDir * (0.24 + extension * (1.08 - highReach * 0.22));
               targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
-              targetY = p.restY + extension * (0.12 + highReach * 0.32);
+              targetY = p.restY + extension * (0.06 + highReach * 0.16);
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
               // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
@@ -4415,7 +4417,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const reach = 0.35 + extension * (0.75 + highReach * 0.42);
               p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * (0.88 - highReach * 0.16));
               p.visual.bodyTilt.rotation.x = -0.12 - extension * (0.28 - highReach * 0.12);
-              p.visual.bodyTilt.position.y = extension * (0.12 + highReach * 0.32);
+              p.visual.bodyTilt.position.y = extension * (0.06 + highReach * 0.16);
               p.visual.armL.rotation.z = -reach;
               p.visual.armR.rotation.z = -reach * (0.72 + highReach * 0.12);
               p.visual.armL.rotation.x = -0.28 - extension * (0.34 + highReach * 0.18);
