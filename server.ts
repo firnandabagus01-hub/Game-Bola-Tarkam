@@ -115,6 +115,19 @@ async function startServer(): Promise<void> {
   const app = express();
   app.use(express.json({ limit: '16kb' }));
 
+  // Ranked routes stay disabled unless the host explicitly enables the
+  // server-side Firebase Admin runtime with its Application Default Credentials.
+  if (process.env.RANKED_FIREBASE_ENABLED === 'true') {
+    const configuredProjectId = process.env.FIREBASE_PROJECT_ID;
+    if (configuredProjectId !== 'tarkam-sore') {
+      throw new Error('RANKED_FIREBASE_ENABLED requires FIREBASE_PROJECT_ID=tarkam-sore.');
+    }
+    const { createDefaultFirebaseAdminRankedRuntime } = await import('./src/server/firebaseAdminBootstrap');
+    const rankedRuntime = createDefaultFirebaseAdminRankedRuntime(configuredProjectId);
+    app.use('/api/ranked', rankedRuntime.router);
+    console.log('[ranked] Firebase Admin queue routes enabled for tarkam-sore.');
+  }
+
   app.post('/api/commentary-tts', async (req: Request, res: Response) => {
     try {
       if (!process.env.GEMINI_API_KEY) {
