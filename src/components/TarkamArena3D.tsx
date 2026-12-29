@@ -2022,8 +2022,9 @@ export function TarkamArena3D() {
         const dist = Math.hypot(dx, dz);
         if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
-        // A directional gesture must not silently select a teammate behind the passer.
-        if (align < (forThrough ? 0.05 : -0.05)) continue;
+        // Respect the intended pass cone. A teammate outside this cone must not
+        // hijack a deliberate swipe and redirect the ball sideways or backwards.
+        if (align < minConeCos) continue;
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
