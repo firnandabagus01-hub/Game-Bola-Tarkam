@@ -877,6 +877,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
     renderer.shadowMap.enabled = false;
     renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.domElement.style.touchAction = 'none';
     mount.appendChild(renderer.domElement);
 
     // Optional low-overhead frame-time HUD for real-device performance checks.
@@ -963,6 +964,47 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / Math.max(1, mount.clientHeight), 0.2, 260);
     camera.position.set(0, 19.2, 34.5);
     camera.lookAt(0, 0.2, 0);
+    // Drag on the open pitch to orbit the 3D scene through a full 360 degrees.
+    let cameraOrbitYaw = 0;
+    let cameraOrbitPitch = 0;
+    let cameraOrbitPointerId: number | null = null;
+    let cameraOrbitLastX = 0;
+    let cameraOrbitLastY = 0;
+    const onCameraOrbitDown = (event: PointerEvent) => {
+      if (flagsRef.current.phase === 'MENU' || flagsRef.current.phase === 'ENDED' || event.button !== 0) return;
+      cameraOrbitPointerId = event.pointerId;
+      cameraOrbitLastX = event.clientX;
+      cameraOrbitLastY = event.clientY;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    };
+    const onCameraOrbitMove = (event: PointerEvent) => {
+      if (cameraOrbitPointerId !== event.pointerId) return;
+      const dx = event.clientX - cameraOrbitLastX;
+      const dy = event.clientY - cameraOrbitLastY;
+      cameraOrbitLastX = event.clientX;
+      cameraOrbitLastY = event.clientY;
+      cameraOrbitYaw -= dx * 0.006;
+      cameraOrbitPitch = THREE.MathUtils.clamp(cameraOrbitPitch + dy * 0.004, -0.38, 0.38);
+      event.preventDefault();
+    };
+    const onCameraOrbitUp = (event: PointerEvent) => {
+      if (cameraOrbitPointerId !== event.pointerId) return;
+      cameraOrbitPointerId = null;
+    };
+    renderer.domElement.addEventListener('pointerdown', onCameraOrbitDown);
+    renderer.domElement.addEventListener('pointermove', onCameraOrbitMove);
+    renderer.domElement.addEventListener('pointerup', onCameraOrbitUp);
+    renderer.domElement.addEventListener('pointercancel', onCameraOrbitUp);
+    const applyCameraOrbit = (focus: THREE.Vector3, target: THREE.Vector3) => {
+      const dx = target.x - focus.x;
+      const dy = target.y - focus.y;
+      const dz = target.z - focus.z;
+      const radius = Math.max(0.1, Math.hypot(dx, dy, dz));
+      const yaw = Math.atan2(dx, dz) + cameraOrbitYaw;
+      const pitch = THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)) + cameraOrbitPitch, -0.05, 1.25);
+      const horizontal = Math.cos(pitch) * radius;
+      target.set(focus.x + Math.sin(yaw) * horizontal, focus.y + Math.sin(pitch) * radius, focus.z + Math.cos(yaw) * horizontal);
+    };
 
     // Warm/Cool Golden-Hour Lighting Rig (vivid silhouette contrast without hazy washout)
     const hemiLight = new THREE.HemisphereLight(0xcce4fa, 0x6b5a3d, 1.28);
@@ -4412,7 +4454,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, targetY, poseAlpha);
             rig.mixer.update(dt);
           } else if (p.visual && p.stunTimer <= 0 && p.slideTimer <= 0) {
-            if (p.gkCatchTimer > 0) {
+            if (curPhase === 'GOAL' && lastGoalTeam !== -1 && p.teamId === lastGoalTeam) {
+              const celebration = getCharacterCelebrationStyle(p.kidName);
+              const celebrationPhase = breezeTime * (5.2 + celebration.speed) + p.id * 0.73;
+              p.visual.bodyTilt.position.y = Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
+              p.visual.bodyTilt.rotation.y = Math.sin(celebrationPhase * 0.5) * celebration.spin;
+              p.visual.bodyTilt.rotation.z = Math.sin(celebrationPhase) * celebration.lean;
+              p.visual.armL.rotation.x = -0.72 - Math.sin(celebrationPhase) * 0.28;
+              p.visual.armR.rotation.x = -0.72 + Math.sin(celebrationPhase) * 0.28;
+              p.visual.legL.rotation.x = Math.sin(celebrationPhase * 1.4) * 0.38;
+              p.visual.legR.rotation.x = -Math.sin(celebrationPhase * 1.4) * 0.38;
+            } else if (p.gkCatchTimer > 0) {
               // Hands meet in front of the chest and softly draw the ball inward.
               const catchT = THREE.MathUtils.clamp(1 - p.gkCatchTimer / 0.62, 0, 1);
               const gather = Math.sin(catchT * Math.PI);
@@ -4913,6 +4965,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const gz = focusP ? focusP.pos.z : ball.pos.z;
         _camFocus.set(gx, 1.2, gz);
         _camTarget.set(gx + (gx >= 0 ? -5.5 : 5.5), 5.6, gz + 11.2);
+        applyCameraOrbit(_camFocus, _camTarget);
         camera.position.lerp(_camTarget, 1 - Math.exp(-4.2 * dt));
         camera.lookAt(_camFocus);
       } else {
@@ -4951,6 +5004,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const fz = THREE.MathUtils.clamp(ball.pos.z + camLeadZ, -10.5, 10.5);
         _camFocus.set(fx, preset === 'pro' ? 0.85 : 0.25, fz);
         _camTarget.set(fx + offX, offY, fz + offZ);
+        applyCameraOrbit(_camFocus, _camTarget);
 
         const camPosAlpha = 1 - Math.exp(-4.4 * dt);
         const camLookAlpha = 1 - Math.exp(-5.0 * dt);
@@ -5093,6 +5147,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       resizeObs.disconnect();
       disposePlayerVisuals();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('pointerdown', onCameraOrbitDown);
+      renderer.domElement.removeEventListener('pointermove', onCameraOrbitMove);
+      renderer.domElement.removeEventListener('pointerup', onCameraOrbitUp);
+      renderer.domElement.removeEventListener('pointercancel', onCameraOrbitUp);
       pressLineGeo.dispose();
       pressLineMat.dispose();
       teamPressLineGeo.dispose();
@@ -6162,7 +6220,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: tap untuk umpan terarah; ↑ lambung, ↓ one-two, ← crossing rendah, → arah umpan. TEMBAK: tap/tahan untuk tembakan normal; ↑ cungkil, ↓ mendatar, ←/→ arah tembakan. TEROBOS: geser ke ruang tujuan; atas/bawah = lambung. TEKAN: tahan untuk lari + pressing; geser kiri/kanan untuk match-up. GANTI: geser untuk memilih pemain. JURUS: ↑ rainbow, ↓ roulette, ← step-over, → elastico.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: tap untuk umpan terarah; ↑ lambung, ↓ one-two, ← crossing rendah, → arah umpan. TEMBAK: tap/tahan untuk tembakan normal; ↑ cungkil, ↓ mendatar, ←/→ arah tembakan. TEROBOS: geser ke ruang tujuan; atas/bawah = lambung. TEKAN: tahan untuk lari + pressing; geser kiri/kanan untuk match-up. GANTI: geser untuk memilih pemain. JURUS: tap memakai jurus khas karakter; geser untuk memilih jurus lain. GESER AREA LAPANGAN untuk memutar kamera 360°.</p>
               </div>
             )}
           </div>
