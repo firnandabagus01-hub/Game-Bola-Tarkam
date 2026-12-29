@@ -79,8 +79,8 @@ export function getFreeKickWallPositions(
   let center: RestartPoint | null = null;
   let wallDir: RestartPoint = { x: gx, z: gz };
 
-  for (let step = 0; step <= 72 && !center; step++) {
-    const angle = (step / 72) * 1.42;
+  for (let step = 0; step <= 78 && !center; step++) {
+    const angle = (step / 78) * 1.55;
     for (const sign of preferredSigns) {
       const c = Math.cos(angle);
       const s = Math.sin(angle) * sign;
@@ -105,7 +105,7 @@ export function getFreeKickWallPositions(
         p.z >= -pitchHalfWidth + margin &&
         p.z <= pitchHalfWidth - margin
       );
-      if (inside && dx * gx + dz * gz > 0.05) {
+      if (inside && dx * gx + dz * gz > 0.015) {
         center = candidate;
         wallDir = { x: dx, z: dz };
         break;
