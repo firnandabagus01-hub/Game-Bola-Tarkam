@@ -6,9 +6,10 @@ import { GODOT_SCRIPTS } from '../src/data/godotScripts';
 import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from '../src/data/godotPhaseC';
 import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_SCRIPTS } from '../src/data/godotPhaseD';
 import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_PROJECT_SETTINGS } from '../src/data/godotPhaseE';
+import { GODOT_PHASE_F_FILES } from '../src/data/godotPhaseF';
 
 const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS, ...GODOT_PHASE_D_SCRIPTS];
-const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES, ...GODOT_PHASE_E_FILES];
+const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES, ...GODOT_PHASE_E_FILES, ...GODOT_PHASE_F_FILES];
 const projectDir = mkdtempSync(join(tmpdir(), 'tarkam-godot-validation-'));
 
 function writeProjectFile(relativePath: string, content: string): void {
@@ -126,7 +127,7 @@ ${GODOT_PHASE_E_PROJECT_SETTINGS}
 `,
   );
 
-  console.log(`Prepared ${scripts.length} GDScript files and ${resources.length} HUD resources.`);
+  console.log(`Prepared ${scripts.length} GDScript files and ${resources.length} scene/config resources.`);
   runGodot('Godot editor import and script parse', [
     '--headless',
     '--editor',
@@ -141,7 +142,15 @@ ${GODOT_PHASE_E_PROJECT_SETTINGS}
     '--quit-after',
     '2',
   ]);
-  console.log('Godot GDScript and Android mobile profile validation passed.');
+  runGodot('Main match scene runtime smoke test', [
+    '--headless',
+    '--path',
+    projectDir,
+    '--quit-after',
+    '3',
+    'res://scenes/Main.tscn',
+  ]);
+  console.log('Godot scripts, mobile profile, and assembled match scene validation passed.');
 } finally {
   rmSync(projectDir, { recursive: true, force: true });
 }
