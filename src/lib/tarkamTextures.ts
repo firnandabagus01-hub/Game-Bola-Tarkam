@@ -415,6 +415,34 @@ export function createKidFaceTexture(skinHex: string, mood: 'happy' | 'focused' 
   return tex;
 }
 
+/** Fine woven-fabric height detail used as a subtle bump map on jerseys and shorts. */
+export function createFabricBumpTexture(pattern: 0 | 1 | 2 = 0): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const warp = (x % 4 === 0 ? 26 : 0) + (y % 4 === 0 ? 18 : 0);
+      const seam = pattern === 0 ? (x % 24 < 2 ? -16 : 0) : pattern === 1 ? (y % 16 < 2 ? -14 : 0) : ((x + y) % 14 < 2 ? -12 : 0);
+      const value = Math.max(0, Math.min(255, 128 + warp + seam));
+      const index = (y * size + x) * 4;
+      image.data[index] = value;
+      image.data[index + 1] = value;
+      image.data[index + 2] = value;
+      image.data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1.5, 1.5);
+  return texture;
+}
+
 export function createFabricTexture(baseHex: string, pattern: 0 | 1 | 2 = 0): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');
