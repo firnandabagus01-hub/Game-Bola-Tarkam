@@ -3540,7 +3540,16 @@ export function TarkamArena3D() {
                 tx = ball.pos.x;
                 tz = ball.pos.z;
               }
-              if (p.gkDiveTimer <= 0 && p.gkRecoveryTimer <= 0) {
+              if (p.gkDiveTimer <= 0 && p.gkRecoveryTimer > 0 && !ball.owner) {
+                // Let the keeper make a small grounded adjustment toward a nearby
+                // rebound instead of looking frozen until the get-up pose finishes.
+                const reboundD = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
+                if (reboundD < 4.6) {
+                  dirX = ((ball.pos.x - p.pos.x) / Math.max(0.01, reboundD)) * 0.42;
+                  dirZ = ((ball.pos.z - p.pos.z) / Math.max(0.01, reboundD)) * 0.42;
+                  sprinting = false;
+                }
+              } else if (p.gkDiveTimer <= 0 && p.gkRecoveryTimer <= 0) {
                 const dx = tx - p.pos.x;
                 const dz = tz - p.pos.z;
                 const d = Math.hypot(dx, dz);
