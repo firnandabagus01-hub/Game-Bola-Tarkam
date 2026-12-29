@@ -38,6 +38,7 @@ import {
   type PlayerVisualRefs,
   type TarkamSkillId,
 } from '../lib/tarkamModels';
+import { getCharacterCelebrationStyle, getCharacterSignatureSkill } from '../lib/characterSignatures';
 import {
   createLabelSprite,
   createOuterGrassTexture,
@@ -406,6 +407,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const shotFillRef = useRef<HTMLDivElement>(null);
   const shotLabelRef = useRef<HTMLSpanElement>(null);
   const skillCdFillRef = useRef<HTMLDivElement>(null);
+  const defenseSkillCdFillRef = useRef<HTMLDivElement>(null);
+  const skillLabelRef = useRef<HTMLSpanElement>(null);
+  const defenseSkillLabelRef = useRef<HTMLSpanElement>(null);
   const tackleCdFillRef = useRef<HTMLDivElement>(null);
   const radarDotRefs = useRef<(HTMLDivElement | null)[]>([]);
   const radarBallRef = useRef<HTMLDivElement>(null);
@@ -859,15 +863,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     if (!mount) return;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: !isSoftwareGl && window.innerWidth >= 900,
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
-    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.75 : 2.0);
-    const minPixelRatio = Math.min(1, maxPixelRatio);
+    const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.3 : 1.75);
+    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : 0.82, maxPixelRatio);
     let currentPixelRatio = maxPixelRatio;
     renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
@@ -1313,7 +1317,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })
     );
     const confettiPool: ConfettiPiece[] = [];
-    for (let i = 0; i < 40; i++) {
+    const confettiCount = isCompactViewport ? 24 : 40;
+    for (let i = 0; i < confettiCount; i++) {
       const mesh = new THREE.Mesh(confettiGeo, confettiMats[i % confettiMats.length]);
       mesh.visible = false;
       scene.add(mesh);
@@ -1504,6 +1509,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (activeKidNameRef.current) {
         activeKidNameRef.current.textContent = labelTxt;
       }
+      const signature = TARKAM_SKILLS.find((s) => s.id === getCharacterSignatureSkill(p.kidName, p.role))?.shortLabel ?? 'JURUS';
+      if (skillLabelRef.current) skillLabelRef.current.textContent = signature;
+      if (defenseSkillLabelRef.current) defenseSkillLabelRef.current.textContent = signature;
     };
 
     const disposePlayerVisuals = () => {
@@ -2479,7 +2487,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     // 9 Skill Tarkam Sore + action-timeline contact marker (42%) + defender bite
     const performTarkamSkill = (caster: PlayerEntity, forcedId?: TarkamSkillId) => {
       if (caster.skillCd > 0 || caster.stunTimer > 0 || caster.skillId) return;
-      const spec = TARKAM_SKILLS.find((s) => s.id === (forcedId ?? flagsRef.current.selectedSkill)) ?? TARKAM_SKILLS[0];
+      const spec = TARKAM_SKILLS.find((s) => s.id === (forcedId ?? getCharacterSignatureSkill(caster.kidName, caster.role))) ?? TARKAM_SKILLS[0];
       caster.skillCd = spec.cooldown;
       caster.skillId = spec.id;
       caster.skillTime = 0;
@@ -2489,7 +2497,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (caster.rigged) {
         if (spec.id === 'roulette') {
           playRiggedAnim(caster.rigged, 'walk', 1.4, 0.08);
-        } else if (spec.id === 'bicycle_kick' || spec.id === 'power_shot' || spec.id === 'heel_flick' || spec.id === 'rainbow_flick') {
+        } else if (spec.id === 'bicycle_kick' || spec.id === 'power_shot' || spec.id === 'keeper_distribution' || spec.id === 'heel_flick' || spec.id === 'rainbow_flick') {
           playRiggedAnim(caster.rigged, 'kickR', 1.35, 0.08, true);
         } else if (spec.id === 'step_over' || spec.id === 'elastico' || spec.id === 'nutmeg') {
           playRiggedAnim(caster.rigged, 'kickL', 1.35, 0.08, true);
@@ -2554,6 +2562,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           fovKick = Math.max(fovKick, 4.0);
           showActionToast('SALTO!', '#FFE066', 0.9);
           spawnDust(caster.pos.x, 0, caster.pos.z, 7);
+        } else if (sid === 'keeper_distribution') {
+          kickBall(f, 18.5, 4.6, caster, true, true);
+          showActionToast('UMPAN JAUH!', '#89B7E5', 0.9);
+          spawnDust(caster.pos.x, 0, caster.pos.z, 6);
         } else if (sid === 'power_shot') {
           kickBall(f, MAX_BALL_SPEED, 3.4, caster, true, true, (Math.random() > 0.5 ? 1 : -1) * 5.2);
           trauma = Math.min(1, trauma + 0.42);
@@ -2892,26 +2904,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       })
       .catch(() => {});
 
-    const afterDraw = (cb: () => void) => {
-      const gl = renderer.getContext() as WebGL2RenderingContext;
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const st = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (st === gl.UNSIGNALED) {
-          frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          frameId = window.setTimeout(cb, 80);
-        }
-      };
-      frameId = window.setTimeout(poll, 5);
-    };
-
     let smoothedDt = 1 / 60;
     let radarAccum = 0;
     let perfWindowStartMs = performance.now();
@@ -2949,12 +2941,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       // Dynamic resolution scaling protects the 60 FPS frame budget on mobile.
       // It changes render resolution only: player rigs, animation mixers, effects,
       // simulation timing, and animation quality remain untouched.
-      if (!isSoftwareGl && previousFrameMs > 0) {
+      if (previousFrameMs > 0) {
         const frameMs = nowMs - previousFrameMs;
-        if (frameMs > 19) {
+        if (frameMs > 18) {
           slowFrameStreak++;
           fastFrameStreak = 0;
-        } else if (frameMs < 14.5) {
+        } else if (frameMs < 13.5) {
           fastFrameStreak++;
           slowFrameStreak = 0;
         } else {
@@ -4366,8 +4358,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               targetRotX = 0;
             } else if (curPhase === 'GOAL' && lastGoalTeam !== -1) {
               if (p.teamId === lastGoalTeam) {
-                targetY = p.restY + Math.abs(Math.sin(breezeTime * 8.0 + p.id)) * 0.28;
-                playRiggedAnim(rig, 'wave', 1.35, 0.14);
+                const celebration = getCharacterCelebrationStyle(p.kidName);
+                const celebrationPhase = breezeTime * (5.2 + celebration.speed) + p.id * 0.73;
+                targetY = p.restY + Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
+                targetRotY = Math.sin(celebrationPhase * 0.5) * celebration.spin;
+                targetRotZ = Math.sin(celebrationPhase) * celebration.lean;
+                playRiggedAnim(rig, celebration.animation, celebration.speed, 0.14);
               } else {
                 playRiggedAnim(rig, 'idle', 1.0, 0.18);
               }
@@ -4398,9 +4394,20 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 }
               }
             }
+            // A keeper's feet may travel laterally while the torso tracks the ball.
+            // Align the rig with its movement vector to avoid a forward-walk cycle sliding sideways.
+            if (p.role === 'KEEPER' && p.skillId !== 'roulette' && curPhase !== 'GOAL') {
+              const keeperSpeed = Math.hypot(p.vel.x, p.vel.z);
+              if (keeperSpeed > 0.28) {
+                const movementYaw = Math.atan2(p.vel.x, p.vel.z);
+                const facingYaw = Math.atan2(p.facing.x, p.facing.z);
+                const relativeYaw = Math.atan2(Math.sin(movementYaw - facingYaw), Math.cos(movementYaw - facingYaw));
+                targetRotY = THREE.MathUtils.clamp(relativeYaw, -Math.PI * 0.48, Math.PI * 0.48);
+              }
+            }
             const poseAlpha = 1 - Math.exp(-16 * dt);
             rig.modelWrap.rotation.x = p.skillId === 'roulette' ? 0 : THREE.MathUtils.lerp(rig.modelWrap.rotation.x, targetRotX, poseAlpha);
-            rig.modelWrap.rotation.y = p.skillId === 'roulette' ? targetRotY : THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, poseAlpha);
+            rig.modelWrap.rotation.y = p.skillId === 'roulette' || p.role === 'KEEPER' || curPhase === 'GOAL' ? THREE.MathUtils.lerp(rig.modelWrap.rotation.y, targetRotY, poseAlpha) : THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, poseAlpha);
             rig.modelWrap.rotation.z = THREE.MathUtils.lerp(rig.modelWrap.rotation.z, targetRotZ, poseAlpha);
             rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, targetY, poseAlpha);
             rig.mixer.update(dt);
@@ -4478,7 +4485,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 p.visual.bodyTilt.rotation.x = 0.24 * wave;
                 p.visual.legL.rotation.x = -wave * 0.65;
                 p.visual.legR.rotation.x = wave * 0.85;
-              } else if (p.skillId === 'power_shot') {
+              } else if (p.skillId === 'power_shot' || p.skillId === 'keeper_distribution') {
                 p.visual.bodyTilt.rotation.x = t < 0.42 ? -0.36 * (t / 0.42) : 0.42 * wave;
                 p.visual.legR.rotation.x = t < 0.42 ? 0.95 : -1.15 * wave;
               }
@@ -4985,12 +4992,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           lastStaminaPctRef.current = stPct;
           staminaFillRef.current.style.transform = `scaleX(${stPct / 100})`;
         }
-        const activeSkillCd =
-          TARKAM_SKILLS.find((s) => s.id === flagsRef.current.selectedSkill)?.cooldown ?? SKILL_COOLDOWN;
+        const activeSkillId = getCharacterSignatureSkill(activePlayer.kidName, activePlayer.role);
+        const activeSkillCd = TARKAM_SKILLS.find((s) => s.id === activeSkillId)?.cooldown ?? SKILL_COOLDOWN;
         const sPct = Math.round(Math.min(1, activePlayer.skillCd / Math.max(0.5, activeSkillCd)) * 100);
-        if (sPct !== lastSkillPctRef.current && skillCdFillRef.current) {
+        if (sPct !== lastSkillPctRef.current) {
           lastSkillPctRef.current = sPct;
-          skillCdFillRef.current.style.transform = `scaleY(${sPct / 100})`;
+          if (skillCdFillRef.current) skillCdFillRef.current.style.transform = `scaleY(${sPct / 100})`;
+          if (defenseSkillCdFillRef.current) defenseSkillCdFillRef.current.style.transform = `scaleY(${sPct / 100})`;
         }
         const tPct = Math.round(Math.min(1, activePlayer.tackleCd / TACKLE_COOLDOWN) * 100);
         if (tPct !== lastTacklePctRef.current && tackleCdFillRef.current) {
@@ -5061,8 +5069,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         }
       }
 
-      if (isSoftwareGl) afterDraw(tick);
-      else frameId = requestAnimationFrame(tick);
+      frameId = requestAnimationFrame(tick);
     };
 
     const onResize = () => {
@@ -5887,9 +5894,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   style={{ transform: 'scaleY(0)' }}
                 />
                 <Sparkles className="relative w-4 h-4 text-[#F2C14E]" />
-                <span className="relative text-[8.5px] font-bold tracking-wide leading-none mt-0.5">
-                  {TARKAM_SKILLS.find((s) => s.id === selectedSkill)?.shortLabel ?? 'JURUS'}
-                </span>
+                <span ref={skillLabelRef} className="relative text-[8.5px] font-bold tracking-wide leading-none mt-0.5">JURUS</span>
               </button>
 
               {/* OPER (bottom-middle arc) */}
@@ -6064,6 +6069,35 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   <Shield className="w-5 h-5" />
                 </span>
                 <span className="text-[9px] font-bold tracking-wide leading-none mt-0.5">LARI + TEKAN</span>
+              </button>
+
+              {/* JURUS tetap tersedia saat bertahan; tap memakai jurus khas pemain, swipe memilih jurus lain. */}
+              <button
+                type="button"
+                title="Jurus khas pemain (geser untuk memilih jurus)"
+                onPointerDown={(e) => {
+                  tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  skillGestureRef.current = { x: e.clientX, y: e.clientY };
+                }}
+                onPointerUp={(e) => {
+                  const start = skillGestureRef.current;
+                  if (start) {
+                    const direction = getSwipeDirection(start, e.clientX, e.clientY);
+                    const skillByDirection: Partial<Record<'up' | 'down' | 'left' | 'right', TarkamSkillId>> = {
+                      up: 'rainbow_flick', down: 'roulette', left: 'step_over', right: 'elastico',
+                    };
+                    inputRef.current.pendingSkillId = skillByDirection[direction as 'up' | 'down' | 'left' | 'right'] ?? null;
+                  }
+                  skillGestureRef.current = null;
+                  inputRef.current.pendingSkill = true;
+                }}
+                onPointerCancel={() => { skillGestureRef.current = null; }}
+                className="absolute top-[52px] right-[76px] w-[52px] h-[52px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/88 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
+              >
+                <div ref={defenseSkillCdFillRef} className="absolute inset-0 origin-bottom bg-black/70" style={{ transform: 'scaleY(0)' }} />
+                <Sparkles className="relative w-4 h-4 text-[#F2C14E]" />
+                <span ref={defenseSkillLabelRef} className="relative text-[8px] font-bold tracking-wide leading-none mt-0.5">JURUS</span>
               </button>
 
               {/* TEKEL / Slide Tackle (primary large bottom-right, tap) */}
