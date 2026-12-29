@@ -136,6 +136,12 @@ const TEAM_PRESETS: Record<TeamPreset, { names: [string, string]; codes: [string
   rt: { names: ['RT 03', 'RT 05'], codes: ['R03', 'R05'] },
 };
 
+interface ReplayFrame {
+  ball: { x: number; y: number; z: number; rx: number; ry: number; rz: number };
+  camera: { x: number; y: number; z: number; fx: number; fy: number; fz: number };
+  players: Array<{ id: number; x: number; y: number; z: number; yaw: number }>;
+}
+
 interface PlayerEntity {
   id: number;
   teamId: 0 | 1;
@@ -1535,6 +1541,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let menuOrbitAngle = 0;
     let lastGoalTeam: 0 | 1 | -1 = -1;
     let lastGoalScorer: PlayerEntity | null = null;
+    const replayFrames: ReplayFrame[] = [];
+    let replayCaptureTimer = 0;
+    let replayPlayback: { kind: 'GOAL' | 'FOUL'; frames: ReplayFrame[]; elapsed: number } | null = null;
+    const startReplay = (kind: 'GOAL' | 'FOUL') => {
+      if (replayFrames.length < 8) return;
+      replayPlayback = { kind, frames: replayFrames.slice(-24), elapsed: 0 };
+      showActionToast(kind === 'GOAL' ? 'ULANGAN GOL' : 'ULANGAN PELANGGARAN', '#F2C14E', 1.5);
+    };
     let goalShake0 = 0;
     let goalShake1 = 0;
     let riggedGltfs = getLoadedRiggedGltfs();
@@ -2770,6 +2784,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       team: 0 | 1
     ) => {
       curPhase = 'OUT_EVENT';
+      if (outKind === 'FREE_KICK' || outKind === 'PENALTY') startReplay('FOUL');
       restartContactGraceTimer = 0;
       possessionChallengeProgress.clear();
       clearPendingActions();
@@ -4935,6 +4950,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               clearPendingActions();
               spawnGoalConfetti(-PITCH_HALF_L, 1.35, ball.pos.z);
               curPhase = 'GOAL';
+              startReplay('GOAL');
               stateTimer = 2.6;
               setPhase('GOAL');
               setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[1]}`);
@@ -4958,6 +4974,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               clearPendingActions();
               spawnGoalConfetti(PITCH_HALF_L, 1.35, ball.pos.z);
               curPhase = 'GOAL';
+              startReplay('GOAL');
               stateTimer = 2.6;
               setPhase('GOAL');
               setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[0]}`);
@@ -5218,6 +5235,43 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         camera.position.x += sx;
         camera.position.y += sy;
         camera.lookAt(camSmoothFocus);
+      }
+
+      // Record a short low-allocation match window for goal/foul replays.
+      replayCaptureTimer -= dt;
+      if (curPhase === 'PLAYING' && !replayPlayback && replayCaptureTimer <= 0) {
+        replayCaptureTimer = 0.075;
+        replayFrames.push({
+          ball: { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z, rx: ballMesh.rotation.x, ry: ballMesh.rotation.y, rz: ballMesh.rotation.z },
+          camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: camSmoothFocus.x, fy: camSmoothFocus.y, fz: camSmoothFocus.z },
+          players: players.map((player) => ({ id: player.id, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.rootObj.rotation.y })),
+        });
+        if (replayFrames.length > 28) replayFrames.shift();
+      }
+
+      // Replay the captured moment in slow motion, including all player roots, ball and camera.
+      if (replayPlayback && replayPlayback.frames.length > 1) {
+        replayPlayback.elapsed += dt * 0.62;
+        const frames = replayPlayback.frames;
+        const framePosition = Math.min(frames.length - 1, replayPlayback.elapsed * 18);
+        const frameIndex = Math.floor(framePosition);
+        const blend = framePosition - frameIndex;
+        const from = frames[frameIndex];
+        const to = frames[Math.min(frames.length - 1, frameIndex + 1)];
+        if (from && to) {
+          ballMesh.position.set(THREE.MathUtils.lerp(from.ball.x, to.ball.x, blend), THREE.MathUtils.lerp(from.ball.y, to.ball.y, blend), THREE.MathUtils.lerp(from.ball.z, to.ball.z, blend));
+          ballMesh.rotation.set(THREE.MathUtils.lerp(from.ball.rx, to.ball.rx, blend), THREE.MathUtils.lerp(from.ball.ry, to.ball.ry, blend), THREE.MathUtils.lerp(from.ball.rz, to.ball.rz, blend));
+          for (const snapshot of from.players) {
+            const next = to.players.find((entry) => entry.id === snapshot.id);
+            const player = players[snapshot.id];
+            if (!player || !next) continue;
+            player.rootObj.position.set(THREE.MathUtils.lerp(snapshot.x, next.x, blend), THREE.MathUtils.lerp(snapshot.y, next.y, blend), THREE.MathUtils.lerp(snapshot.z, next.z, blend));
+            player.rootObj.rotation.y = THREE.MathUtils.lerp(snapshot.yaw, next.yaw, blend);
+          }
+          camera.position.set(THREE.MathUtils.lerp(from.camera.x, to.camera.x, blend), THREE.MathUtils.lerp(from.camera.y, to.camera.y, blend), THREE.MathUtils.lerp(from.camera.z, to.camera.z, blend));
+          camera.lookAt(THREE.MathUtils.lerp(from.camera.fx, to.camera.fx, blend), THREE.MathUtils.lerp(from.camera.fy, to.camera.fy, blend), THREE.MathUtils.lerp(from.camera.fz, to.camera.fz, blend));
+        }
+        if (replayPlayback.elapsed >= (frames.length - 1) / 18) replayPlayback = null;
       }
 
       // Dynamic smooth FOV kick for thunderous shots & goals (throttled updateProjectionMatrix)
