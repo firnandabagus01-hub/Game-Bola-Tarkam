@@ -2164,7 +2164,12 @@ export function TarkamArena3D() {
           const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
           const flightT = loftPass
             ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25)
-            : getGroundPassFlightTime(rawDist, passSpd, (bestMate.pos.x - ball.pos.x) / Math.max(0.1, rawDist), (bestMate.pos.z - ball.pos.z) / Math.max(0.1, rawDist));
+            : getGroundPassFlightTime(
+                rawDist,
+                passSpd,
+                (bestMate.pos.x - ball.pos.x) / Math.max(0.1, rawDist),
+                (bestMate.pos.z - ball.pos.z) / Math.max(0.1, rawDist)
+              );
           // Lead the receiver farther when they are already moving into space.
           // This targets the teammate's likely arrival point rather than their current feet.
           const leadFactor = loftPass ? 0.52 : 0.46;
@@ -2291,7 +2296,9 @@ export function TarkamArena3D() {
           ? THREE.MathUtils.clamp(dist * 0.88 + 4.8, 11.2, 21.2)
           : THREE.MathUtils.clamp(5.2 + dist * 1.08, 9.8, 21.4);
         const lift = loftThrough ? THREE.MathUtils.clamp(2.8 + dist * 0.13, 3.4, 5.5) : 0.2;
-        const flightT = THREE.MathUtils.clamp(dist / Math.max(7.2, thruSpd * 0.82), 0.22, 1.15);
+        const flightT = loftThrough
+          ? THREE.MathUtils.clamp(dist / Math.max(7.2, thruSpd * 0.82), 0.22, 1.15)
+          : getGroundPassFlightTime(dist, thruSpd, toSpace.x, toSpace.z);
         kickBall(toSpace, thruSpd, lift, p, false, false);
         spawnThroughRing(tx, tz);
         ball.passer = p;
@@ -3659,7 +3666,12 @@ export function TarkamArena3D() {
                 if (openMate) {
                   const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
                   const kSpd = getGroundPassSpeed(rawD);
-                  const flightT = getGroundPassFlightTime(rawD, kSpd, (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD), (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD));
+                  const flightT = getGroundPassFlightTime(
+                    rawD,
+                    kSpd,
+                    (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
+                    (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
+                  );
                   const leadX = openMate.vel.x * (flightT * 0.42);
                   const leadZ = openMate.vel.z * (flightT * 0.42);
                   const leadLen = Math.hypot(leadX, leadZ);
@@ -3795,7 +3807,12 @@ export function TarkamArena3D() {
                 if (mate) {
                   const rawD = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
                   const aiSpd = getGroundPassSpeed(rawD);
-                  const fT = getGroundPassFlightTime(rawD, aiSpd, (mate.pos.x - ball.pos.x) / Math.max(0.1, rawD), (mate.pos.z - ball.pos.z) / Math.max(0.1, rawD));
+                  const fT = getGroundPassFlightTime(
+                    rawD,
+                    aiSpd,
+                    (mate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
+                    (mate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
+                  );
                   const toM = _vA.set(
                     mate.pos.x + mate.vel.x * (fT * 0.42) - ball.pos.x,
                     0,
