@@ -4550,6 +4550,21 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.vel.multiplyScalar(Math.exp(-9 * dt));
           }
 
+          // Teammates close the distance into a compact celebration huddle around the scorer.
+          if (curPhase === 'GOAL' && lastGoalTeam !== -1 && p.teamId === lastGoalTeam) {
+            const anchor = lastGoalScorer?.teamId === lastGoalTeam
+              ? lastGoalScorer
+              : players.find((member) => member.teamId === lastGoalTeam && member.role === 'STRIKER') ?? players.find((member) => member.teamId === lastGoalTeam);
+            if (anchor && anchor !== p) {
+              const slot = p.id * 2.399963229728653;
+              const targetX = anchor.pos.x + Math.cos(slot) * 1.65;
+              const targetZ = anchor.pos.z + Math.sin(slot) * 1.65;
+              const gatherAlpha = 1 - Math.exp(-1.7 * dt);
+              p.pos.x = THREE.MathUtils.lerp(p.pos.x, targetX, gatherAlpha);
+              p.pos.z = THREE.MathUtils.lerp(p.pos.z, targetZ, gatherAlpha);
+              p.facing.set(anchor.pos.x - p.pos.x, 0, anchor.pos.z - p.pos.z).normalize();
+            }
+          }
           // Update visual transforms & real skeletal AnimationMixer clips (smooth football feel!)
           p.rootObj.position.copy(p.pos);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
@@ -4658,10 +4673,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.visual.bodyTilt.position.y = Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
               p.visual.bodyTilt.rotation.y = Math.sin(celebrationPhase * 0.5) * celebration.spin;
               p.visual.bodyTilt.rotation.z = Math.sin(celebrationPhase) * celebration.lean;
-              p.visual.armL.rotation.x = -0.72 - Math.sin(celebrationPhase) * 0.28;
-              p.visual.armR.rotation.x = -0.72 + Math.sin(celebrationPhase) * 0.28;
-              p.visual.legL.rotation.x = Math.sin(celebrationPhase * 1.4) * 0.38;
-              p.visual.legR.rotation.x = -Math.sin(celebrationPhase * 1.4) * 0.38;
+              const armPump = celebration.animation === 'wave' ? 0.5 : celebration.animation === 'run' ? 0.34 : 0.22;
+              p.visual.armL.rotation.x = -0.78 - Math.sin(celebrationPhase) * armPump;
+              p.visual.armR.rotation.x = -0.78 + Math.sin(celebrationPhase * 0.82) * (armPump + 0.12);
+              p.visual.armL.rotation.z = -0.22 - celebration.lean * 0.4;
+              p.visual.armR.rotation.z = 0.22 + celebration.lean * 0.4;
+              p.visual.legL.rotation.x = Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
+              p.visual.legR.rotation.x = -Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
             } else if (p.gkCatchTimer > 0) {
               // Hands meet in front of the chest and softly draw the ball inward.
               const catchT = THREE.MathUtils.clamp(1 - p.gkCatchTimer / 0.62, 0, 1);
