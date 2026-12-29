@@ -26,7 +26,7 @@ const NAV_ITEMS: { key: TabKey; label: string }[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('modes');
-  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');\n  const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);
+  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');\n  const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);\n  const [arenaTeamNames, setArenaTeamNames] = useState<[string, string] | undefined>(undefined);
 
   const handleOpenScript = (scriptId: string) => {
     setSelectedScriptId(scriptId);
@@ -94,7 +94,7 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={() => setActiveTab('arena')} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
+        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={(teams) => { setArenaTeamNames(teams); setActiveTab('arena'); }} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
 
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
@@ -107,7 +107,7 @@ export default function App() {
               </span>
             </div>
             <div className="flex-1 min-h-0">
-              <TarkamArena3D onMatchComplete={setLastMatchResult} />
+              <TarkamArena3D onMatchComplete={setLastMatchResult} teamNames={arenaTeamNames} />
             </div>
           </div>
         )}
