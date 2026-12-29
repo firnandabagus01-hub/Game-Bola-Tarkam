@@ -58,3 +58,7 @@ The transaction prevents duplicate settlement writes, but it does not verify
 gameplay telemetry or decide whether a submitted score is truthful. That
 independent verifier and authenticated route are still required before
 production use.
+
+After a successful settlement, both matched queue documents are deleted in the
+same transaction. This releases both participants to enter a later ranked
+queue; failed settlements leave their matched tickets intact for safe recovery.
