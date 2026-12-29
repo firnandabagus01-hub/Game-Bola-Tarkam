@@ -3519,15 +3519,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           if (eKs.has('KeyD') || eKs.has('ArrowRight')) earlyInX += 1;
           if (eKs.has('KeyW') || eKs.has('ArrowUp')) earlyInY -= 1;
           if (eKs.has('KeyS') || eKs.has('ArrowDown')) earlyInY += 1;
+          const hasEarlyAim = Math.hypot(earlyInX, earlyInY) > 0.2;
+          const earlyAim = hasEarlyAim
+            ? screenSwipeToPitchAim(earlyInX, earlyInY, passAimBasisRef.current)
+            : { x: 0, z: 0 };
 
           // Update live pass-lock receiver highlight while user holds the ball or during incoming pass
           if (activePlayer && ball.owner === activePlayer && activePlayer.stunTimer <= 0) {
-            const hasEarlyAim = Math.hypot(earlyInX, earlyInY) > 0.2;
-            const earlyAim = hasEarlyAim
-              ? screenSwipeToPitchAim(earlyInX, earlyInY, passAimBasisRef.current)
-              : null;
-            const pDirX = earlyAim?.x ?? activePlayer.facing.x;
-            const pDirZ = earlyAim?.z ?? activePlayer.facing.z;
+            const pDirX = hasEarlyAim ? earlyAim.x : activePlayer.facing.x;
+            const pDirZ = hasEarlyAim ? earlyAim.z : activePlayer.facing.z;
             // Keep the preview consistent with the actual kick: an aimed pass
             // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
@@ -3557,14 +3557,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
                 performPass(activePlayer, aimX, aimZ, passAsLob, passAsLowCross, passAsOneTwo);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'ground';
-                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
               } else if (switchGraceTimer <= 0) {
                 switchToBestDefender(activePlayer);
               }
@@ -3603,8 +3603,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (!ball.owner && ball.pos.y <= 1.65 && activePlayer.pos.distanceTo(ball.pos) < 2.2))
             ) {
               const bType = passBufferType;
-              const bx = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInX : passBufferAimX;
-              const bz = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInY : passBufferAimZ;
+              const bx = hasEarlyAim ? earlyAim.x : passBufferAimX;
+              const bz = hasEarlyAim ? earlyAim.z : passBufferAimZ;
               passBufferTimer = 0;
               if (bType === 'through') performThroughPass(activePlayer, bx, bz, passBufferThroughLob, passBufferThroughAccurate);
               else performPass(activePlayer, bx, bz);
@@ -3639,8 +3639,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             if (inputRef.current.pendingKick) {
               inputRef.current.pendingKick = false;
               if (activePlayer.stunTimer <= 0) {
-                if (performHeader(activePlayer, 'shot', earlyInX, earlyInY)) {
+                const headerAimX = Math.hypot(inputRef.current.shotAimX, inputRef.current.shotAimZ) > 0.2
+                  ? inputRef.current.shotAimX
+                  : earlyAim.x;
+                const headerAimZ = Math.hypot(inputRef.current.shotAimX, inputRef.current.shotAimZ) > 0.2
+                  ? inputRef.current.shotAimZ
+                  : earlyAim.z;
+                if (performHeader(activePlayer, 'shot', headerAimX, headerAimZ)) {
                   shotBufferTimer = 0;
+                  inputRef.current.shotAimX = 0;
+                  inputRef.current.shotAimZ = 0;
+                  inputRef.current.shotMode = 'normal';
                 } else {
                   const d = activePlayer.pos.distanceTo(ball.pos);
                   if (ball.owner === activePlayer || d <= 2.3) {
