@@ -51,16 +51,19 @@ fields, queue tickets, match results, or leaderboard rows.
 
 ## Current safety boundary
 
-The API exposes authenticated profile provisioning and queue join/cancel. The Admin runtime also provides a bounded matchmaking worker for trusted server-side invocation; it is not mounted as a public HTTP route. Before any scheduler invokes it, the queue matcher re-reads candidate player profiles in the same Firestore transaction and requires `rankedEligible=true` plus exact rating/region agreement with the queue ticket. Stale or ineligible tickets are skipped and remain queued for cancellation or investigation.
+The API exposes authenticated profile provisioning and queue join/status/cancel. The Admin runtime also provides a bounded matchmaking worker. Its trigger is mounted only when both `RANKED_FIREBASE_ENABLED=true` and `RANKED_MATCHMAKING_WORKER_ENABLED=true`, and it requires a dedicated `RANKED_WORKER_TOKEN` of at least 32 characters. The private route is `POST /internal/ranked/matchmaking/run`; it accepts no player IDs, timestamps, or batch sizes from the caller. The server supplies its own clock and caps each run at 10 matches. The bearer token is compared in constant time and is never returned in responses.
 
-Do not enable a public scheduler trigger. Any future scheduler must use authenticated service-to-service access and operational monitoring. Ranked matches must not be treated as playable or settleable until a
-server-authoritative gameplay verifier, disconnect handling, and trusted
-settlement worker are implemented and tested. Keep every new profile
-`rankedEligible=false` until those checks are ready.
+A GitHub Actions workflow, `.github/workflows/ranked-matchmaking.yml`, invokes this route every five minutes and can also be run manually. Configure repository Actions secrets `TARKAM_RANKED_WORKER_URL` (the full HTTPS URL ending in `/internal/ranked/matchmaking/run`) and `TARKAM_RANKED_WORKER_TOKEN` (the same high-entropy value configured as the server's `RANKED_WORKER_TOKEN`). Do not put the token in workflow files, source code, or chat. The workflow fails visibly if either secret is missing or the service returns a non-success response.
+
+Before any scheduled run, the queue matcher re-reads candidate player profiles in the same Firestore transaction and requires `rankedEligible=true` plus exact rating/region agreement with the queue ticket. Stale or ineligible tickets are skipped and remain queued for cancellation or investigation. A successful run changes the authenticated player's queue status to `matched`, which can be read through `GET /api/ranked/queue`.
+
+This only automates pairing; it does not make the match playable or authorize score submission. Ranked matches must not be treated as playable or settleable until a server-authoritative gameplay verifier, live match synchronization, disconnect/reconnect handling, and trusted settlement worker are implemented and tested. Keep every new profile `rankedEligible=false` until those checks are ready.
 
 ## Deployment is separate
 
 This code change does not deploy the server, assign a Cloud Run service
-identity, grant IAM roles, deploy Firestore rules, or enable the runtime flag.
-Those environment-specific steps remain separate. No hosting or billing
-configuration is changed by this implementation.
+identity, grant IAM roles, deploy Firestore rules, set GitHub Actions secrets,
+or enable runtime flags. The preview host must be able to run a persistent
+Express server with Firebase Admin Application Default Credentials and the
+configured worker token. Those environment-specific steps remain separate.
+No hosting or billing configuration is changed by this implementation.
