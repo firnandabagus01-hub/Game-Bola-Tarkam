@@ -58,11 +58,10 @@ export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpen
   });
   setMessage('Hasil pertandingan Arena berhasil dicatat.');
   onConsumeMatchResult();
- },[matchResult,mode,onConsumeMatchResult]);
+ },[matchResult,mode,activeTraining,onConsumeMatchResult]);
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(data));}catch{}},[data]);
  const startTournament=()=>{setData((d)=>({...d,tournament:clubs.slice(0,teamCount),tournamentResults:[]}));setMessage('Bagan baru dibuat. Mainkan setiap laga; pemenang otomatis maju ke babak berikutnya.');};
  const createCareer=()=>{setData((d)=>({...d,career:{name:teamName.trim()||'Bintang Kampung',village,played:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0}}));setMessage('Profil karier berhasil disimpan di perangkat ini.');};
- const session=(id:'passing'|'shooting'|'dribbling')=>setData((d)=>({...d,sessions:{...d.sessions,[id]:d.sessions[id]+1}}));
  return <section className="min-h-[calc(100vh-64px)] bg-[#11100F] px-4 py-7 text-[#F3EFE8] sm:px-8"><div className="mx-auto max-w-6xl">
   <p className="text-xs font-bold uppercase tracking-[.25em] text-[#D98A57]">Bola Tarkam 3D</p><h1 className="mt-2 font-display text-3xl font-bold">Pilih Mode Permainan</h1>
   <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{modes.map((m)=><button key={m.id} onClick={()=>{setMode(m.id);setMessage('');}} className={'rounded-xl border p-4 text-left '+(mode===m.id?'border-[#D95333] bg-[#2B1C17]':'border-[#39332D] bg-[#1A1714]')}><span className="text-3xl">{m.icon}</span><b className="mt-3 block">{m.name}</b><span className="mt-1 block text-xs text-[#B9AEA1]">{m.desc}</span></button>)}</div>
