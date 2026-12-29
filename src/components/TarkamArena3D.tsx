@@ -48,6 +48,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
+import { canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -4257,8 +4258,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               !(ball.lockTimer > 0 && ball.lastOwner === p)
             ) {
               const bd = Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
-              const trapDist = isIntendedRecv ? Math.min(1.02, DRIBBLE_MAGNET_DIST * 0.72) : Math.min(0.76, DRIBBLE_MAGNET_DIST * 0.54);
-              if (!ball.owner && bd <= trapDist) {
+              const facingBallDot = bd > 0.001
+                ? p.facing.x * ((ball.pos.x - p.pos.x) / bd) + p.facing.z * ((ball.pos.z - p.pos.z) / bd)
+                : 1;
+              const trapDist = getBallTrapRadius(isIntendedRecv, passStillFast);
+              // Fast passes are intercepted only by the committed receiver or a player
+              // who has actually turned toward and can read the incoming ball.
+              if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
                 ball.owner = p;
                 ball.lastOwner = p;
                 ball.passer = null;
