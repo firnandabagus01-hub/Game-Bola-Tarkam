@@ -2072,8 +2072,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const dist = Math.hypot(dx, dz);
           if (dist < 2.2 || dist > 20) continue;
           const align = (dx * dxA + dz * dzA) / dist;
-          // A directional header must not select a teammate behind the passer.
-          if (align < -0.05) continue;
+          // Header passes use the same directional discipline as ground passes.
+          if (!isPassTargetInAimCone(align)) continue;
           let minOppDist = 12;
           for (const opp of players) {
             if (opp.teamId === p.teamId) continue;
