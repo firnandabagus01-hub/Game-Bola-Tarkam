@@ -51,7 +51,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { getThroughGestureMode, screenSwipeToPitchAim, type PitchCameraBasis } from '../lib/passAim';
-import { isPassTargetInAimCone } from '../lib/passTargeting';
+import { isPassTargetInAimCone, isAvailableToReceive } from '../lib/passTargeting';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import {
   advancePossessionChallenge,
@@ -2177,13 +2177,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const dzA = hasAim ? aimZ! / Math.hypot(aimX!, aimZ!) : p.facing.z;
         passRecvTarget = null;
         passRecvTimer = 0;
+        throwRecvTarget = null;
+        throwRecvTimer = 0;
         ball.passer = p;
         let mate: PlayerEntity | null = null;
         let mateTargetX = 0;
         let mateTargetZ = 0;
         let bestSc = -Infinity;
         for (const m of players) {
-          if (m.teamId !== p.teamId || m === p || m.stunTimer > 0 || m.role === 'KEEPER') continue;
+          if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
           const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.28, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
           const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.28, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
@@ -2237,7 +2239,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) continue;
+        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Evaluate where a moving teammate is likely to arrive, not only their current feet.
         const leadT = 0.32;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
@@ -2272,7 +2274,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const attackDir = p.teamId === 0 ? 1 : -1;
       // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
+        if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Keepers use their own goal-line tracking AI and cannot honor a field-player receive run.
         if (m.role === 'KEEPER') continue;
         // Score the teammate's likely receiving position, not a stale snapshot of their feet.
@@ -2328,7 +2330,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const inOwnDefensiveThird = predX < -PITCH_HALF_L * 0.28;
       const keeperEmergency = predX < -PITCH_HALF_L + 10.5 && Math.abs(predZ) < GOAL_HALF_W + 5.0;
       for (const m of players) {
-        if (m.teamId !== 0 || m === p || m.stunTimer > 0) continue;
+        if (m.teamId !== 0 || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         const d = Math.hypot(m.pos.x - predX, m.pos.z - predZ);
         // Keep the keeper out of routine field-player switching, but allow an emergency box intervention.
         const keeperPenalty = m.role === 'KEEPER' ? (keeperEmergency ? 1.6 : 9.0) : 0;
@@ -2721,10 +2723,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     const isClosestChaser = (p: PlayerEntity): boolean => {
-      if (throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId) {
+      if (p.stunTimer > 0 || p.slideTimer > 0) return false;
+      if (throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId &&
+        isAvailableToReceive(throwRecvTarget.stunTimer, throwRecvTarget.slideTimer)) {
         return p === throwRecvTarget;
       }
-      if (passRecvTimer > 0 && passRecvTarget && p.teamId === passRecvTarget.teamId) {
+      if (passRecvTimer > 0 && passRecvTarget && p.teamId === passRecvTarget.teamId &&
+        isAvailableToReceive(passRecvTarget.stunTimer, passRecvTarget.slideTimer)) {
         return p === passRecvTarget;
       }
       if (passRecvTimer > 0 && ball.passer === p) {
@@ -2732,7 +2737,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       }
       const myD = p.pos.distanceTo(ball.pos);
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) {
+        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0 || m.slideTimer > 0) {
           continue;
         }
         if (passRecvTimer > 0 && ball.passer === m) continue;
@@ -2750,7 +2755,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let nearestPlayer: PlayerEntity | null = null;
       let secondPlayer: PlayerEntity | null = null;
       for (const mate of players) {
-        if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0) continue;
+        if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0 || mate.slideTimer > 0) continue;
         const d = mate.pos.distanceTo(ball.owner.pos);
         if (d < nearest) {
           second = nearest;
