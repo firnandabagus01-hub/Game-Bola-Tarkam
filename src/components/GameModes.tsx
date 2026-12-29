@@ -28,7 +28,7 @@ function nextFixture(clubs:string[],results:ArenaMatchResult[]):{teams:[string,s
  }
  return entrants.length===1?{teams:[entrants[0],entrants[0]],replaceIndex:null,champion:entrants[0]}:null;
 }
-function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null'); return v?{...initial,...v,sessions:{...initial.sessions,...v.sessions}}:initial; } catch { return initial; } }
+function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null'); return v?{...initial,...v,tournamentResults:v.tournamentResults??[],matchHistory:v.matchHistory??[],career:v.career?{...initial.career,...v.career}:null,sessions:{...initial.sessions,...v.sessions}}:initial; } catch { return initial; } }
 
 export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpenArena:(teams?:[string,string])=>void;matchResult:ArenaMatchResult|null;onConsumeMatchResult:()=>void}) {
  const [mode,setMode]=useState<Mode>('quick');
