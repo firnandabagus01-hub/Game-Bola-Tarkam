@@ -4448,8 +4448,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.knockback.multiplyScalar(Math.exp(-7.5 * dt));
             p.pos.x += (p.vel.x + p.knockback.x) * dt;
             p.pos.z += (p.vel.z + p.knockback.z) * dt;
-            p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
+            // A keeper carrying the ball may retreat fully across their own goal line.
+            const keeperOwnGoalX = p.teamId === 0 ? -PITCH_HALF_L - 1.35 : PITCH_HALF_L + 1.35;
+            const canCarryIntoOwnGoal = p.role === 'KEEPER' && ball.owner === p;
+            p.pos.x = canCarryIntoOwnGoal
+              ? THREE.MathUtils.clamp(p.pos.x, p.teamId === 0 ? keeperOwnGoalX : -PITCH_HALF_L + 0.55, p.teamId === 1 ? keeperOwnGoalX : PITCH_HALF_L - 0.55)
+              : THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
+            p.pos.z = canCarryIntoOwnGoal
+              ? THREE.MathUtils.clamp(p.pos.z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2)
+              : THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
 
             const moveSpd = Math.hypot(p.vel.x, p.vel.z);
             if (sprinting && dustCooldown <= 0 && moveSpd > 7.2) {
@@ -4621,18 +4628,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
             // A keeper's feet may travel laterally while the torso tracks the ball.
             // Align the rig with its movement vector to avoid a forward-walk cycle sliding sideways.
-            if (p.role === 'KEEPER' && p.skillId !== 'roulette' && curPhase !== 'GOAL') {
-              const keeperSpeed = Math.hypot(p.vel.x, p.vel.z);
-              if (keeperSpeed > 0.28) {
-                const movementYaw = Math.atan2(p.vel.x, p.vel.z);
-                const facingYaw = Math.atan2(p.facing.x, p.facing.z);
-                const relativeYaw = Math.atan2(Math.sin(movementYaw - facingYaw), Math.cos(movementYaw - facingYaw));
-                targetRotY = THREE.MathUtils.clamp(relativeYaw, -Math.PI * 0.48, Math.PI * 0.48);
-              }
-            }
+            // Keeper tracking is expressed by root facing, not a sideways torso twist.
+            // All roles now share the same walk/run clip and body orientation.
             const poseAlpha = 1 - Math.exp(-16 * dt);
             rig.modelWrap.rotation.x = p.skillId === 'roulette' ? 0 : THREE.MathUtils.lerp(rig.modelWrap.rotation.x, targetRotX, poseAlpha);
-            rig.modelWrap.rotation.y = p.skillId === 'roulette' || p.role === 'KEEPER' || curPhase === 'GOAL' ? THREE.MathUtils.lerp(rig.modelWrap.rotation.y, targetRotY, poseAlpha) : THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, poseAlpha);
+            rig.modelWrap.rotation.y = p.skillId === 'roulette' || curPhase === 'GOAL' ? THREE.MathUtils.lerp(rig.modelWrap.rotation.y, targetRotY, poseAlpha) : THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, poseAlpha);
             rig.modelWrap.rotation.z = THREE.MathUtils.lerp(rig.modelWrap.rotation.z, targetRotZ, poseAlpha);
             rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, targetY, poseAlpha);
             rig.mixer.update(dt);
@@ -4753,6 +4753,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 p.visual.bodyTilt.position.y = Math.max(0, breath * 0.5);
               }
             }
+          }
+          if (p.visual) {
+            const speed = Math.hypot(p.vel.x, p.vel.z);
+            const motion = THREE.MathUtils.clamp(speed / 8, 0, 1);
+            const flutter = Math.sin(p.animPhase * 1.35 + p.id * 0.41);
+            p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, -motion * 0.12 + flutter * motion * 0.055, 1 - Math.exp(-9 * dt));
+            p.visual.hairGroup.rotation.z = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.z, flutter * motion * 0.075, 1 - Math.exp(-8 * dt));
+            p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, motion * (0.07 + flutter * 0.055), 1 - Math.exp(-7 * dt));
+            p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, Math.sin(p.animPhase * 0.72 + p.id) * motion * 0.045, 1 - Math.exp(-6 * dt));
+            p.visual.clothMotionGroup.position.y = 0.68 + Math.abs(flutter) * motion * 0.012;
           }
           updateLabelSprite(p);
         }
@@ -4913,11 +4923,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             if (ball.pos.x < -PITCH_HALF_L - 0.18) {
               ball.goalGuard = true;
               lastGoalTeam = 1;
+              const ownGoalPlayer = ball.lastOwner?.teamId === 0 ? ball.lastOwner : null;
               lastGoalScorer = ball.lastOwner?.teamId === 1 ? ball.lastOwner : null;
               goalShake0 = 1.0;
               curScore = [curScore[0], curScore[1] + 1];
               setScore([curScore[0], curScore[1]]);
-              const scorer = lastGoalScorer ? `${lastGoalScorer.kidName} #${lastGoalScorer.number}` : 'Tim Salak';
+              const scorer = ownGoalPlayer ? ownGoalPlayer.kidName + ' #' + ownGoalPlayer.number + ' (Gol Bunuh Diri)' : lastGoalScorer ? lastGoalScorer.kidName + ' #' + lastGoalScorer.number : 'Tim Salak';
               matchStats.lastScorer = scorer;
               actionToastTimer = 0;
               if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
@@ -4927,7 +4938,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               stateTimer = 2.6;
               setPhase('GOAL');
               setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[1]}`);
-              setBannerSub(`Dicetak oleh ${scorer}`);
+              setBannerSub(ownGoalPlayer ? 'GOL BUNUH DIRI · ' + ownGoalPlayer.kidName : 'Dicetak oleh ' + scorer);
               trauma = 0.85;
               fovKick = 5.2;
               tarkamAudio.playGoalCheer();
@@ -4935,11 +4946,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             } else if (ball.pos.x > PITCH_HALF_L + 0.18) {
               ball.goalGuard = true;
               lastGoalTeam = 0;
+              const ownGoalPlayer = ball.lastOwner?.teamId === 1 ? ball.lastOwner : null;
               lastGoalScorer = ball.lastOwner?.teamId === 0 ? ball.lastOwner : null;
               goalShake1 = 1.0;
               curScore = [curScore[0] + 1, curScore[1]];
               setScore([curScore[0], curScore[1]]);
-              const scorer = lastGoalScorer ? `${lastGoalScorer.kidName} #${lastGoalScorer.number}` : 'Tim Manggis';
+              const scorer = ownGoalPlayer ? ownGoalPlayer.kidName + ' #' + ownGoalPlayer.number + ' (Gol Bunuh Diri)' : lastGoalScorer ? lastGoalScorer.kidName + ' #' + lastGoalScorer.number : 'Tim Manggis';
               matchStats.lastScorer = scorer;
               actionToastTimer = 0;
               if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
@@ -4949,7 +4961,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               stateTimer = 2.6;
               setPhase('GOAL');
               setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[0]}`);
-              setBannerSub(`Dicetak oleh ${scorer}`);
+              setBannerSub(ownGoalPlayer ? 'GOL BUNUH DIRI · ' + ownGoalPlayer.kidName : 'Dicetak oleh ' + scorer);
               trauma = 0.85;
               fovKick = 5.2;
               tarkamAudio.playGoalCheer();
