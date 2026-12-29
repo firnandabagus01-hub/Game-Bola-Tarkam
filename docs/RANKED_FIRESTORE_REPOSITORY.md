@@ -21,17 +21,11 @@ by `RankedService`.
   to claim the same queue entries.
 
 The adapter accepts a narrow structural Firestore port so its transaction
-behavior can be tested without credentials or a live Firebase project. A
-server bootstrap must pass the Firebase Admin Firestore instance through this
-port and must never expose it to browser code.
+behavior can be tested without credentials or a live Firebase project. The server bootstrap in `src/server/firebaseAdminBootstrap.ts` supplies the Firebase Admin Firestore instance through this port and must never expose it to browser code.
 
 ## Deliberate limits
 
-This repository does not initialize Firebase Admin, authenticate requests,
-deploy rules, or verify match gameplay/results. It is not wired into
-`server.ts` yet. Match settlement and score verification remain separate
-trusted backend operations. Do not expose a public matchmaking worker route
-until Admin Auth verification and the server runtime identity are configured.
+The repository adapter does not deploy rules or verify match gameplay/results. Firebase Admin initialization is implemented in `src/server/firebaseAdminBootstrap.ts` and the authenticated queue router is mounted by `server.ts` only when `RANKED_FIREBASE_ENABLED=true` and the project ID matches `tarkam-sore`. Keep that flag off until the hosting runtime identity and IAM permissions are configured. Match settlement and score verification remain separate trusted backend operations. No public matchmaking worker route is exposed.
 
 The queue query is capped at 100 oldest tickets per transaction to bound
 transaction work. A production scheduler should call the matcher repeatedly
