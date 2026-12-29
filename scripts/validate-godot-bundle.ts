@@ -5,9 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { GODOT_SCRIPTS } from '../src/data/godotScripts';
 import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from '../src/data/godotPhaseC';
 import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_SCRIPTS } from '../src/data/godotPhaseD';
+import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_PROJECT_SETTINGS } from '../src/data/godotPhaseE';
 
 const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS, ...GODOT_PHASE_D_SCRIPTS];
-const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES];
+const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES, ...GODOT_PHASE_E_FILES];
 const projectDir = mkdtempSync(join(tmpdir(), 'tarkam-godot-validation-'));
 
 function writeProjectFile(relativePath: string, content: string): void {
@@ -33,7 +34,7 @@ function runGodot(label: string, args: string[]): void {
   if (result.status !== 0) {
     throw new Error(`${label} exited with status ${String(result.status)}`);
   }
-  if (/SCRIPT ERROR:|Parse Error:|Failed to load script|ERROR:.*(?:parse|script|load)/i.test(output)) {
+  if (/SCRIPT ERROR:|Parse Error:|Failed to load script|Assertion failed|ERROR:.*(?:parse|script|load)/i.test(output)) {
     throw new Error(`${label} reported a GDScript or resource-loading error`);
   }
 }
@@ -56,6 +57,12 @@ try {
     ),
     '',
     'func _ready() -> void:',
+    '\tassert(int(ProjectSettings.get_setting("application/run/max_fps")) == 60, "Mobile profile max FPS must be 60")',
+    '\tassert(int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second")) == 60, "Mobile profile physics must be 60 Hz")',
+    '\tassert(str(ProjectSettings.get_setting("rendering/renderer/rendering_method")) == "mobile", "Mobile renderer profile is missing")',
+    '\tassert(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == 0, "Landscape orientation profile is missing")',
+    '\tassert(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc")), "ETC2/ASTC texture import profile is missing")',
+    '\tprint("MOBILE_PROFILE_OK")',
     '\tvar animation_driver := get_node_or_null("AnimationDriver")',
     '\tif animation_driver != null:',
     '\t\tanimation_driver.call("set_locomotion", 4.5, false)',
@@ -110,8 +117,7 @@ run/main_scene="res://validation/TouchHudSmoke.tscn"
 [autoload]
 GameConstants="*res://scripts/core/GameConstants.gd"
 
-[rendering]
-renderer/rendering_method="mobile"
+${GODOT_PHASE_E_PROJECT_SETTINGS}
 `,
   );
 
@@ -130,7 +136,7 @@ renderer/rendering_method="mobile"
     '--quit-after',
     '2',
   ]);
-  console.log('Godot GDScript validation passed.');
+  console.log('Godot GDScript and Android mobile profile validation passed.');
 } finally {
   rmSync(projectDir, { recursive: true, force: true });
 }
