@@ -294,7 +294,7 @@ export function buildRiggedPlayerModel(
     const action = mixer.clipAction(clip);
     if (ONE_SHOT_KEYS.has(key) || key === 'fall') {
       action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = key === 'fall';
+      action.clampWhenFinished = key === 'fall' || key === 'save';
     } else {
       action.setLoop(THREE.LoopRepeat, Infinity);
     }
