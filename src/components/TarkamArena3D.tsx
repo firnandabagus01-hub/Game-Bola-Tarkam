@@ -3903,6 +3903,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.role === 'KEEPER' &&
               p.gkDiveTimer <= 0 &&
               p.gkCatchTimer <= 0 &&
+              p.gkRecoveryTimer <= 0 &&
               !ball.owner &&
               ball.vel.x * attackDir < -8.5 &&
               Math.abs(ball.pos.x - (-attackDir * (PITCH_HALF_L - 1.25))) < 12.5 &&
