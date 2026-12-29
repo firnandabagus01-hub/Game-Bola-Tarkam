@@ -1,0 +1,97 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="BoxShape3D" id="Ground_collision"]
+size = Vector3(36, 0.4, 22)
+
+[sub_resource type="BoxMesh" id="Ground_mesh"]
+size = Vector3(36, 0.4, 22)
+
+[sub_resource type="StandardMaterial3D" id="Ground_material"]
+albedo_color = Color(0.42, 0.24, 0.13, 1)
+roughness = 1.0
+
+[sub_resource type="BoxShape3D" id="Goal_collision"]
+size = Vector3(1.1, 2.4, 6.4)
+
+[sub_resource type="BoxShape3D" id="Side_wall_collision"]
+size = Vector3(38, 3, 0.3)
+
+[sub_resource type="BoxShape3D" id="End_wall_collision"]
+size = Vector3(0.3, 3, 4.3)
+
+[sub_resource type="BoxMesh" id="Line_mesh"]
+size = Vector3(0.08, 0.015, 22)
+
+[node name="Pitch" type="Node3D"]
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+position = Vector3(0, -0.2, 0)
+shape = SubResource("Ground_collision")
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Ground"]
+position = Vector3(0, -0.2, 0)
+mesh = SubResource("Ground_mesh")
+material_override = SubResource("Ground_material")
+
+[node name="HalfwayLine" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.012, 0)
+mesh = SubResource("Line_mesh")
+material_override = SubResource("Ground_material")
+
+[node name="GoalTeam0" type="Area3D" parent="."]
+position = Vector3(-18.35, 1.2, 0)
+collision_layer = 8
+collision_mask = 4
+monitoring = true
+monitorable = false
+groups = ["GoalTeam0"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GoalTeam0"]
+shape = SubResource("Goal_collision")
+
+[node name="GoalTeam1" type="Area3D" parent="."]
+position = Vector3(18.35, 1.2, 0)
+collision_layer = 8
+collision_mask = 4
+monitoring = true
+monitorable = false
+groups = ["GoalTeam1"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GoalTeam1"]
+shape = SubResource("Goal_collision")
+
+[node name="SideBounds" type="StaticBody3D" parent="."]
+collision_layer = 32
+collision_mask = 0
+
+[node name="NorthWall" type="CollisionShape3D" parent="SideBounds"]
+position = Vector3(0, 1.5, -11.15)
+shape = SubResource("Side_wall_collision")
+
+[node name="SouthWall" type="CollisionShape3D" parent="SideBounds"]
+position = Vector3(0, 1.5, 11.15)
+shape = SubResource("Side_wall_collision")
+
+[node name="EndBounds" type="StaticBody3D" parent="."]
+collision_layer = 32
+collision_mask = 0
+
+[node name="LeftOuterWall" type="CollisionShape3D" parent="EndBounds"]
+position = Vector3(-18.15, 1.5, -5.05)
+shape = SubResource("End_wall_collision")
+
+[node name="RightOuterWall" type="CollisionShape3D" parent="EndBounds"]
+position = Vector3(-18.15, 1.5, 5.05)
+shape = SubResource("End_wall_collision")
+
+[node name="RightOuterWall2" type="CollisionShape3D" parent="EndBounds"]
+position = Vector3(18.15, 1.5, -5.05)
+shape = SubResource("End_wall_collision")
+
+[node name="RightOuterWall3" type="CollisionShape3D" parent="EndBounds"]
+position = Vector3(18.15, 1.5, 5.05)
+shape = SubResource("End_wall_collision")

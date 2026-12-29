@@ -1,0 +1,36 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/BallController.gd" id="1_ball"]
+
+[sub_resource type="SphereShape3D" id="Sphere_ball_collision"]
+radius = 0.28
+
+[sub_resource type="SphereMesh" id="Sphere_ball_mesh"]
+radius = 0.28
+height = 0.56
+radial_segments = 20
+rings = 12
+
+[sub_resource type="StandardMaterial3D" id="Material_ball"]
+albedo_color = Color(0.92, 0.9, 0.78, 1)
+roughness = 0.78
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_ball"]
+bounce = 0.62
+friction = 0.42
+
+[node name="Ball" type="RigidBody3D"]
+collision_layer = 4
+collision_mask = 43
+mass = 0.45
+linear_damp = 1.15
+angular_damp = 1.4
+physics_material_override = SubResource("PhysicsMaterial_ball")
+script = ExtResource("1_ball")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Sphere_ball_collision")
+
+[node name="BallMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("Sphere_ball_mesh")
+material_override = SubResource("Material_ball")

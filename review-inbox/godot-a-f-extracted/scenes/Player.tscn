@@ -1,0 +1,61 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/PlayerController.gd" id="1_player"]
+[ext_resource type="PackedScene" path="res://scenes/SkillRing.tscn" id="2_skill"]
+[ext_resource type="PackedScene" path="res://scenes/PlayerVisual.tscn" id="3_visual"]
+[ext_resource type="Script" path="res://scripts/visual/PlayerAnimationDriver.gd" id="4_animation"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule_player"]
+radius = 0.42
+height = 1.75
+
+[sub_resource type="SphereMesh" id="Sphere_stun"]
+radius = 0.18
+height = 0.36
+
+[sub_resource type="TorusMesh" id="Torus_active"]
+inner_radius = 0.57
+outer_radius = 0.68
+rings = 24
+ring_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="Material_active"]
+shading_mode = 0
+albedo_color = Color(1, 0.82, 0.2, 0.8)
+emission_enabled = true
+emission = Color(1, 0.65, 0.08, 1)
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 55
+floor_stop_on_slope = true
+script = ExtResource("1_player")
+animation_driver = NodePath("AnimationDriver")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.875, 0)
+shape = SubResource("Capsule_player")
+
+[node name="VisualRoot" parent="." instance=ExtResource("3_visual")]
+
+[node name="DribbleAnchor" type="Marker3D" parent="."]
+position = Vector3(0, 0.28, -0.78)
+
+[node name="ActiveRing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.045, 0)
+mesh = SubResource("Torus_active")
+material_override = SubResource("Material_active")
+visible = false
+
+[node name="StunIndicator" type="Node3D" parent="."]
+position = Vector3(0, 2.15, 0)
+
+[node name="StunStar" type="MeshInstance3D" parent="StunIndicator"]
+mesh = SubResource("Sphere_stun")
+scale = Vector3(0.18, 0.18, 0.18)
+
+[node name="SkillRing" parent="." instance=ExtResource("2_skill")]
+
+[node name="AnimationDriver" type="Node" parent="."]
+script = ExtResource("4_animation")
+animation_player_path = NodePath("../VisualRoot/AnimationPlayer")
