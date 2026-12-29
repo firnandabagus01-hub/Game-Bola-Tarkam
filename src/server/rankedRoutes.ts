@@ -2,20 +2,43 @@ import { Router, type RequestHandler } from 'express';
 import { getRankedPrincipal } from './firebaseRankedAuth';
 import type { RankedService } from '../lib/rankedService';
 
+export interface RankedProfileSnapshot {
+  uid: string;
+  rating: number;
+  region: string;
+  rankedEligible: boolean;
+}
+
+export type EnsureRankedProfile = (
+  uid: string,
+  now: number,
+) => Promise<{ profile: RankedProfileSnapshot; created: boolean }>;
+
 /**
- * Creates player-facing Ranked queue routes. Firebase authentication is
- * supplied by the caller and applied before either handler. Player identity,
- * rating, region, and queue time are always derived on the server.
- *
- * This router intentionally has no public matchmaking-worker or score-submit
- * endpoint. Those require separate trusted worker/gameplay-verification paths.
+ * Authenticated player routes. Identity, rating, region, and queue time are
+ * derived on the server. Profile creation never accepts client-selected
+ * competitive fields.
  */
 export function createRankedRouter(
   authenticate: RequestHandler,
   service: RankedService,
+  ensureProfile?: EnsureRankedProfile,
 ): Router {
   const router = Router();
   router.use(authenticate);
+
+  router.post('/profile', async (_req, res) => {
+    if (!ensureProfile) {
+      res.status(503).json({ error: 'Ranked profile provisioning is unavailable.' });
+      return;
+    }
+    try {
+      const result = await ensureProfile(getRankedPrincipal(res).uid, Date.now());
+      res.status(result.created ? 201 : 200).json(result.profile);
+    } catch {
+      res.status(503).json({ error: 'Ranked profile provisioning is temporarily unavailable.' });
+    }
+  });
 
   router.post('/queue', async (req, res) => {
     if (req.body?.mode !== 'ranked-1v1') {
