@@ -17,7 +17,7 @@ function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null
 
 export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpenArena:()=>void;matchResult:ArenaMatchResult|null;onConsumeMatchResult:()=>void}) {
  const [mode,setMode]=useState<Mode>('quick');
- const [data,setData]=useState<Data>(initial);
+ const [data,setData]=useState<Data>(()=>load());
  const [teamCount,setTeamCount]=useState(8);
  const [teamName,setTeamName]=useState('Bintang Kampung');
  const [village,setVillage]=useState('Kampung Manggis');
@@ -42,7 +42,6 @@ export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpen
   setMessage('Hasil pertandingan Arena berhasil dicatat.');
   onConsumeMatchResult();
  },[matchResult,mode,onConsumeMatchResult]);
- useEffect(()=>{setData(load());},[]);
  useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(data));}catch{}},[data]);
  const startTournament=()=>{setData((d)=>({...d,tournament:clubs.slice(0,teamCount),tournamentResults:[]}));setMessage('Daftar peserta dan bagan awal tersimpan. Integrasi hasil pertandingan dan perpindahan babak masih perlu diselesaikan.');};
  const createCareer=()=>{setData((d)=>({...d,career:{name:teamName.trim()||'Bintang Kampung',village,played:0,wins:0,draws:0,losses:0,goalsFor:0,goalsAgainst:0}}));setMessage('Profil karier berhasil disimpan di perangkat ini.');};
