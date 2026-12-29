@@ -69,7 +69,7 @@ import {
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
-import { BALL_GRAVITY, getBallTimeToHeight } from '../lib/ballFlight';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -3934,18 +3934,22 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 : THREE.MathUtils.clamp(0.02 * planarSpeed, 0.18, 0.72);
               const lateralTravel = (1 - Math.exp(-dragRate * timeToLine)) / dragRate;
               const projectedZ = ball.pos.z + ball.vel.z * lateralTravel;
+              const projectedHeight = Math.max(
+                BALL_RADIUS,
+                getBallHeightAtTime(ball.pos.y, ball.vel.y, timeToLine) ?? ball.pos.y
+              );
               const lateralOffset = projectedZ - p.pos.z;
               if (shouldGoalkeeperDiveAtShot({
                 timeToGoalLine: timeToLine,
                 lateralOffset,
-                ballHeight: ball.pos.y,
+                ballHeight: projectedHeight,
                 planarSpeed,
               })) {
                 p.gkCatchTimer = 0;
                 p.gkRecoveryTimer = 0;
                 p.gkDiveTimer = 0.42;
                 p.gkDiveDir = Math.sign(lateralOffset || ball.pos.z - p.pos.z || 1);
-                p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
+                p.gkDiveHeight = THREE.MathUtils.clamp(projectedHeight / GOAL_HEIGHT, 0, 1);
                 p.gkSaveContactFired = false;
                 spawnDust(p.pos.x, 0, p.pos.z, 3);
                 if (p.rigged) playRiggedAnim(p.rigged, 'save', 1.0, 0.08, true);
