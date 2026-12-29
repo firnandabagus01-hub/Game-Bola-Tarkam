@@ -762,6 +762,8 @@ func _ready() -> void:
 \tball_ref.owner_changed.connect(_on_ball_owner_changed)
 \tif camera_follow != null:
 \t\tball_ref.ball_kicked.connect(camera_follow.on_ball_kicked)
+\tif touch_hud != null:
+\t\tMatchContracts.bind_touch_hud(touch_hud, self)
 
 \t_spawn_teams()
 \tstart_new_match()
