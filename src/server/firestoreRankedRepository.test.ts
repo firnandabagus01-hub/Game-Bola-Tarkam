@@ -194,6 +194,8 @@ test('settles a verified match atomically and updates both ratings and leaderboa
     ratingA: 1200, ratingB: 1200, mode: 'ranked-1v1', region: 'asia',
     status: 'created', createdAt: 10_000,
   });
+  db.seed('rankedQueue', 'a', { status: 'matched', matchId: 'match-12345678' });
+  db.seed('rankedQueue', 'b', { status: 'matched', matchId: 'match-12345678' });
   db.seed('players', 'a', { rating: 1200, displayName: 'A' });
   db.seed('players', 'b', { rating: 1200, displayName: 'B' });
   db.seed('leaderboard', 'a', { wins: 2, draws: 1, losses: 0, goalDifference: 3 });
@@ -202,6 +204,8 @@ test('settles a verified match atomically and updates both ratings and leaderboa
   const settlement = await repository.settleMatch('match-12345678', 2, 0, 20_000);
   assert.equal(settlement.outcome, 'team-a-win');
   assert.equal(db.read('rankedMatches', 'match-12345678')?.status, 'completed');
+  assert.equal(db.read('rankedQueue', 'a'), undefined);
+  assert.equal(db.read('rankedQueue', 'b'), undefined);
   assert.equal(db.read('rankedSettlements', 'match-12345678')?.settlementId, 'match-12345678');
   assert.equal(db.read('players', 'a')?.rating, settlement.playerA.ratingAfter);
   assert.equal(db.read('players', 'a')?.displayName, 'A');
@@ -218,6 +222,8 @@ test('returns the stored settlement on replay without applying ratings twice', a
     matchId: 'match-replay-123', playerAId: 'a', playerBId: 'b',
     ratingA: 1200, ratingB: 1200, status: 'created', createdAt: 10_000,
   });
+  db.seed('rankedQueue', 'a', { status: 'matched', matchId: 'match-replay-123' });
+  db.seed('rankedQueue', 'b', { status: 'matched', matchId: 'match-replay-123' });
   db.seed('players', 'a', { rating: 1200 });
   db.seed('players', 'b', { rating: 1200 });
   const repository = new FirestoreRankedRepository(db);
@@ -235,6 +241,8 @@ test('refuses settlement when rating snapshots differ from current profile ratin
     matchId: 'match-stale-123', playerAId: 'a', playerBId: 'b',
     ratingA: 1200, ratingB: 1200, status: 'created', createdAt: 10_000,
   });
+  db.seed('rankedQueue', 'a', { status: 'matched', matchId: 'match-stale-123' });
+  db.seed('rankedQueue', 'b', { status: 'matched', matchId: 'match-stale-123' });
   db.seed('players', 'a', { rating: 1201 });
   db.seed('players', 'b', { rating: 1200 });
   const repository = new FirestoreRankedRepository(db);
