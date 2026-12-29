@@ -64,7 +64,7 @@ import {
   moveKickoffOpponentOutsideCircle,
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
-import { getCornerRestartSetup, resolvePenaltyAttempt } from '../lib/setPieceRules';
+import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -104,7 +104,7 @@ type TeamPreset = 'kampung' | 'rt';
 type CamPreset = 'total' | 'broadcast' | 'isometric' | 'pro';
 type FormatPreset = '3v3' | '5v5';
 type DifficultyLevel = 1 | 2 | 3;
-type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK' | 'FREE_KICK';
+type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK' | 'FREE_KICK' | 'PENALTY';
 
 interface PlayerAttributes {
   pace: number;
@@ -848,7 +848,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         if (!inputRef.current.sprintBtn) setSprintVisual(false);
       } else if (e.code === 'KeyK' && inputRef.current.charging) {
-        if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
+        if ((flagsRef.current.phase === 'PLAYING' || flagsRef.current.phase === 'OUT_EVENT') && !flagsRef.current.paused) {
           inputRef.current.pendingKick = true;
           inputRef.current.kickRatio = Math.min(1, inputRef.current.chargeTime / SHOT_MAX_CHARGE);
         }
@@ -2790,9 +2790,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       } else {
         const outfield = teamPlayers.filter((p) => p.role !== 'KEEPER');
         const pool = outfield.length > 0 ? outfield : teamPlayers;
+        const restartTarget = outKind === 'PENALTY' ? getPenaltySpot(team, PITCH_HALF_L) : { x: rx, z: rz };
         taker =
           [...pool].sort(
-            (a, b) => Math.hypot(a.pos.x - rx, a.pos.z - rz) - Math.hypot(b.pos.x - rx, b.pos.z - rz)
+            (a, b) => Math.hypot(a.pos.x - restartTarget.x, a.pos.z - restartTarget.z) - Math.hypot(b.pos.x - restartTarget.x, b.pos.z - restartTarget.z)
           )[0] ?? players[0];
       }
 
@@ -2876,6 +2877,33 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const point = getFreeKickSupportPosition(spot, goalDirection, index, PITCH_HALF_L, PITCH_HALF_W);
           mate.pos.set(point.x, 0, point.z);
           mate.facing.set(spot.x - point.x, 0, spot.z - point.z).normalize();
+        });
+      } else if (outKind === 'PENALTY') {
+        const spot = getPenaltySpot(team, PITCH_HALF_L);
+        const attackDir = team === 0 ? 1 : -1;
+        taker.pos.set(spot.x - attackDir * 1.55, 0, 0);
+        taker.facing.set(attackDir, 0, 0);
+        ball.pos.set(spot.x, BALL_RADIUS, 0);
+        receiver.pos.set(spot.x - attackDir * 10.4, 0, 4.2);
+        receiver.facing.set(attackDir, 0, 0);
+        const defendingKeeper = players.find((p) => p.teamId !== team && p.role === 'KEEPER');
+        if (defendingKeeper) {
+          defendingKeeper.pos.set(attackDir * (PITCH_HALF_L - 0.8), 0, 0);
+          defendingKeeper.facing.set(-attackDir, 0, 0);
+        }
+        const attackingSupport = teamPlayers.filter((p) => p !== taker && p !== receiver);
+        attackingSupport.forEach((mate, index) => {
+          const lane = index % 2 === 0 ? -1 : 1;
+          const point = { x: spot.x - attackDir * 10.4, z: lane * (3.0 + Math.floor(index / 2) * 3.2) };
+          mate.pos.set(point.x, 0, point.z);
+          mate.facing.set(attackDir, 0, 0);
+        });
+        const defenders = players.filter((p) => p.teamId !== team && p.role !== 'KEEPER');
+        defenders.forEach((defender, index) => {
+          const lane = index % 2 === 0 ? -1 : 1;
+          const point = { x: spot.x - attackDir * 12.0, z: lane * (4.0 + Math.floor(index / 2) * 3.0) };
+          defender.pos.set(point.x, 0, point.z);
+          defender.facing.set(attackDir, 0, 0);
         });
       } else if (outKind === 'CORNER') {
         const sideZ: -1 | 1 = rz < 0 ? -1 : 1;
@@ -3252,7 +3280,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           throughTargetRing.scale.setScalar(1.15 + Math.sin(breezeTime * 8) * 0.22);
           throughRingMat.opacity = 0.92;
 
-          const earlyRelease = ev.team === 0 && ev.windup < 0.9 && (inputRef.current.pendingPass || inputRef.current.pendingThrough);
+          const earlyRelease = ev.team === 0 && ev.windup < 0.9 && (inputRef.current.pendingPass || inputRef.current.pendingThrough || (ev.kind === 'PENALTY' && inputRef.current.pendingKick));
           if ((ev.windup <= 0 || earlyRelease) && !ev.released) {
             ev.released = true;
             inputRef.current.pendingPass = false;
@@ -3286,6 +3314,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 playRiggedAnim(ev.taker.rigged, 'idle', 1.0, 0.12);
               }
               tarkamAudio.playThrowIn();
+            } else if (ev.kind === 'PENALTY') {
+              const aim = _vA.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
+              const shotDirection = aim.lengthSq() > 0.04 ? aim.normalize() : _vA.set(ev.team === 0 ? 1 : -1, 0, 0);
+              const ratio = Math.max(0.45, inputRef.current.kickRatio);
+              kickBall(shotDirection, 22.5 + ratio * 6.5, 2.0 + ratio * 2.0, ev.taker, true, true);
+              inputRef.current.shotAimX = 0;
+              inputRef.current.shotAimZ = 0;
+              inputRef.current.shotMode = 'normal';
             } else if (ev.kind === 'CORNER') {
               const vy = 5.4;
               const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * 0.1)) / 14.5;
@@ -3748,10 +3784,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                       const foulZ = target.pos.z;
                       p.slideTimer = 0;
                       p.knockback.set(0, 0, 0);
+                      const penaltyAwarded = isPenaltyAreaFoul(target.teamId, foulX, foulZ, PITCH_HALF_L);
                       triggerOutRestart(
-                        'FREE_KICK',
-                        'PELANGGARAN · TENDANGAN BEBAS',
-                        `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
+                        penaltyAwarded ? 'PENALTY' : 'FREE_KICK',
+                        penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
+                        penaltyAwarded
+                          ? `Penalti untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`
+                          : `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
                         foulX,
                         foulZ,
                         target.teamId
@@ -5303,7 +5342,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
   const shotGestureRef = useRef<{ x: number; y: number } | null>(null);
   const startShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
-    if (flagsRef.current.phase !== 'PLAYING' || flagsRef.current.paused) return;
+    if ((flagsRef.current.phase !== 'PLAYING' && flagsRef.current.phase !== 'OUT_EVENT') || flagsRef.current.paused) return;
     tarkamAudio.unlock();
     if (e) {
       e.currentTarget.setPointerCapture(e.pointerId);
