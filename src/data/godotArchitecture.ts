@@ -110,6 +110,13 @@ export const RES_FOLDER_TREE: ResNode = {
           description: 'Area3D efek jurus ring/gelombang kejut dengan CollisionShape3D silinder dan mesh cincin ground.',
           linkedScriptId: 'skill_ring',
         },
+        {
+          name: 'PlayerVisual.tscn',
+          path: 'res://scenes/PlayerVisual.tscn',
+          type: 'scene',
+          description: 'Karakter kampung low-poly prosedural dengan jersey Manggis/Salak dan klip animasi bawaan.',
+          linkedScriptId: 'procedural_tarkam_player',
+        },
       ],
     },
     {
@@ -180,6 +187,36 @@ export const RES_FOLDER_TREE: ResNode = {
               type: 'script',
               description: 'Kamera angled top-down/isometric dengan follow + look-ahead bola dan trauma shake.',
               linkedScriptId: 'camera_follow',
+            },
+          ],
+        },
+        {
+          name: 'visual/',
+          path: 'res://scripts/visual/',
+          type: 'folder',
+          description: 'Driver AnimationTree untuk klip karakter glTF/GLB dan transisi locomotion.',
+          children: [
+            {
+              name: 'PlayerAnimationDriver.gd',
+              path: 'res://scripts/visual/PlayerAnimationDriver.gd',
+              type: 'script',
+              description: 'BlendSpace1D Idle/Jog/Sprint dan OneShot Kick/Skill dari AnimationPlayer model.',
+              linkedScriptId: 'player_animation_driver',
+            },
+          ],
+        },
+        {
+          name: 'audio/',
+          path: 'res://scripts/audio/',
+          type: 'folder',
+          description: 'Pool AudioStreamPlayer3D untuk SFX pertandingan yang dapat dipakai ulang.',
+          children: [
+            {
+              name: 'MatchAudioPool.gd',
+              path: 'res://scripts/audio/MatchAudioPool.gd',
+              type: 'script',
+              description: 'Pool SFX peluit, tendangan, pantulan bola, jurus, dan sorakan gol.',
+              linkedScriptId: 'match_audio_pool',
             },
           ],
         },
@@ -621,11 +658,12 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase D',
     title: 'Visual, Animasi & Audio Tarkam',
     status: 'berikutnya',
-    summary: 'Pipeline karakter low-poly Mixamo/glTF, AnimationTree sederhana, GPUParticles3D debu/jurus dengan object pooling, serta AudioStreamPlayer pool.',
+    summary: 'Karakter low-poly prosedural dengan klip animasi, driver AnimationTree, dan pool AudioStreamPlayer3D sudah tersedia serta terhubung ke event pemain/pertandingan. SkillRing tetap memakai GPUParticles3D yang sudah ada; file SFX asli masih perlu dipasang sebelum validasi audio perangkat.',
     deliverables: [
-      'Setup AnimationTree BlendSpace1D (Idle/Jog/Sprint/Kick)',
-      'Shader cincin jurus & efek debu merah unshaded',
-      'Audio pool SFX peluit, tendangan, sorakan gol',
+      'PlayerVisual.tscn + ProceduralTarkamPlayer.gd: karakter low-poly dan klip Idle/Jog/Sprint/Kick/Skill',
+      'PlayerAnimationDriver.gd: BlendSpace1D + OneShot Kick/Skill',
+      'MatchAudioPool.gd: pool SFX peluit, tendangan, pantulan, jurus, dan sorakan gol',
+      'Integrasi event kick/skill/goal dan panduan pemasangan model glTF serta stream audio',
     ],
   },
   {
