@@ -55,21 +55,36 @@ try {
       `const SCRIPT_${index} = preload("res://${script.resPath.replace(/^res:\/\//, '')}")`,
     ),
     '',
-  ].join('\n');
+    'func _ready() -> void:',
+    '\tvar animation_driver := get_node_or_null("AnimationDriver")',
+    '\tif animation_driver != null:',
+    '\t\tanimation_driver.call("set_locomotion", 4.5, false)',
+    '\t\tanimation_driver.call("play_kick")',
+    '\t\tanimation_driver.call("play_skill")',
+    '',
+  ].join('\\n');
   writeProjectFile('validation/ScriptRegistry.gd', registry);
 
   writeProjectFile(
     'validation/TouchHudSmoke.tscn',
-    `[gd_scene load_steps=3 format=3]
+    `[gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" path="res://ui/TouchHUD.tscn" id="1_touch_hud"]
 [ext_resource type="Script" path="res://validation/ScriptRegistry.gd" id="2_registry"]
+[ext_resource type="PackedScene" path="res://scenes/PlayerVisual.tscn" id="3_player_visual"]
+[ext_resource type="Script" path="res://scripts/visual/PlayerAnimationDriver.gd" id="4_animation_driver"]
 
 [node name="ValidationRoot" type="Node"]
 script = ExtResource("2_registry")
 
 [node name="TouchHUD" parent="." instance=ExtResource("1_touch_hud")]
-`,
+
+[node name="PlayerVisual" parent="." instance=ExtResource("3_player_visual")]
+
+[node name="AnimationDriver" type="Node" parent="."]
+script = ExtResource("4_animation_driver")
+animation_player_path = NodePath("../PlayerVisual/AnimationPlayer")
+`
   );
 
   writeProjectFile(
