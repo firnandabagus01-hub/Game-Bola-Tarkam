@@ -5386,7 +5386,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     }
     shotGestureRef.current = null;
     if (inputRef.current.charging) {
-      if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
+      if ((flagsRef.current.phase === 'PLAYING' || flagsRef.current.phase === 'OUT_EVENT') && !flagsRef.current.paused) {
         inputRef.current.pendingKick = true;
         inputRef.current.shotMode = 'normal';
         inputRef.current.kickRatio = Math.min(1, inputRef.current.chargeTime / SHOT_MAX_CHARGE);
