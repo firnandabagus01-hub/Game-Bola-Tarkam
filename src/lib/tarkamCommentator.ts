@@ -246,7 +246,17 @@ class TarkamCommentator {
 
   // Silently preload & decode all 19 small MP3 clips (~260KB total) straight into RAM cache
   public prefetchEssentials(): void {
-    if (this.preloadStarted || typeof window === 'undefined') return;
+    if (
+      this.preloadStarted ||
+      typeof window === 'undefined' ||
+      !this.voiceEnabled ||
+      tarkamAudio.muted
+    ) return;
+
+    // Only mark preloading as started after Web Audio is actually available.
+    // If audio is muted or unavailable during the first call, a later user
+    // gesture can safely retry instead of permanently skipping the warm-up.
+    if (!tarkamAudio.getContext()) return;
     this.preloadStarted = true;
 
     // Avoid starting every network request and MP3 decode at once on mobile.
