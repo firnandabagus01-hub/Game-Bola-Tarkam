@@ -62,6 +62,8 @@ try {
     '\tassert(str(ProjectSettings.get_setting("rendering/renderer/rendering_method")) == "mobile", "Mobile renderer profile is missing")',
     '\tassert(int(ProjectSettings.get_setting("display/window/handheld/orientation")) == 0, "Landscape orientation profile is missing")',
     '\tassert(bool(ProjectSettings.get_setting("rendering/textures/vram_compression/import_etc2_astc")), "ETC2/ASTC texture import profile is missing")',
+    '\tassert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size.mobile")) == 2048, "Mobile directional shadow size must be 2048")',
+    '\tassert(int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size.mobile")) == 2048, "Mobile positional shadow atlas must be 2048")',
     '\tprint("MOBILE_PROFILE_OK")',
     '\tvar animation_driver := get_node_or_null("AnimationDriver")',
     '\tif animation_driver != null:',
