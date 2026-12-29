@@ -766,9 +766,8 @@ func _ready() -> void:
 \tball_ref.owner_changed.connect(_on_ball_owner_changed)
 \tif camera_follow != null:
 \t\tball_ref.ball_kicked.connect(camera_follow.on_ball_kicked)
-\tif audio_pool != null:
-\t\tball_ref.ball_kicked.connect(_on_ball_kicked)
-\t\tball_ref.ball_bounced.connect(_on_ball_bounced)
+\tball_ref.ball_kicked.connect(_on_ball_kicked)
+\tball_ref.ball_bounced.connect(_on_ball_bounced)
 \tif touch_hud != null:
 \t\tMatchContracts.bind_touch_hud(touch_hud, self)
 
@@ -903,8 +902,7 @@ func _spawn_teams() -> void:
 \t\t\t\tp.skill_ring.cooldown_updated.connect(_on_skill_cooldown_updated.bind(p))
 \t\t\t\tif camera_follow != null:
 \t\t\t\t\tp.skill_ring.skill_activated.connect(camera_follow.on_skill_activated)
-\t\t\t\tif audio_pool != null:
-\t\t\t\t\tp.skill_ring.skill_activated.connect(_on_skill_activated)
+\t\t\t\tp.skill_ring.skill_activated.connect(_on_skill_activated)
 
 \t\t\tvar raw_pos: Vector3 = entry["pos"]
 \t\t\tvar world_pos := Vector3(raw_pos.x * attack_dir, 0.0, raw_pos.z)
