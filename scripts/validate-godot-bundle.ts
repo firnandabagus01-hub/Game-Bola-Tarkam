@@ -1,0 +1,109 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { GODOT_SCRIPTS } from '../src/data/godotScripts';
+import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from '../src/data/godotPhaseC';
+
+const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS];
+const resources = GODOT_PHASE_C_FILES;
+const projectDir = mkdtempSync(join(tmpdir(), 'tarkam-godot-validation-'));
+
+function writeProjectFile(relativePath: string, content: string): void {
+  const destination = join(projectDir, relativePath);
+  mkdirSync(dirname(destination), { recursive: true });
+  writeFileSync(destination, content, 'utf8');
+}
+
+function runGodot(label: string, args: string[]): void {
+  const executable = process.env.GODOT4 || process.env.GODOT || 'godot';
+  const result = spawnSync(executable, args, {
+    cwd: projectDir,
+    encoding: 'utf8',
+    timeout: 120_000,
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  const output = [result.stdout, result.stderr].filter(Boolean).join('\n');
+  process.stdout.write(`\\n--- ${label} ---\\n${output}\\n`);
+
+  if (result.error) {
+    throw new Error(`${label} could not start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`${label} exited with status ${String(result.status)}`);
+  }
+  if (/SCRIPT ERROR:|Parse Error:|Failed to load script|ERROR:.*(?:parse|script|load)/i.test(output)) {
+    throw new Error(`${label} reported a GDScript or resource-loading error`);
+  }
+}
+
+try {
+  for (const script of scripts) {
+    writeProjectFile(script.resPath.replace(/^res:\/\//, ''), script.code);
+  }
+  for (const resource of resources) {
+    writeProjectFile(resource.path, resource.content);
+  }
+
+  // Preload every exported script so Godot must parse the complete GDScript bundle,
+  // not only scripts referenced by the HUD smoke scene.
+  const registry = [
+    'extends Node',
+    '',
+    ...scripts.map((script, index) =>
+      `const SCRIPT_${index} = preload("res://${script.resPath.replace(/^res:\/\//, '')}")`,
+    ),
+    '',
+  ].join('\n');
+  writeProjectFile('validation/ScriptRegistry.gd', registry);
+
+  writeProjectFile(
+    'validation/TouchHudSmoke.tscn',
+    `[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://ui/TouchHUD.tscn" id="1_touch_hud"]
+[ext_resource type="Script" path="res://validation/ScriptRegistry.gd" id="2_registry"]
+
+[node name="ValidationRoot" type="Node"]
+script = ExtResource("2_registry")
+
+[node name="TouchHUD" parent="." instance=ExtResource("1_touch_hud")]
+`,
+  );
+
+  writeProjectFile(
+    'project.godot',
+    `; Engine configuration file.
+config_version=5
+
+[application]
+config/name="Bola Tarkam GDScript Validation"
+run/main_scene="res://validation/TouchHudSmoke.tscn"
+
+[autoload]
+GameConstants="*res://scripts/core/GameConstants.gd"
+
+[rendering]
+renderer/rendering_method="mobile"
+`,
+  );
+
+  console.log(`Prepared ${scripts.length} GDScript files and ${resources.length} HUD resources.`);
+  runGodot('Godot editor import and script parse', [
+    '--headless',
+    '--editor',
+    '--path',
+    projectDir,
+    '--quit',
+  ]);
+  runGodot('TouchHUD headless scene smoke test', [
+    '--headless',
+    '--path',
+    projectDir,
+    '--quit-after',
+    '2',
+  ]);
+  console.log('Godot GDScript validation passed.');
+} finally {
+  rmSync(projectDir, { recursive: true, force: true });
+}

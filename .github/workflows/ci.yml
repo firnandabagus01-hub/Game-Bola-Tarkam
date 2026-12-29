@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,9 +15,9 @@ concurrency:
 
 jobs:
   validate:
-    name: TypeScript and production build
+    name: TypeScript, Godot scripts and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -36,6 +35,15 @@ jobs:
 
       - name: Ground-ball prediction tests
         run: bun run test
+
+      - name: Set up Godot 4.3
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.0
+          use-dotnet: false
+
+      - name: Parse all exported GDScript and smoke-test TouchHUD
+        run: bun run validate:godot
 
       - name: Production build
         run: bun run build
