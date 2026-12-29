@@ -2963,7 +2963,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (Math.hypot(dx, dz) > 0.2) pl.facing.set(dx, 0, dz).normalize();
       }
 
-      if (taker.teamId === 0) assignControlled(taker);
+      if (taker.teamId === 0) {
+        assignControlled(taker);
+        inputRef.current.teamHasBall = true;
+        applyPossessionUi(true, true);
+      }
       outEvent = { kind: outKind, x: rx, z: rz, team, taker, receiver, windup: 1.25, released: false };
       stateTimer = 1.25;
       setPhase('OUT_EVENT');
@@ -3279,7 +3283,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           throughTargetRing.scale.setScalar(1.15 + Math.sin(breezeTime * 8) * 0.22);
           throughRingMat.opacity = 0.92;
 
-          const earlyRelease = ev.team === 0 && ev.windup < 0.9 && (inputRef.current.pendingPass || inputRef.current.pendingThrough || (ev.kind === 'PENALTY' && inputRef.current.pendingKick));
+          const earlyReleaseInput = ev.kind === 'PENALTY'
+            ? inputRef.current.pendingKick
+            : inputRef.current.pendingPass || inputRef.current.pendingThrough || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick);
+          const earlyRelease = ev.team === 0 && ev.windup < 0.9 && earlyReleaseInput;
           if ((ev.windup <= 0 || earlyRelease) && !ev.released) {
             ev.released = true;
             inputRef.current.pendingPass = false;
@@ -3313,7 +3320,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 playRiggedAnim(ev.taker.rigged, 'idle', 1.0, 0.12);
               }
               tarkamAudio.playThrowIn();
-            } else if (ev.kind === 'PENALTY') {
+            } else if (ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick)) {
               const aim = _vA.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
               const shotDirection = aim.lengthSq() > 0.04 ? aim.normalize() : _vA.set(ev.team === 0 ? 1 : -1, 0, 0);
               const ratio = Math.max(0.45, inputRef.current.kickRatio);
@@ -3339,7 +3346,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
             throwRecvTimer = ev.kind === 'PENALTY' ? 0 : 0.95;
 
-            if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' ? ev.taker : ev.receiver);
+            if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick) ? ev.taker : ev.receiver);
+            inputRef.current.teamHasBall = false;
+            applyPossessionUi(false, true);
             outEvent = null;
             outGraceTimer = 0.5;
             restartContactGraceTimer = 0.55;
@@ -6333,7 +6342,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan. JURUS: tap = jurus khas, geser = pilih jurus lain. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
+                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan. JURUS: tap = jurus khas saat dekat bola, tekel saat jauh; geser = pilih jurus. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
               </div>
             )}
           </div>
