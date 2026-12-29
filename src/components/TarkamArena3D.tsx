@@ -69,6 +69,7 @@ import {
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
+import { BALL_GRAVITY, getBallTimeToHeight } from '../lib/ballFlight';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -3369,7 +3370,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dz = ev.receiver.pos.z - startZ;
               const actualDist = Math.max(1.5, Math.hypot(dx, dz));
               const vy = 3.9;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * (2.02 - 0.45))) / 14.5;
+              const flightT = getBallTimeToHeight(2.02, vy, 0.45) ?? 1.1;
               const horizSpd = THREE.MathUtils.clamp(actualDist / Math.max(0.4, flightT), 5.5, 11.5);
               ball.lastOwner = ev.taker;
               ball.lastTeamTouch = ev.team;
@@ -3392,12 +3393,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               inputRef.current.shotMode = 'normal';
             } else if (ev.kind === 'CORNER') {
               const vy = 5.4;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * 0.1)) / 14.5;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 11.5, 17.5), vy, ev.taker, false, false);
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
+              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 5.5, 17.5), vy, ev.taker, false, false);
             } else {
               const vy = 4.4;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * 0.1)) / 14.5;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 10.5, 16.5), vy, ev.taker, false, false);
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
+              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 5.5, 16.5), vy, ev.taker, false, false);
             }
 
             for (const pl of players) {
@@ -3982,9 +3983,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const intendedReceiver = passRecvTimer > 0 && passRecvTarget === p;
                 const catchHeight = intendedReceiver ? 1.65 : 1.45;
                 const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
-                const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
                 const descendT = ball.pos.y > catchHeight
-                  ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
+                  ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                   : approachT;
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
@@ -4276,10 +4276,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.aiState = 'CHASE_BALL';
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const catchHeight = 1.65;
-              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
+              const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const descendT = ball.pos.y > catchHeight
-                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
-                : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+                ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
+                : approachT;
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const groundIntercept = ball.pos.y <= 0.48
@@ -4310,10 +4310,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const catchHeight = passRecvTimer > 0 && passRecvTarget === p ? 1.65 : 1.45;
-              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
               const descendT = ball.pos.y > catchHeight
-                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
-                : approachT;
+                  ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
+                  : approachT;
               const leadT = ball.owner
                 ? 0.08
                 : THREE.MathUtils.clamp(descendT, 0.08, 0.72);
@@ -4960,7 +4959,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.vel.z *= dragFactor;
           }
 
-          ball.vel.y -= 14.5 * dt;
+          ball.vel.y -= BALL_GRAVITY * dt;
           ball.pos.addScaledVector(ball.vel, dt);
 
           // Spawn glowing shot trail behind rockets & curved balls
