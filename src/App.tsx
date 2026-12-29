@@ -7,14 +7,16 @@ import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_README } from './data/godotPhaseE';
 import { GODOT_PHASE_F_FILES, GODOT_PHASE_F_README } from './data/godotPhaseF';
 import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
 import { TarkamArena3D } from './components/TarkamArena3D';
+import { GameModes } from './components/GameModes';
 import { PhaseAView } from './components/PhaseAView';
 import { PhaseBView } from './components/PhaseBView';
 import { RoadmapView } from './components/RoadmapView';
 import { WorkDraftView } from './components/WorkDraftView';
 
-type TabKey = 'arena' | 'draft' | 'faseA' | 'faseB' | 'roadmap';
+type TabKey = 'modes' | 'arena' | 'draft' | 'faseA' | 'faseB' | 'roadmap';
 
 const NAV_ITEMS: { key: TabKey; label: string }[] = [
+  { key: 'modes', label: 'Mode Game' },
   { key: 'arena', label: 'Arena 3D' },
   { key: 'draft', label: 'Draft Kerja' },
   { key: 'faseA', label: 'Fase A' },
@@ -23,7 +25,7 @@ const NAV_ITEMS: { key: TabKey; label: string }[] = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('arena');
+  const [activeTab, setActiveTab] = useState<TabKey>('modes');
   const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');
 
   const handleOpenScript = (scriptId: string) => {
@@ -92,6 +94,8 @@ export default function App() {
       </header>
 
       <main className="flex-1">
+        {activeTab === 'modes' && <GameModes onOpenArena={() => setActiveTab('arena')} />}
+
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#A89F94] shrink-0">
