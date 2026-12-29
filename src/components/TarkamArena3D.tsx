@@ -84,7 +84,7 @@ type TeamPreset = 'kampung' | 'rt';
 type CamPreset = 'total' | 'broadcast' | 'isometric' | 'pro';
 type FormatPreset = '3v3' | '5v5';
 type DifficultyLevel = 1 | 2 | 3;
-type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK';
+type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK' | 'FREE_KICK';
 
 interface PlayerAttributes {
   pace: number;
@@ -2571,6 +2571,19 @@ export function TarkamArena3D() {
           taker.rigged.modelWrap.rotation.set(0, 0, 0);
           playRiggedAnim(taker.rigged, 'interact', 0.85, 0.08, true);
         }
+      } else if (outKind === 'FREE_KICK') {
+        const spotX = THREE.MathUtils.clamp(rx, -PITCH_HALF_L + 2.0, PITCH_HALF_L - 2.0);
+        const spotZ = THREE.MathUtils.clamp(rz, -PITCH_HALF_W + 2.0, PITCH_HALF_W - 2.0);
+        const attackDir = team === 0 ? 1 : -1;
+        taker.pos.set(spotX - attackDir * 0.9, 0, spotZ);
+        taker.facing.set(attackDir, 0, 0);
+        ball.pos.set(spotX, BALL_RADIUS, spotZ);
+        receiver.pos.set(
+          THREE.MathUtils.clamp(spotX + attackDir * 5.0, -PITCH_HALF_L + 1.5, PITCH_HALF_L - 1.5),
+          0,
+          THREE.MathUtils.clamp(spotZ + (Math.abs(spotZ) < 2 ? 3.0 : -Math.sign(spotZ) * 3.0), -PITCH_HALF_W + 1.5, PITCH_HALF_W - 1.5)
+        );
+        receiver.facing.set(-attackDir, 0, 0);
       } else if (outKind === 'CORNER') {
         const sideX = Math.sign(rx || 1);
         const sideZ = Math.sign(rz || 1);
@@ -3320,6 +3333,23 @@ export function TarkamArena3D() {
               for (const target of players) {
                 if (target.teamId === p.teamId || target.stunTimer > 0) continue;
                 if (target.pos.distanceTo(p.pos) <= TACKLE_REACH * 0.92) {
+                  // A slide into an opponent who still controls the ball is a foul;
+                  // winning the ball from the carrier remains a clean tackle.
+                  if (ball.owner === target && ball.owner.teamId !== p.teamId) {
+                    const foulX = target.pos.x;
+                    const foulZ = target.pos.z;
+                    p.slideTimer = 0;
+                    p.knockback.set(0, 0, 0);
+                    triggerOutRestart(
+                      'FREE_KICK',
+                      'PELANGGARAN · TENDANGAN BEBAS',
+                      `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
+                      foulX,
+                      foulZ,
+                      target.teamId
+                    );
+                    break;
+                  }
                   target.stunTimer = 0.88;
                   target.stealRecovery = 0.9;
                   target.skillId = '';
