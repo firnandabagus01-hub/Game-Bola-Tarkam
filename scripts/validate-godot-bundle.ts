@@ -154,9 +154,9 @@ ${GODOT_PHASE_E_PROJECT_SETTINGS}
     '--script',
     'res://validation/MainSceneSmoke.gd',
   ]);
-  writeProjectFile('validation/MainGameplaySmoke.gd', `extends SceneTree
+  writeProjectFile('validation/MainGameplaySmoke.gd', `extends Node
 
-func _initialize() -> void:
+func _ready() -> void:
 \tcall_deferred("_run")
 
 func _run() -> void:
@@ -211,18 +211,23 @@ func _run() -> void:
 \tassert(ball.get_owner_player() == null, "Kickoff reset must clear ball possession")
 \tassert(ball.global_position.distance_to(Vector3(0.0, GameConstants.BALL_RADIUS + 0.35, 0.0)) < 0.05, "Kickoff reset must return ball to center")
 \tprint("MAIN_GAMEPLAY_OK joystick=1 possession=1 pass=1 receiver_handoff=1 shot=1 goal=1 kickoff_reset=1")
-\tmain.queue_free()
-\tawait process_frame
-\tquit()
+\tget_tree().quit()
+`);
+  writeProjectFile('validation/MainGameplaySmoke.tscn', `[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://validation/MainGameplaySmoke.gd" id="1_smoke"]
+
+[node name="MainGameplaySmoke" type="Node"]
+script = ExtResource("1_smoke")
 `);
   runGodot('Main match gameplay smoke test', [
     '--headless',
     '--path',
     projectDir,
-    '--script',
-    'res://validation/MainGameplaySmoke.gd',
+    '--quit-after',
+    '10',
+    'res://validation/MainGameplaySmoke.tscn',
   ]);
-
   console.log('Godot scripts, mobile profile, and assembled match scene validation passed.');
 } finally {
   rmSync(projectDir, { recursive: true, force: true });
