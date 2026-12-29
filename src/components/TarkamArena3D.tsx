@@ -3444,6 +3444,25 @@ export function TarkamArena3D() {
               let tx = goalX;
               let tz = THREE.MathUtils.clamp(ball.pos.z, -GOAL_HALF_W + 0.55, GOAL_HALF_W - 0.55);
 
+              // Shade toward the ball's projected goal-line crossing instead of
+              // tracking its current lateral position on fast incoming attacks.
+              if (!ball.owner && ball.vel.x * attackDir < -1.5) {
+                const timeToLine = (goalX - ball.pos.x) / ball.vel.x;
+                if (timeToLine > 0 && timeToLine < 1.6) {
+                  const planarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
+                  const dragRate = ball.pos.y <= 0.48
+                    ? 1.28
+                    : THREE.MathUtils.clamp(0.02 * planarSpeed, 0.18, 0.72);
+                  const lateralTravel = (1 - Math.exp(-dragRate * timeToLine)) / dragRate;
+                  const projectedZ = ball.pos.z + ball.vel.z * lateralTravel;
+                  tz = THREE.MathUtils.clamp(
+                    projectedZ,
+                    -GOAL_HALF_W + 0.55,
+                    GOAL_HALF_W - 0.55
+                  );
+                }
+              }
+
               // Acrobatic goalkeeper dive & fingertip parry on fast incoming shots!
               if (p.gkDiveTimer > 0) {
                 p.gkDiveTimer = Math.max(0, p.gkDiveTimer - dt);
