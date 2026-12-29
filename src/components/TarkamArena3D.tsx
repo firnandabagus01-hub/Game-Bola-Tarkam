@@ -134,6 +134,7 @@ interface PlayerEntity {
   gkDiveTimer: number;
   gkDiveDir: number;
   gkDiveHeight: number;
+  gkRecoveryTimer: number;
   gkCatchTimer: number;
   headJumpTimer: number;
   aiState: AIState;
@@ -1549,6 +1550,7 @@ export function TarkamArena3D() {
             gkDiveTimer: 0,
             gkDiveDir: 0,
             gkDiveHeight: 0,
+            gkRecoveryTimer: 0,
             gkCatchTimer: 0,
             headJumpTimer: 0,
             aiState: f.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE',
@@ -1652,6 +1654,7 @@ export function TarkamArena3D() {
           p.gkDiveTimer = 0;
           p.gkDiveDir = 0;
           p.gkDiveHeight = 0;
+          p.gkRecoveryTimer = 0;
           p.gkCatchTimer = 0;
           p.aiKickCd = 0;
           p.skillCd = 0;
@@ -2510,6 +2513,7 @@ export function TarkamArena3D() {
         pl.gkDiveTimer = 0;
         pl.gkDiveDir = 0;
         pl.gkDiveHeight = 0;
+        pl.gkRecoveryTimer = 0;
         pl.gkCatchTimer = 0;
         pl.biteTimer = 0;
         pl.knockback.set(0, 0, 0);
@@ -3448,6 +3452,7 @@ export function TarkamArena3D() {
               }
             } else if (p.role === 'KEEPER') {
               p.gkCatchTimer = Math.max(0, p.gkCatchTimer - dt);
+              p.gkRecoveryTimer = Math.max(0, p.gkRecoveryTimer - dt);
               p.aiState = 'GK_TRACK';
               const goalX = -attackDir * (PITCH_HALF_L - 1.25);
               let tx = goalX;
@@ -3456,6 +3461,7 @@ export function TarkamArena3D() {
               // Acrobatic goalkeeper dive & fingertip parry on fast incoming shots!
               if (p.gkDiveTimer > 0) {
                 p.gkDiveTimer = Math.max(0, p.gkDiveTimer - dt);
+                if (p.gkDiveTimer === 0) p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.48);
                 dirX = 0;
                 dirZ = p.gkDiveDir;
                 sprinting = true;
@@ -3530,7 +3536,7 @@ export function TarkamArena3D() {
                 tx = ball.pos.x;
                 tz = ball.pos.z;
               }
-              if (p.gkDiveTimer <= 0) {
+              if (p.gkDiveTimer <= 0 && p.gkRecoveryTimer <= 0) {
                 const dx = tx - p.pos.x;
                 const dz = tz - p.pos.z;
                 const d = Math.hypot(dx, dz);
@@ -3979,6 +3985,12 @@ export function TarkamArena3D() {
               targetRotX = -0.12 - gather * 0.12;
               targetY = p.restY - gather * 0.04;
               playRiggedAnim(rig, 'idle', 0.92, 0.1);
+            } else if (p.gkRecoveryTimer > 0) {
+              const recovery = THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1);
+              targetRotZ = -p.gkDiveDir * 0.32 * recovery;
+              targetRotX = 0.16 * recovery;
+              targetY = p.restY - 0.08 * recovery;
+              playRiggedAnim(rig, 'idle', 0.72 + (1 - recovery) * 0.18, 0.12);
             } else if (p.gkDiveTimer > 0) {
               // Ease through a readable push-off, full extension
               // instead of holding one rigid sideways pose for the whole save.
@@ -4049,6 +4061,15 @@ export function TarkamArena3D() {
               p.visual.armR.rotation.z = -0.42 - gather * 0.3;
               p.visual.legL.rotation.x = -gather * 0.12;
               p.visual.legR.rotation.x = -gather * 0.12;
+            } else if (p.gkRecoveryTimer > 0) {
+              const recovery = THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1);
+              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * 0.32 * recovery;
+              p.visual.bodyTilt.rotation.x = 0.16 * recovery;
+              p.visual.bodyTilt.position.y = -0.08 * recovery;
+              p.visual.armL.rotation.z = -0.18 * recovery;
+              p.visual.armR.rotation.z = -0.18 * recovery;
+              p.visual.legL.rotation.x = 0.28 * recovery;
+              p.visual.legR.rotation.x = -0.22 * recovery;
             } else if (p.gkDiveTimer > 0) {
               // A keeper reaches with both arms, extends the leading leg, then
               // folds into the landing. The pose is time-based, not a static tilt.
