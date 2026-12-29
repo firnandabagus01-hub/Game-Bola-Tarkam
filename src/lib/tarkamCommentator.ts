@@ -24,6 +24,7 @@ export type CommentaryEvent =
   | 'throwIn'
   | 'corner'
   | 'goalKick'
+  | 'foul'
   | 'halftime'
   | 'fulltime';
 
@@ -126,6 +127,11 @@ const LINES: Record<CommentaryEvent, string[]> = {
     'Bola melewati garis belakang. Tendangan gawang!',
     'Kiper bersiap membangun serangan dari belakang.',
   ],
+  foul: [
+    'Pelanggaran! Wasit meniup peluit, tendangan bebas diberikan.',
+    'Tekel terlambat! Tendangan bebas untuk tim yang dilanggar.',
+    'Ada kontak keras di lapangan! Wasit menghentikan permainan.',
+  ],
   halftime: [
     'Turun minum dulu! Waktunya tarik napas sejenak.',
     'Babak pertama usai! Siapkan tenaga untuk babak kedua!',
@@ -155,6 +161,7 @@ const EVENT_META: Record<CommentaryEvent, { accent: string; priority: number; ta
   throwIn: { accent: '#D4B483', priority: 2, tag: 'OUT', cooldownMs: 2000 },
   corner: { accent: '#F2C14E', priority: 2, tag: 'SUDUT', cooldownMs: 2000 },
   goalKick: { accent: '#89B7E5', priority: 2, tag: 'GAWANG', cooldownMs: 2000 },
+  foul: { accent: '#F59B82', priority: 3, tag: 'PELANGGARAN', cooldownMs: 1800 },
   halftime: { accent: '#F2C14E', priority: 4, tag: 'JEDA', cooldownMs: 1200 },
   fulltime: { accent: '#F2C14E', priority: 4, tag: 'USAI', cooldownMs: 1200 },
 };
