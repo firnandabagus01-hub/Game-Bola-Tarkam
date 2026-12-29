@@ -10,7 +10,7 @@ export const GODOT_PHASE_C_SCRIPTS: GdScriptFile[] = [
     nodeType: 'CanvasLayer',
     summary: 'HUD Android responsif dengan joystick multi-touch, tombol OPER/GANTI, charge TEMBAK, JURUS, jeda, modal rematch, scoreboard, dan indikator cooldown.',
     dependencies: ['MatchContracts', 'MatchController'],
-    code: String.raw\`extends CanvasLayer
+    code: String.raw`extends CanvasLayer
 class_name TouchHUD
 
 signal joystick_moved(vec: Vector2)
@@ -77,7 +77,7 @@ func _build_hud() -> void:
 	_joystick_knob = _make_panel("JoystickKnob", Color(0.92, 0.86, 0.75, 0.82), 100)
 	_joystick_base.add_child(_joystick_knob)
 
-	_add_action_button("pass", "OPER\\n/GANTI", Color(0.18, 0.43, 0.31, 0.86))
+	_add_action_button("pass", "OPER\n/GANTI", Color(0.18, 0.43, 0.31, 0.86))
 	_add_action_button("shoot", "TEMBAK", Color(0.78, 0.25, 0.16, 0.92))
 	_add_action_button("skill", "JURUS", Color(0.67, 0.43, 0.16, 0.90))
 	_add_action_button("pause", "Ⅱ", Color(0.12, 0.12, 0.12, 0.78))
@@ -370,44 +370,44 @@ func show_goal_banner(scoring_team: int, team_name: String) -> void:
 func show_match_end(winner_team: int) -> void:
 	_match_finished = true
 	_paused = true
-	_modal_title.text = "PERTANDINGAN SELESAI\\n" + ("SERI" if winner_team < 0 else ("MANGGIS MENANG" if winner_team == 0 else "SALAK MENANG"))
+	_modal_title.text = "PERTANDINGAN SELESAI\n" + ("SERI" if winner_team < 0 else ("MANGGIS MENANG" if winner_team == 0 else "SALAK MENANG"))
 	_resume_button.visible = false
 	_modal.visible = true
 	_modal.move_to_front()
-\`,
+`,
   },
 ];
 
 export const GODOT_PHASE_C_FILES = [
   {
     path: 'ui/TouchHUD.tscn',
-    content: \`[gd_scene load_steps=2 format=3]
+    content: `[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://ui/TouchHUD.gd" id="1_touch_hud"]
 
 [node name="TouchHUD" type="CanvasLayer"]
 layer = 10
 script = ExtResource("1_touch_hud")
-\`,
+`,
   },
   {
     path: 'ui/Crests/kp_manggis.svg',
-    content: \`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+    content: `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
 <path d="M128 12 224 48 210 158 128 238 46 158 32 48Z" fill="#245b3d" stroke="#e8d6a7" stroke-width="9"/>
 <path d="M128 34 198 60 187 148 128 205 69 148 58 60Z" fill="none" stroke="#f2c14e" stroke-width="5"/>
 <path d="M72 91h112M82 111h92" stroke="#e8d6a7" stroke-width="6" stroke-linecap="round"/>
 <text x="128" y="157" text-anchor="middle" font-family="sans-serif" font-size="52" font-weight="700" fill="#fff4d8">KM</text>
 <circle cx="128" cy="65" r="10" fill="#f2c14e"/>
-</svg>\`,
+</svg>`,
   },
   {
     path: 'ui/Crests/kp_salak.svg',
-    content: \`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+    content: `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
 <path d="M128 12 224 48 210 158 128 238 46 158 32 48Z" fill="#8b3428" stroke="#e8d6a7" stroke-width="9"/>
 <path d="M128 34 198 60 187 148 128 205 69 148 58 60Z" fill="none" stroke="#f2c14e" stroke-width="5"/>
 <path d="M72 91h112M82 111h92" stroke="#e8d6a7" stroke-width="6" stroke-linecap="round"/>
 <text x="128" y="157" text-anchor="middle" font-family="sans-serif" font-size="52" font-weight="700" fill="#fff4d8">KS</text>
 <path d="M128 49 138 67 128 85 118 67Z" fill="#f2c14e"/>
-</svg>\`,
+</svg>`,
   },
 ];
