@@ -542,7 +542,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
     timeOfDay: 'maghrib' as TimeOfDay,
     teamPreset: 'kampung' as TeamPreset,
     camPreset: 'broadcast' as CamPreset,
-    matchDuration: 240 as 180 | 240 | 300,
+    matchDuration: 240 as 90 | 180 | 240 | 300,
     format: '5v5' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
     selectedSkill: 'rainbow_flick' as TarkamSkillId,
@@ -640,12 +640,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
     flagsRef.current.timeOfDay = timeOfDay;
     flagsRef.current.teamPreset = teamPreset;
     flagsRef.current.camPreset = camPreset;
-    flagsRef.current.matchDuration = matchDuration;
+    flagsRef.current.matchDuration = trainingDrill ? 90 : matchDuration;
     flagsRef.current.format = format;
     flagsRef.current.difficulty = difficulty;
     flagsRef.current.selectedSkill = selectedSkill;
     flagsRef.current.controlMode = controlMode;
-  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, format, difficulty, selectedSkill, controlMode]);
+  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, trainingDrill, format, difficulty, selectedSkill, controlMode]);
 
   useEffect(() => {
     if (paused || phase === 'MENU' || phase === 'ENDED') {
@@ -3096,7 +3096,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
           }
         } else if (curPhase === 'PLAYING') {
           curTimeLeft = Math.max(0, curTimeLeft - dt);
-          if (currentHalf === 1 && curTimeLeft <= halfDuration) {
+          if (!trainingDrill && currentHalf === 1 && curTimeLeft <= halfDuration) {
             curPhase = 'HALFTIME';
             stateTimer = 2.0;
             ball.owner = null;
@@ -3126,7 +3126,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
             emitCommentary('fulltime');
           }
 
-          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18) {
+          const movementKeys = inputRef.current.keys;
+          const keyboardMoving = movementKeys.has('KeyW') || movementKeys.has('KeyA') || movementKeys.has('KeyS') || movementKeys.has('KeyD') || movementKeys.has('ArrowUp') || movementKeys.has('ArrowDown') || movementKeys.has('ArrowLeft') || movementKeys.has('ArrowRight');
+          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving)) {
         matchStats.dribbleMeters += activePlayer.pos.distanceTo(lastDribblePosition);
       }
       if (activePlayer) lastDribblePosition.copy(activePlayer.pos);
@@ -5118,12 +5120,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
                 ))}
                 <button
                   type="button"
-                  onClick={() =>
-                    setMatchDuration((d) => (d === 180 ? 240 : d === 240 ? 300 : 180))
-                  }
+                  onClick={() => {
+                    if (!trainingDrill) setMatchDuration((d) => (d === 180 ? 240 : d === 240 ? 300 : 180));
+                  }}
                   className="py-2 rounded-md border border-[#332C26] bg-[#1D1916] font-mono font-semibold text-[#F3EFE8] hover:border-[#F2C14E]/60 cursor-pointer tabular-nums"
                 >
-                  {matchDuration} dtk
+                  {trainingDrill ? '90 dtk' : `${matchDuration} dtk`}
                 </button>
               </div>
 
@@ -5221,7 +5223,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
 
             <p className="text-center text-[11px] text-[#A89F94]">
               {modelsReady
-                ? `Aturan: Kickoff · Gol · Lemparan · Corner · Tendangan Gawang · ${timeOfDay === 'maghrib' ? 'Selesai Maghrib' : `${matchDuration} dtk`}`
+                ? trainingDrill ? 'Latihan singkat · 90 detik · tanpa jeda babak' : `Aturan: Kickoff · Gol · Lemparan · Corner · Tendangan Gawang · ${timeOfDay === 'maghrib' ? 'Selesai Maghrib' : `${matchDuration} dtk`}`
                 : 'Memuat karakter 3D...'}
             </p>
           </div>
@@ -5255,7 +5257,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { o
                 ref={clockTextRef}
                 className="font-mono text-base font-semibold tabular-nums text-[#F3EFE8] leading-none"
               >
-                {formatTimer(matchDuration)}
+                {formatTimer(trainingDrill ? 90 : matchDuration)}
               </span>
             </div>
             <div className="flex items-center gap-2.5 px-3.5 py-2">
