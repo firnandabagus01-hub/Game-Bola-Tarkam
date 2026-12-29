@@ -4398,6 +4398,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ) {
                 tryWinBallByContact(p, ball.owner, dt);
               }
+            }
           } else {
             p.vel.multiplyScalar(Math.exp(-9 * dt));
           }
