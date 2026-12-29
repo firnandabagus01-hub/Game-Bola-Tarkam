@@ -4013,7 +4013,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               // Give the attack a few distinct forward outlets instead of making
               // every teammate converge on the ball carrier.
               if (teamAttacking && ball.owner) {
-                if (p.role === 'STRIKER') {
+                if (isDefender) {
+                  // Centre-backs and full-backs provide a safe recycle outlet instead
+                  // of running beyond the carrier and leaving the counter-attack lane open.
+                  const coverTarget = ball.owner.pos.x - attackDir * 3.8;
+                  tx = THREE.MathUtils.lerp(tx, coverTarget, 0.58);
+                  tz = THREE.MathUtils.lerp(
+                    tz,
+                    ball.owner.pos.z * 0.35 + p.homeAnchor.z * 0.65,
+                    0.18
+                  );
+                } else if (p.role === 'STRIKER') {
                   const runTarget = ball.owner.pos.x + attackDir * 7.0;
                   tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
                 } else if (isWinger) {
