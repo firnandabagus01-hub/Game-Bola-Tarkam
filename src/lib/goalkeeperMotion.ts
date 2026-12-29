@@ -75,5 +75,6 @@ export function getKeeperDiveBodyRoll(
   const recovery = clamp01(recoveryProgress);
   if (recovery > 0) return -Math.sign(direction) * 0.1 * recovery;
   const progress = clamp01(diveProgress);
+  if (progress <= 0 || progress >= 1) return 0;
   return -Math.sign(direction) * 0.34 * Math.sin(progress * Math.PI);
 }
