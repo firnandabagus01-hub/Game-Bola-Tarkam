@@ -2,6 +2,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { createRankedRouter } from './rankedRoutes';
 import { createFirebaseRankedAuth, type FirebaseTokenVerifier } from './firebaseRankedAuth';
 import { FirestoreRankedRepository, type RankedFirestorePort } from './firestoreRankedRepository';
+import { createRankedMatchmakingWorker } from './rankedMatchmakingWorker';
 import { RankedService } from '../lib/rankedService';
 
 export interface FirebaseAdminAuthPort {
@@ -15,11 +16,6 @@ export interface FirebaseAdminRankedRuntimeOptions {
   firestore: unknown;
 }
 
-/**
- * Creates a player profile only after Firebase Admin verifies the caller.
- * Defaults are deliberately non-competitive: new accounts start in the
- * Asia queue region at 1000 rating, but are never Ranked-eligible.
- */
 async function ensureRankedProfile(
   firestore: Firestore,
   uid: string,
@@ -69,8 +65,9 @@ async function ensureRankedProfile(
 }
 
 /**
- * Builds authenticated Ranked routes from already initialized Firebase Admin
- * services. It does not expose matchmaking workers or score settlement.
+ * Builds authenticated player routes and a trusted server-side matchmaking
+ * worker from already initialized Firebase Admin services. The worker is not
+ * mounted as a public HTTP route; a trusted scheduler must invoke it.
  */
 export function createFirebaseAdminRankedRuntime(
   options: FirebaseAdminRankedRuntimeOptions,
@@ -100,5 +97,6 @@ export function createFirebaseAdminRankedRuntime(
       (uid, now) => ensureRankedProfile(adminFirestore, uid, now),
     ),
     repository,
+    matchmakingWorker: createRankedMatchmakingWorker(service),
   };
 }
