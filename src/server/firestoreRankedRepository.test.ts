@@ -61,6 +61,8 @@ class MemoryCollection implements RankedFirestoreCollection {
 
 class MemoryTransaction implements RankedFirestoreTransaction {
   constructor(private readonly collections: Map<string, Map<string, Stored>>) {}
+  async get(reference: RankedFirestoreDocumentReference): Promise<RankedFirestoreDocumentSnapshot>;
+  async get(query: RankedFirestoreQuery): Promise<RankedFirestoreQuerySnapshot>;
   async get(
     target: RankedFirestoreDocumentReference | RankedFirestoreQuery,
   ): Promise<RankedFirestoreDocumentSnapshot | RankedFirestoreQuerySnapshot> {
