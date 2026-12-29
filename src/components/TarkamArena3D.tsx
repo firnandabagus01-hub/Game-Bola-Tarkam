@@ -48,6 +48,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
+import { isPassTargetInAimCone } from '../lib/passTargeting';
 import { canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
@@ -2146,7 +2147,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const attackDir = p.teamId === 0 ? 1 : -1;
-      const minConeCos = forThrough ? 0.18 : 0.12;
+      // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
         if (forThrough && m.role === 'KEEPER') continue;
@@ -2161,7 +2162,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const align = (dx * dirX + dz * dirZ) / dist;
         // Respect the intended pass cone. A teammate outside this cone must not
         // hijack a deliberate swipe and redirect the ball sideways or backwards.
-        if (align < minConeCos) continue;
+        if (!isPassTargetInAimCone(align, forThrough)) continue;
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
