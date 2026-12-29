@@ -284,6 +284,15 @@ export const RES_FOLDER_TREE: ResNode = {
         },
       ],
     },
+    {
+      name: 'config/',
+      path: 'res://config/',
+      type: 'resource',
+      description: 'Profil konfigurasi rendering Mobile dan performa Android Fase E.',
+      children: [
+        { name: 'mobile-performance-settings.cfg', path: 'res://config/mobile-performance-settings.cfg', type: 'resource', description: 'Renderer Mobile, cap 60 FPS, fisika 60 Hz, landscape, kompresi ETC2/ASTC, dan shadow mobile.' },
+      ],
+    },
   ],
 };
 
@@ -670,11 +679,11 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase E',
     title: 'Optimasi HP Menengah & Export Android',
     status: 'berikutnya',
-    summary: 'Pengaturan renderer Mobile/Forward+, shadow atlas, kompresi tekstur ETC2/ASTC, serta checklist build APK debug & AAB release arm64-v8a.',
+    summary: 'Profil Project Settings Mobile untuk Android menengah sudah tersedia: cap 60 FPS, fisika 60 Hz, landscape, ETC2/ASTC, serta shadow mobile. Export APK/AAB dan pengukuran perangkat tetap menunggu scene gameplay lengkap dan konfigurasi SDK/signing milik pemilik proyek.',
     deliverables: [
-      'Preset rendering Project Settings 60 FPS stabil',
-      'Instalasi Android SDK/JDK/Gradle & release keystore',
-      'Konfigurasi Export Preset arm64-v8a + landscape lock',
+      'Profil renderer Mobile + cap 60 FPS dan fisika 60 Hz',
+      'Shadow atlas mobile 2048, depth 16-bit, dan kompresi tekstur ETC2/ASTC',
+      'Panduan SDK/JDK, export arm64-v8a, landscape lock, dan keamanan release keystore',
     ],
   },
   {
