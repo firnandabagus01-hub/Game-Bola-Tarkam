@@ -2194,10 +2194,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // not an assisted pass redirected toward an infield teammate.
         const sendOutForThrowIn =
           hasAim && Math.abs(p.pos.z) >= PITCH_HALF_W - 8.0 && dirZ * p.pos.z > 0.35;
+        // A deliberate stick/gesture direction is authoritative. Never replace it
+        // with an unrelated "open" teammate when no safe receiver exists in that lane.
+        // With no directional input, prefer the safest open teammate as before.
         const bestMate = sendOutForThrowIn
           ? null
           : hasAim
-            ? (findBestPassMate(p, dirX, dirZ, false) ?? findOpenPassTarget(p))
+            ? findBestPassMate(p, dirX, dirZ, false)
             : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         passRecvTarget = null;
@@ -3197,8 +3200,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const earlyLen = hasEarlyAim ? Math.hypot(earlyInX, earlyInY) : 1;
             const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
             const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
+            // Keep the preview consistent with the actual kick: an aimed pass
+            // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
-              ? (findBestPassMate(activePlayer, pDirX, pDirZ, false) ?? findOpenPassTarget(activePlayer))
+              ? findBestPassMate(activePlayer, pDirX, pDirZ, false)
               : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false));
           } else if (passRecvTimer > 0 && passRecvTarget && passRecvTarget.teamId === 0 && !ball.owner) {
             passLockTarget = passRecvTarget;
