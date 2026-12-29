@@ -62,7 +62,7 @@ try {
     '\t\tanimation_driver.call("play_kick")',
     '\t\tanimation_driver.call("play_skill")',
     '',
-  ].join('\\n');
+  ].join('\n');
   writeProjectFile('validation/ScriptRegistry.gd', registry);
 
   writeProjectFile(
