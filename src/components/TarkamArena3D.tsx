@@ -2975,7 +2975,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const who = `${taker.kidName} #${taker.number} → ${receiver.kidName} #${receiver.number}`;
       setBannerSub(
         outKind === 'PENALTY' && team === 0
-          ? `${who} · Tahan TEMBAK untuk menendang`
+          ? `Penalti · ${taker.kidName} #${taker.number} · Tahan TEMBAK untuk menendang`
           : outKind === 'THROW_IN' && team === 0
             ? `${who} · Tekan OPER`
             : outKind === 'THROW_IN' ? who : sub
@@ -6346,7 +6346,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan. JURUS: tap = jurus khas saat dekat bola, tekel saat jauh; geser = pilih jurus. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
+                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan; juga untuk tendangan bebas/penalti. JURUS: tap = jurus khas saat dekat bola, tekel saat jauh; geser = pilih jurus. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
               </div>
             )}
           </div>
