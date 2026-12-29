@@ -2498,7 +2498,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         else toSpace.set(dirX, 0, dirZ);
 
         const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, tx, tz);
-        const loftThrough = forceLob || (!accurate && (dist > 15.5 || blocked));
+        const loftThrough = forceLob;
         const thruSpd = loftThrough
           ? THREE.MathUtils.clamp(dist * 0.88 + 4.8, 11.2, 21.2)
           : accurate
