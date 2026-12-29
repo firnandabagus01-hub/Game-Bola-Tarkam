@@ -1828,9 +1828,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const dz = opponent.pos.z;
         const d = Math.hypot(dx, dz);
         if (d < 5.2) {
-          const inv = d > 0.01 ? 1 / d : 1;
-          opponent.pos.x = dx * inv * 5.2;
-          opponent.pos.z = dz * inv * 5.2;
+          // A player exactly at the centre needs a deterministic outward direction;
+          // multiplying a zero vector by a fallback scalar would leave them on the ball.
+          const fallbackX = kickoffTeam === 0 ? -1 : 1;
+          const unitX = d > 0.01 ? dx / d : fallbackX;
+          const unitZ = d > 0.01 ? dz / d : 0;
+          opponent.pos.x = unitX * 5.2;
+          opponent.pos.z = unitZ * 5.2;
           opponent.vel.set(0, 0, 0);
           opponent.homeAnchor.copy(opponent.pos);
         }
