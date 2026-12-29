@@ -200,7 +200,6 @@ func _play_stream(stream: AudioStream, world_position: Vector3, volume_db: float
 	return true
 `,
   },
-,
   {
     id: 'procedural_tarkam_player',
     filename: 'ProceduralTarkamPlayer.gd',
@@ -397,7 +396,7 @@ func _add_position_track(animation: Animation, node_path: String, keys: Array[Ve
 
 export const GODOT_PHASE_D_FILES = [
   {
-    path: 'visual/PlayerVisual.tscn',
+    path: 'scenes/PlayerVisual.tscn',
     content: `[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/visual/ProceduralTarkamPlayer.gd" id="1_visual"]
