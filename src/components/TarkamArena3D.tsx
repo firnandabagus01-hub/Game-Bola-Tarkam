@@ -3518,9 +3518,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           // Update live pass-lock receiver highlight while user holds the ball or during incoming pass
           if (activePlayer && ball.owner === activePlayer && activePlayer.stunTimer <= 0) {
             const hasEarlyAim = Math.hypot(earlyInX, earlyInY) > 0.2;
-            const earlyLen = hasEarlyAim ? Math.hypot(earlyInX, earlyInY) : 1;
-            const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
-            const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
+            const earlyAim = hasEarlyAim
+              ? screenSwipeToPitchAim(earlyInX, earlyInY, passAimBasisRef.current)
+              : null;
+            const pDirX = earlyAim?.x ?? activePlayer.facing.x;
+            const pDirZ = earlyAim?.z ?? activePlayer.facing.z;
             // Keep the preview consistent with the actual kick: an aimed pass
             // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
@@ -3699,10 +3701,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (ks.has('KeyW') || ks.has('ArrowUp')) inY -= 1;
         if (ks.has('KeyS') || ks.has('ArrowDown')) inY += 1;
         inputRef.current.matchUpTimer = Math.max(0, inputRef.current.matchUpTimer - dt);
-        const inLen = Math.hypot(inX, inY);
-        if (inLen > 1) {
-          inX /= inLen;
-          inY /= inLen;
+        const rawInputLength = Math.hypot(inX, inY);
+        const inLen = Math.min(1, rawInputLength);
+        if (rawInputLength > 0.001) {
+          const moveAim = screenSwipeToPitchAim(inX, inY, passAimBasisRef.current);
+          inX = moveAim.x * inLen;
+          inY = moveAim.z * inLen;
+        } else {
+          inX = 0;
+          inY = 0;
         }
         const wantSprintBtn =
           inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || (flagsRef.current.controlMode === 'three' && inLen >= 0.92);
