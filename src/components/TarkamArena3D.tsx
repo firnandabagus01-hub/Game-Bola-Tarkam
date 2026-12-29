@@ -3161,8 +3161,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         } else if (curPhase === 'GOAL') {
           stateTimer -= dt;
           if (stateTimer <= 0) {
+            const nextKickoffTeam: 0 | 1 = lastGoalTeam === 0 ? 1 : 0;
             resetPositions();
-            prepareKickoff(lastGoalTeam === 0 ? 1 : 0);
+            prepareKickoff(nextKickoffTeam);
             curPhase = 'KICKOFF';
             stateTimer = 1.6;
             lastCountdownNum = 4;
