@@ -832,6 +832,29 @@ export function TarkamArena3D() {
     renderer.setSize(mount.clientWidth, mount.clientHeight);
     mount.appendChild(renderer.domElement);
 
+    // Optional low-overhead frame-time HUD for real-device performance checks.
+    // Enable with ?perf=1; it is not created during normal gameplay.
+    const perfHudEnabled = new URLSearchParams(window.location.search).get('perf') === '1';
+    const perfHud = perfHudEnabled ? document.createElement('div') : null;
+    if (perfHud) {
+      Object.assign(perfHud.style, {
+        position: 'fixed',
+        top: '8px',
+        left: '8px',
+        zIndex: '9999',
+        padding: '5px 8px',
+        borderRadius: '6px',
+        background: 'rgba(10, 16, 14, 0.78)',
+        color: '#b9f6ca',
+        font: '600 11px/1.4 monospace',
+        letterSpacing: '0.1px',
+        pointerEvents: 'none',
+        whiteSpace: 'nowrap',
+      });
+      perfHud.textContent = 'FPS -- | FRAME -- | DPR --';
+      mount.appendChild(perfHud);
+    }
+
     const onContextLost = (e: Event) => e.preventDefault();
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
@@ -2759,12 +2782,34 @@ export function TarkamArena3D() {
 
     let smoothedDt = 1 / 60;
     let radarAccum = 0;
+    let perfWindowStartMs = performance.now();
+    let perfFrameCount = 0;
+    let perfFrameMsTotal = 0;
+    let perfFrameMsMax = 0;
+    let previousPerfFrameMs = 0;
     const tick = () => {
       if (disposed) return;
       const rawDt = Math.min(0.04, clock.getDelta());
       smoothedDt = rawDt > 0 ? THREE.MathUtils.lerp(smoothedDt, rawDt, 0.35) : smoothedDt;
       const dt = smoothedDt;
       const nowMs = performance.now();
+      if (perfHud && previousPerfFrameMs > 0) {
+        const frameMs = nowMs - previousPerfFrameMs;
+        perfFrameCount++;
+        perfFrameMsTotal += frameMs;
+        perfFrameMsMax = Math.max(perfFrameMsMax, frameMs);
+        if (nowMs - perfWindowStartMs >= 1000) {
+          const elapsedMs = nowMs - perfWindowStartMs;
+          const fps = (perfFrameCount * 1000) / elapsedMs;
+          const averageFrameMs = perfFrameMsTotal / perfFrameCount;
+          perfHud.textContent = `FPS ${fps.toFixed(0)} | FRAME ${averageFrameMs.toFixed(1)}ms avg / ${perfFrameMsMax.toFixed(1)}ms max | DPR ${renderer.getPixelRatio().toFixed(2)}`;
+          perfWindowStartMs = nowMs;
+          perfFrameCount = 0;
+          perfFrameMsTotal = 0;
+          perfFrameMsMax = 0;
+        }
+      }
+      previousPerfFrameMs = nowMs;
       labelUploadsLeft = 1;
 
       // Hot-swap into real rigged 62-bone GLBs the moment they finish loading
@@ -4821,6 +4866,7 @@ export function TarkamArena3D() {
       ballTex.dispose();
       shadowTex.dispose();
       renderer.dispose();
+      if (perfHud?.parentNode) perfHud.parentNode.removeChild(perfHud);
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement);
       }
