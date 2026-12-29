@@ -26,7 +26,9 @@ const NAV_ITEMS: { key: TabKey; label: string }[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('modes');
-  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');\n  const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);\n  const [arenaTeamNames, setArenaTeamNames] = useState<[string, string] | undefined>(undefined);
+  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');
+  const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);
+  const [arenaTeamNames, setArenaTeamNames] = useState<[string, string] | undefined>(undefined);
 
   const handleOpenScript = (scriptId: string) => {
     setSelectedScriptId(scriptId);
