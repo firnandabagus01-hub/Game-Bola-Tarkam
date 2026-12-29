@@ -17,3 +17,15 @@ export function getBallTimeToHeight(
   const time = (verticalVelocity + Math.sqrt(discriminant)) / gravity;
   return Number.isFinite(time) && time >= 0 ? time : null;
 }
+
+/** Project vertical ball position using the same gravity as the live integrator. */
+export function getBallHeightAtTime(
+  currentHeight: number,
+  verticalVelocity: number,
+  time: number,
+  gravity = BALL_GRAVITY,
+): number | null {
+  if (![currentHeight, verticalVelocity, time, gravity].every(Number.isFinite) || time < 0 || gravity <= 0) return null;
+  const height = currentHeight + verticalVelocity * time - 0.5 * gravity * time * time;
+  return Number.isFinite(height) ? height : null;
+}
