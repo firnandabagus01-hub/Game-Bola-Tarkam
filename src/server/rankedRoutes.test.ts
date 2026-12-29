@@ -8,6 +8,7 @@ import type { RankedService } from '../lib/rankedService';
 test('Ranked routes use the verified UID and server timestamp, not client identity fields', async () => {
   let enqueueInput: { uid: string; mode: string; now: number } | undefined;
   let cancelledUid = '';
+  let queueStateUid = '';
   const service = {
     async enqueue(principal: { uid: string }, mode: 'ranked-1v1', now: number) {
       enqueueInput = { uid: principal.uid, mode, now };
@@ -15,6 +16,10 @@ test('Ranked routes use the verified UID and server timestamp, not client identi
         playerId: principal.uid, rating: 1200, region: 'asia',
         queuedAt: now, mode,
       };
+    },
+    async queueState(principal: { uid: string }) {
+      queueStateUid = principal.uid;
+      return { status: 'matched', playerId: principal.uid, matchId: 'trusted-match-123', matchedAt: 30_000, mode: 'ranked-1v1' };
     },
     async cancel(principal: { uid: string }) {
       cancelledUid = principal.uid;
@@ -55,6 +60,17 @@ test('Ranked routes use the verified UID and server timestamp, not client identi
     assert.equal(enqueueInput?.uid, 'verified-player-1');
     assert.equal(enqueueInput?.mode, 'ranked-1v1');
     assert.ok(Number.isSafeInteger(enqueueInput?.now));
+
+    const queueState = await fetch(`${base}/queue`);
+    assert.equal(queueState.status, 200);
+    assert.deepEqual(await queueState.json(), {
+      status: 'matched',
+      playerId: 'verified-player-1',
+      matchId: 'trusted-match-123',
+      matchedAt: 30_000,
+      mode: 'ranked-1v1',
+    });
+    assert.equal(queueStateUid, 'verified-player-1');
 
     const cancelled = await fetch(`${base}/queue`, { method: 'DELETE' });
     assert.equal(cancelled.status, 200);
