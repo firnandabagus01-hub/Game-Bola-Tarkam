@@ -1,8 +1,9 @@
 import { FileCode2, Play } from 'lucide-react';
 import { GODOT_SCRIPTS } from '../data/godotScripts';
 import { GODOT_PHASE_C_SCRIPTS } from '../data/godotPhaseC';
+import { GODOT_PHASE_D_SCRIPTS } from '../data/godotPhaseD';
 
-const ALL_GODOT_SCRIPTS = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS];
+const ALL_GODOT_SCRIPTS = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS, ...GODOT_PHASE_D_SCRIPTS];
 import { GdCodeViewer } from './GdCodeViewer';
 
 interface PhaseBViewProps {
@@ -21,10 +22,10 @@ export function PhaseBView({ selectedScriptId, onSelectScript, onOpenArena }: Ph
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 shrink-0">
         <div className="space-y-1">
           <p className="text-xs text-[#A89F94]">
-            Fase B–C · {ALL_GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Core gameplay dan HUD Android
+            Fase B–D · {ALL_GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Gameplay, HUD, animasi, dan audio
           </p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F3EFE8]">
-            Core Gameplay & Android HUD Scripts
+            Core Gameplay, Android HUD, Animation & Audio Scripts
           </h1>
         </div>
         <button

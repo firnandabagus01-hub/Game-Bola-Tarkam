@@ -139,6 +139,7 @@ signal player_stunned(player: PlayerController, duration: float)
 @onready var active_ring: MeshInstance3D = $ActiveRing
 @onready var stun_indicator: Node3D = $StunIndicator
 @onready var skill_ring: SkillRing = $SkillRing
+@export var animation_driver: Node
 
 # Referensi runtime yang di-inject oleh MatchController
 var ball_ref: BallController = null
@@ -225,6 +226,8 @@ func _physics_process(delta: float) -> void:
 \t\twant_sprint = ai_result["sprint"]
 
 \t_apply_locomotion(desired_dir, want_sprint, delta)
+\tif animation_driver != null and animation_driver.has_method("set_locomotion"):
+\t\tanimation_driver.call("set_locomotion", Vector2(velocity.x, velocity.z).length(), want_sprint)
 \t_apply_gravity(delta)
 \tmove_and_slide()
 \t_clamp_inside_pitch()
@@ -745,6 +748,7 @@ signal match_ended(winner_team: int) # -1 = Seri
 @export var goal_team_1: Area3D
 @export var camera_follow: CameraFollow
 @export var touch_hud: Node
+@export var audio_pool: Node
 
 var _score: PackedInt32Array = PackedInt32Array([0, 0])
 var _time_left: float = 90.0
@@ -762,6 +766,8 @@ func _ready() -> void:
 \tball_ref.owner_changed.connect(_on_ball_owner_changed)
 \tif camera_follow != null:
 \t\tball_ref.ball_kicked.connect(camera_follow.on_ball_kicked)
+\tball_ref.ball_kicked.connect(_on_ball_kicked)
+\tball_ref.ball_bounced.connect(_on_ball_bounced)
 \tif touch_hud != null:
 \t\tMatchContracts.bind_touch_hud(touch_hud, self)
 
@@ -802,6 +808,8 @@ func start_new_match() -> void:
 \tscore_updated.emit(0, 0)
 \ttimer_updated.emit(_time_left)
 \t_reset_kickoff_positions()
+\tif audio_pool != null and audio_pool.has_method("play_whistle"):
+\t\taudio_pool.call("play_whistle", ball_ref.global_position)
 \t_set_state(GameConstants.MatchState.KICKOFF)
 \t_state_timer = kickoff_delay_sec
 
@@ -894,6 +902,7 @@ func _spawn_teams() -> void:
 \t\t\t\tp.skill_ring.cooldown_updated.connect(_on_skill_cooldown_updated.bind(p))
 \t\t\t\tif camera_follow != null:
 \t\t\t\t\tp.skill_ring.skill_activated.connect(camera_follow.on_skill_activated)
+\t\t\t\tp.skill_ring.skill_activated.connect(_on_skill_activated)
 
 \t\t\tvar raw_pos: Vector3 = entry["pos"]
 \t\t\tvar world_pos := Vector3(raw_pos.x * attack_dir, 0.0, raw_pos.z)
@@ -954,10 +963,28 @@ func _on_ball_goal_scored(scoring_team: int, _goal_group: StringName) -> void:
 \tscore_updated.emit(_score[0], _score[1])
 \tvar team_name: String = GameConstants.get_team_info(scoring_team)["name"]
 \tgoal_banner_triggered.emit(scoring_team, team_name)
+\tif audio_pool != null and audio_pool.has_method("play_goal"):
+\t\taudio_pool.call("play_goal", ball_ref.global_position)
 \tif camera_follow != null:
 \t\tcamera_follow.add_trauma(0.75)
 \t_set_state(GameConstants.MatchState.GOAL_CELEBRATION)
 \t_state_timer = goal_celebration_sec
+
+func _on_ball_kicked(kicker: PlayerController, power_ratio: float) -> void:
+\tif kicker.animation_driver != null and kicker.animation_driver.has_method("play_kick"):
+\t\tkicker.animation_driver.call("play_kick")
+\tif audio_pool != null and audio_pool.has_method("play_kick"):
+\t\taudio_pool.call("play_kick", kicker.global_position, power_ratio)
+
+func _on_ball_bounced(impact_speed: float) -> void:
+\tif audio_pool != null and audio_pool.has_method("play_bounce"):
+\t\taudio_pool.call("play_bounce", ball_ref.global_position, impact_speed)
+
+func _on_skill_activated(caster: PlayerController, _radius: float) -> void:
+\tif caster.animation_driver != null and caster.animation_driver.has_method("play_skill"):
+\t\tcaster.animation_driver.call("play_skill")
+\tif audio_pool != null and audio_pool.has_method("play_skill"):
+\t\taudio_pool.call("play_skill", caster.global_position)
 
 func _on_ball_owner_changed(new_owner: PlayerController, _prev: PlayerController) -> void:
 \tif new_owner != null and new_owner.team_id == player_team_id:
