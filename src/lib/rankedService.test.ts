@@ -18,11 +18,7 @@ function setup(overrides: Partial<RankedServiceDependencies> = {}) {
       calls.remove = uid;
       return tickets.delete(uid);
     },
-    claimNextPair: async () => null,
-    createMatchFromClaim: async () => {
-      calls.createMatch += 1;
-      return { matchId: 'trusted-match-123' };
-    },
+    claimPairAndCreateMatch: async () => null,
     ...overrides,
   };
   return { service: new RankedService(dependencies), tickets, calls };
@@ -73,7 +69,7 @@ test('cancel removes only the authenticated principal queue entry', async () => 
   assert.equal(tickets.has('player-a'), false);
 });
 
-test('trusted matcher creates a match only after atomically claiming a pair', async () => {
+test('trusted matcher atomically claims a pair and creates its match record', async () => {
   const pair: RankedMatchPair = {
     playerA: { playerId: 'a', rating: 1200, queuedAt: 1, mode: 'ranked-1v1', region: 'asia' },
     playerB: { playerId: 'b', rating: 1210, queuedAt: 2, mode: 'ranked-1v1', region: 'asia' },
@@ -81,7 +77,10 @@ test('trusted matcher creates a match only after atomically claiming a pair', as
     waitSecondsA: 1,
     waitSecondsB: 1,
   };
-  const { service, calls } = setup({ claimNextPair: async () => pair });
+  const { service, calls } = setup({ claimPairAndCreateMatch: async () => {
+    calls.createMatch += 1;
+    return { pair, matchId: 'trusted-match-123' };
+  } });
   const match = await service.matchNext(2_000);
   assert.equal(match?.matchId, 'trusted-match-123');
   assert.equal(calls.createMatch, 1);
