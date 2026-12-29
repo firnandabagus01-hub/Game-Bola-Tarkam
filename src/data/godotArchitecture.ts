@@ -201,13 +201,17 @@ export const RES_FOLDER_TREE: ResNode = {
           name: 'TouchHUD.gd',
           path: 'res://ui/TouchHUD.gd',
           type: 'ui',
-          description: 'Multi-touch InputEventScreenTouch/Drag handler dengan deadzone dan sprint ring (Fase C).',
+          description: 'Multi-touch InputEventScreenTouch/Drag handler berbasis pointer index, joystick, tombol aksi, modal pertandingan, dan indikator status (Fase C).',
         },
         {
           name: 'Crests/',
           path: 'res://ui/Crests/',
           type: 'resource',
           description: 'Logo vektor tim kampung (kp_manggis.svg, kp_salak.svg).',
+          children: [
+            { name: 'kp_manggis.svg', path: 'res://ui/Crests/kp_manggis.svg', type: 'resource', description: 'Lencana KP. Manggis untuk scoreboard HUD.' },
+            { name: 'kp_salak.svg', path: 'res://ui/Crests/kp_salak.svg', type: 'resource', description: 'Lencana KP. Salak untuk scoreboard HUD.' },
+          ],
         },
       ],
     },
@@ -605,7 +609,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase C',
     title: 'Kontrol Sentuh & HUD Android',
     status: 'berikutnya',
-    summary: 'TouchHUD.tscn & TouchHUD.gd multi-touch penuh, virtual joystick sprint, charge bar shoot, cooldown ring, crest SVG tim kampung, modal pause/rematch.',
+    summary: 'TouchHUD.gd dan TouchHUD.tscn sudah ditambahkan ke paket skrip dengan input multi-touch, joystick, tombol aksi, crest, scoreboard, dan modal pertandingan. Tahap ini masih menunggu validasi parser/runtime Godot serta uji layar Android.',
     deliverables: [
       'InputEventScreenTouch/Drag dengan tracking pointer_index',
       'Layout anchor responsif rasio 16:9 hingga 21:9 (notch safe)',
