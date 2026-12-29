@@ -4,9 +4,10 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { GODOT_SCRIPTS } from '../src/data/godotScripts';
 import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from '../src/data/godotPhaseC';
+import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_SCRIPTS } from '../src/data/godotPhaseD';
 
-const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS];
-const resources = GODOT_PHASE_C_FILES;
+const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS, ...GODOT_PHASE_D_SCRIPTS];
+const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES];
 const projectDir = mkdtempSync(join(tmpdir(), 'tarkam-godot-validation-'));
 
 function writeProjectFile(relativePath: string, content: string): void {
@@ -54,21 +55,47 @@ try {
       `const SCRIPT_${index} = preload("res://${script.resPath.replace(/^res:\/\//, '')}")`,
     ),
     '',
+    'func _ready() -> void:',
+    '\tvar animation_driver := get_node_or_null("AnimationDriver")',
+    '\tif animation_driver != null:',
+    '\t\tanimation_driver.call("set_locomotion", 4.5, false)',
+    '\t\tanimation_driver.call("play_kick")',
+    '\t\tanimation_driver.call("play_skill")',
+    '\tvar audio_pool := get_node_or_null("AudioPool")',
+    '\tif audio_pool != null:',
+    '\t\taudio_pool.call("play_whistle", Vector3.ZERO)',
+    '\t\taudio_pool.call("play_kick", Vector3.ZERO, 0.5)',
+    '\t\taudio_pool.call("play_bounce", Vector3.ZERO, 8.0)',
+    '\t\taudio_pool.call("play_skill", Vector3.ZERO)',
+    '\t\taudio_pool.call("play_goal", Vector3.ZERO)',
+    '',
   ].join('\n');
   writeProjectFile('validation/ScriptRegistry.gd', registry);
 
   writeProjectFile(
     'validation/TouchHudSmoke.tscn',
-    `[gd_scene load_steps=3 format=3]
+    `[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://ui/TouchHUD.tscn" id="1_touch_hud"]
 [ext_resource type="Script" path="res://validation/ScriptRegistry.gd" id="2_registry"]
+[ext_resource type="PackedScene" path="res://scenes/PlayerVisual.tscn" id="3_player_visual"]
+[ext_resource type="Script" path="res://scripts/visual/PlayerAnimationDriver.gd" id="4_animation_driver"]
+[ext_resource type="Script" path="res://scripts/audio/MatchAudioPool.gd" id="5_audio_pool"]
 
 [node name="ValidationRoot" type="Node"]
 script = ExtResource("2_registry")
 
 [node name="TouchHUD" parent="." instance=ExtResource("1_touch_hud")]
-`,
+
+[node name="PlayerVisual" parent="." instance=ExtResource("3_player_visual")]
+
+[node name="AnimationDriver" type="Node" parent="."]
+script = ExtResource("4_animation_driver")
+animation_player_path = NodePath("../PlayerVisual/AnimationPlayer")
+
+[node name="AudioPool" type="Node" parent="."]
+script = ExtResource("5_audio_pool")
+`
   );
 
   writeProjectFile(
