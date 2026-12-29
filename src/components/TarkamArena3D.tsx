@@ -49,7 +49,7 @@ import {
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
 import { isPassTargetInAimCone } from '../lib/passTargeting';
-import { canTrapBall, getBallTrapRadius } from '../lib/ballControl';
+import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
