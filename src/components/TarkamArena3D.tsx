@@ -51,7 +51,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { getThroughGestureMode, screenSwipeToPitchAim, type PitchCameraBasis } from '../lib/passAim';
-import { isPassTargetInAimCone } from '../lib/passTargeting';
+import { isPassTargetInAimCone, isAvailableToReceive } from '../lib/passTargeting';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import {
   advancePossessionChallenge,
@@ -72,6 +72,7 @@ import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPos
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
 import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
+import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -95,8 +96,6 @@ const SHOT_MAX_SPEED = 29.5;
 const SHOT_MAX_CHARGE = 0.8;
 const SKILL_COOLDOWN = 5.0;
 const SKILL_RADIUS = 3.25;
-const SKILL_KNOCKBACK = 10.5;
-const SKILL_STUN_SEC = 1.3;
 const TACKLE_COOLDOWN = 1.6;
 const TACKLE_LUNGE_SPEED = 10.8;
 const TACKLE_REACH = 2.25;
@@ -2178,13 +2177,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const dzA = hasAim ? aimZ! / Math.hypot(aimX!, aimZ!) : p.facing.z;
         passRecvTarget = null;
         passRecvTimer = 0;
+        throwRecvTarget = null;
+        throwRecvTimer = 0;
         ball.passer = p;
         let mate: PlayerEntity | null = null;
         let mateTargetX = 0;
         let mateTargetZ = 0;
         let bestSc = -Infinity;
         for (const m of players) {
-          if (m.teamId !== p.teamId || m === p || m.stunTimer > 0 || m.role === 'KEEPER') continue;
+          if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
           const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.28, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
           const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.28, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
@@ -2238,7 +2239,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) continue;
+        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Evaluate where a moving teammate is likely to arrive, not only their current feet.
         const leadT = 0.32;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
@@ -2273,7 +2274,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const attackDir = p.teamId === 0 ? 1 : -1;
       // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
+        if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Keepers use their own goal-line tracking AI and cannot honor a field-player receive run.
         if (m.role === 'KEEPER') continue;
         // Score the teammate's likely receiving position, not a stale snapshot of their feet.
@@ -2329,7 +2330,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const inOwnDefensiveThird = predX < -PITCH_HALF_L * 0.28;
       const keeperEmergency = predX < -PITCH_HALF_L + 10.5 && Math.abs(predZ) < GOAL_HALF_W + 5.0;
       for (const m of players) {
-        if (m.teamId !== 0 || m === p || m.stunTimer > 0) continue;
+        if (m.teamId !== 0 || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         const d = Math.hypot(m.pos.x - predX, m.pos.z - predZ);
         // Keep the keeper out of routine field-player switching, but allow an emergency box intervention.
         const keeperPenalty = m.role === 'KEEPER' ? (keeperEmergency ? 1.6 : 9.0) : 0;
@@ -2626,6 +2627,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const performTarkamSkill = (caster: PlayerEntity, forcedId?: TarkamSkillId) => {
       if (caster.skillCd > 0 || caster.stunTimer > 0 || caster.skillId) return;
       const spec = TARKAM_SKILLS.find((s) => s.id === (forcedId ?? getCharacterSignatureSkill(caster.kidName, caster.role))) ?? TARKAM_SKILLS[0];
+      if (spec.id === 'bicycle_kick' && !canPerformBicycleKick(ball.pos.y, caster.pos.distanceTo(ball.pos))) {
+        showActionToast('SALTO BUTUH BOLA LAMBUNG', '#F2C14E', 0.9);
+        return;
+      }
       caster.skillCd = spec.cooldown;
       caster.skillId = spec.id;
       caster.skillTime = 0;
@@ -2667,21 +2672,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const relX = nearest.pos.x - caster.pos.x;
           const relZ = nearest.pos.z - caster.pos.z;
           const sideSign = rightX * relX + rightZ * relZ >= 0 ? 1 : -1;
-          nearest.biteTimer = spec.id === 'body_feint' ? 0.55 : 0.42;
+          nearest.biteTimer = spec.id === 'body_feint' ? 0.34 : 0.28;
           const fakeX = spec.id === 'roulette' ? -caster.facing.x : spec.id === 'nutmeg' ? caster.facing.x : rightX * sideSign;
           const fakeZ = spec.id === 'roulette' ? -caster.facing.z : spec.id === 'nutmeg' ? caster.facing.z : rightZ * sideSign;
+          const feintDistance = spec.id === 'nutmeg' ? 1.45 : spec.id === 'roulette' ? 1.25 : 1.35;
           nearest.biteTarget.set(
-            caster.pos.x + fakeX * 2.4 + caster.facing.x * 0.5,
+            caster.pos.x + fakeX * feintDistance + caster.facing.x * 0.25,
             0,
-            caster.pos.z + fakeZ * 2.4 + caster.facing.z * 0.5
+            caster.pos.z + fakeZ * feintDistance + caster.facing.z * 0.25
           );
-          if (nearest.rigged) {
-            playRiggedAnim(nearest.rigged, 'hit', 1.15, 0.08);
-          }
-          if (spec.id === 'nutmeg') {
-            nearest.stunTimer = 0.65;
-            nearest.stunGroup.visible = true;
-          }
         }
       }
     };
@@ -2713,37 +2712,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         } else if (sid === 'nutmeg') {
           kickBall(f, 13.5, 0.35, caster, false, false);
         } else if (sid === 'roulette') {
-          caster.pos.addScaledVector(f, 0.85);
+          caster.knockback.set(f.x * 6.4, 0, f.z * 6.4);
           spawnDust(caster.pos.x, 0, caster.pos.z, 4);
         } else {
           // step_over / body_feint / elastico: dorong bola dikit + burst melewati lawan
-          caster.knockback.set(f.x * 6.8, 0, f.z * 6.8);
+          caster.knockback.set(f.x * 4.2, 0, f.z * 4.2);
           spawnDust(caster.pos.x, 0, caster.pos.z, 4);
-        }
-      }
-      // Tetap beri gelombang knockback tipis agar feel tarkam seru saat dikepung
-      if (sid === 'roulette' || sid === 'power_shot' || sid === 'bicycle_kick') {
-        for (const target of players) {
-          if (target.teamId === caster.teamId) continue;
-          const dx = target.pos.x - caster.pos.x;
-          const dz = target.pos.z - caster.pos.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist <= SKILL_RADIUS * 0.9) {
-            const inv = dist > 0.01 ? 1 / dist : 1;
-            target.stunTimer = Math.max(target.stunTimer, 0.9);
-            target.knockback.set(dx * inv * 7.5, 0, dz * inv * 7.5);
-            target.aiState = 'STUNNED';
-            target.stunGroup.visible = true;
-          }
         }
       }
     };
 
     const isClosestChaser = (p: PlayerEntity): boolean => {
-      if (throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId) {
+      if (p.stunTimer > 0 || p.slideTimer > 0) return false;
+      if (throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId &&
+        isAvailableToReceive(throwRecvTarget.stunTimer, throwRecvTarget.slideTimer)) {
         return p === throwRecvTarget;
       }
-      if (passRecvTimer > 0 && passRecvTarget && p.teamId === passRecvTarget.teamId) {
+      if (passRecvTimer > 0 && passRecvTarget && p.teamId === passRecvTarget.teamId &&
+        isAvailableToReceive(passRecvTarget.stunTimer, passRecvTarget.slideTimer)) {
         return p === passRecvTarget;
       }
       if (passRecvTimer > 0 && ball.passer === p) {
@@ -2751,7 +2737,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       }
       const myD = p.pos.distanceTo(ball.pos);
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0) {
+        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || m.stunTimer > 0 || m.slideTimer > 0) {
           continue;
         }
         if (passRecvTimer > 0 && ball.passer === m) continue;
@@ -2769,7 +2755,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let nearestPlayer: PlayerEntity | null = null;
       let secondPlayer: PlayerEntity | null = null;
       for (const mate of players) {
-        if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0) continue;
+        if (mate.teamId !== p.teamId || mate.role === 'KEEPER' || mate.stunTimer > 0 || mate.slideTimer > 0) continue;
         const d = mate.pos.distanceTo(ball.owner.pos);
         if (d < nearest) {
           second = nearest;
@@ -3533,13 +3519,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           if (eKs.has('KeyD') || eKs.has('ArrowRight')) earlyInX += 1;
           if (eKs.has('KeyW') || eKs.has('ArrowUp')) earlyInY -= 1;
           if (eKs.has('KeyS') || eKs.has('ArrowDown')) earlyInY += 1;
+          const hasEarlyAim = Math.hypot(earlyInX, earlyInY) > 0.2;
+          const earlyAim = hasEarlyAim
+            ? screenSwipeToPitchAim(earlyInX, earlyInY, passAimBasisRef.current)
+            : { x: 0, z: 0 };
 
           // Update live pass-lock receiver highlight while user holds the ball or during incoming pass
           if (activePlayer && ball.owner === activePlayer && activePlayer.stunTimer <= 0) {
-            const hasEarlyAim = Math.hypot(earlyInX, earlyInY) > 0.2;
-            const earlyLen = hasEarlyAim ? Math.hypot(earlyInX, earlyInY) : 1;
-            const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
-            const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
+            const pDirX = hasEarlyAim ? earlyAim.x : activePlayer.facing.x;
+            const pDirZ = hasEarlyAim ? earlyAim.z : activePlayer.facing.z;
             // Keep the preview consistent with the actual kick: an aimed pass
             // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
@@ -3569,14 +3557,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
                 performPass(activePlayer, aimX, aimZ, passAsLob, passAsLowCross, passAsOneTwo);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'ground';
-                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
               } else if (switchGraceTimer <= 0) {
                 switchToBestDefender(activePlayer);
               }
@@ -3594,16 +3582,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
-                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
                 performThroughPass(activePlayer, aimX, aimZ, throughAsLob, throughAsAccurate);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'through';
                 passBufferThroughLob = throughAsLob;
                 passBufferThroughAccurate = throughAsAccurate;
-                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
-                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
+                passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyAim.x;
+                passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyAim.z;
               } else if (switchGraceTimer <= 0) {
                 switchToBestDefender(activePlayer);
               }
@@ -3615,8 +3603,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (!ball.owner && ball.pos.y <= 1.65 && activePlayer.pos.distanceTo(ball.pos) < 2.2))
             ) {
               const bType = passBufferType;
-              const bx = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInX : passBufferAimX;
-              const bz = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInY : passBufferAimZ;
+              const bx = hasEarlyAim ? earlyAim.x : passBufferAimX;
+              const bz = hasEarlyAim ? earlyAim.z : passBufferAimZ;
               passBufferTimer = 0;
               if (bType === 'through') performThroughPass(activePlayer, bx, bz, passBufferThroughLob, passBufferThroughAccurate);
               else performPass(activePlayer, bx, bz);
@@ -3651,8 +3639,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             if (inputRef.current.pendingKick) {
               inputRef.current.pendingKick = false;
               if (activePlayer.stunTimer <= 0) {
-                if (performHeader(activePlayer, 'shot', earlyInX, earlyInY)) {
+                const headerAimX = Math.hypot(inputRef.current.shotAimX, inputRef.current.shotAimZ) > 0.2
+                  ? inputRef.current.shotAimX
+                  : earlyAim.x;
+                const headerAimZ = Math.hypot(inputRef.current.shotAimX, inputRef.current.shotAimZ) > 0.2
+                  ? inputRef.current.shotAimZ
+                  : earlyAim.z;
+                if (performHeader(activePlayer, 'shot', headerAimX, headerAimZ)) {
                   shotBufferTimer = 0;
+                  inputRef.current.shotAimX = 0;
+                  inputRef.current.shotAimZ = 0;
+                  inputRef.current.shotMode = 'normal';
                 } else {
                   const d = activePlayer.pos.distanceTo(ball.pos);
                   if (ball.owner === activePlayer || d <= 2.3) {
@@ -3718,10 +3715,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (ks.has('KeyW') || ks.has('ArrowUp')) inY -= 1;
         if (ks.has('KeyS') || ks.has('ArrowDown')) inY += 1;
         inputRef.current.matchUpTimer = Math.max(0, inputRef.current.matchUpTimer - dt);
-        const inLen = Math.hypot(inX, inY);
-        if (inLen > 1) {
-          inX /= inLen;
-          inY /= inLen;
+        const rawInputLength = Math.hypot(inX, inY);
+        const inLen = Math.min(1, rawInputLength);
+        if (rawInputLength > 0.001) {
+          const moveAim = screenSwipeToPitchAim(inX, inY, passAimBasisRef.current);
+          inX = moveAim.x * inLen;
+          inY = moveAim.z * inLen;
+        } else {
+          inX = 0;
+          inY = 0;
         }
         const wantSprintBtn =
           inputRef.current.sprintBtn || ks.has('ShiftLeft') || ks.has('ShiftRight') || (flagsRef.current.controlMode === 'three' && inLen >= 0.92);
@@ -3739,7 +3741,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const inAttackingThird = pressTarget.x > PITCH_HALF_L * 0.28;
           const inWideLane = Math.abs(pressTarget.z) > PITCH_HALF_W * 0.38;
           for (const m of players) {
-            if (m.teamId !== 0 || m.role === 'KEEPER' || m.isControlled || m.stunTimer > 0) continue;
+            if (m.teamId !== 0 || m.role === 'KEEPER' || m.isControlled || m.stunTimer > 0 || m.slideTimer > 0) continue;
             const d = m.pos.distanceTo(pressTarget);
             // Keep distance as the main factor, but let the role suited to the ball zone
             // become the supporting presser when candidates are reasonably close.

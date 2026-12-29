@@ -7,3 +7,8 @@ export const getPassAimMinDot = (forThrough = false): number => forThrough ? 0.4
 
 export const isPassTargetInAimCone = (alignment: number, forThrough = false): boolean =>
   Number.isFinite(alignment) && alignment >= getPassAimMinDot(forThrough);
+
+
+/** A receiver in a stun or slide animation cannot reliably respond to a pass. */
+export const isAvailableToReceive = (stunTimer: number, slideTimer: number): boolean =>
+  Number.isFinite(stunTimer) && Number.isFinite(slideTimer) && stunTimer <= 0 && slideTimer <= 0;
