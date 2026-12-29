@@ -30,6 +30,8 @@ var _joystick_base: Panel
 var _joystick_knob: Panel
 var _score_label: Label
 var _timer_label: Label
+var _crest_left: TextureRect
+var _crest_right: TextureRect
 var _charge_bar: ProgressBar
 var _cooldown_bar: ProgressBar
 var _goal_banner: Label
@@ -41,8 +43,6 @@ var _buttons: Dictionary = {}
 var _pointer_targets: Dictionary = {}
 var _paused := false
 var _match_finished := false
-var _joystick_pointer := -999
-var _joystick_vector := Vector2.ZERO
 var _mouse_down := false
 
 func _ready() -> void:
@@ -50,6 +50,11 @@ func _ready() -> void:
 	_build_hud()
 	get_viewport().size_changed.connect(_layout_hud)
 	_layout_hud()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		for pointer_id in _pointer_targets.keys():
+			_pointer_up(pointer_id)
 
 func _build_hud() -> void:
 	_root = Control.new()
@@ -59,6 +64,8 @@ func _build_hud() -> void:
 	add_child(_root)
 
 	_score_label = _make_label("Score", 22, HORIZONTAL_ALIGNMENT_CENTER)
+	_crest_left = _make_crest("CrestManggis", "res://ui/Crests/kp_manggis.svg")
+	_crest_right = _make_crest("CrestSalak", "res://ui/Crests/kp_salak.svg")
 	_timer_label = _make_label("Timer", 20, HORIZONTAL_ALIGNMENT_CENTER)
 	_goal_banner = _make_label("GoalBanner", 25, HORIZONTAL_ALIGNMENT_CENTER)
 	_goal_banner.visible = false
@@ -103,6 +110,16 @@ func _make_label(node_name: String, font_size: int, alignment: int) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(label)
 	return label
+
+func _make_crest(node_name: String, resource_path: String) -> TextureRect:
+	var crest := TextureRect.new()
+	crest.name = node_name
+	crest.texture = load(resource_path) as Texture2D
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(crest)
+	return crest
 
 func _make_bar(node_name: String) -> ProgressBar:
 	var bar := ProgressBar.new()
@@ -166,6 +183,10 @@ func _layout_hud() -> void:
 	var action := action_button_size
 	_score_label.position = Vector2(size.x * 0.5 - 105.0, margin * 0.55)
 	_score_label.size = Vector2(210.0, 34.0)
+	_crest_left.position = Vector2(size.x * 0.5 - 150.0, margin * 0.55)
+	_crest_right.position = Vector2(size.x * 0.5 + 120.0, margin * 0.55)
+	_crest_left.size = Vector2(28.0, 28.0)
+	_crest_right.size = Vector2(28.0, 28.0)
 	_score_label.text = "MANGGIS  0  -  0  SALAK"
 	_timer_label.position = Vector2(size.x * 0.5 - 55.0, margin + 31.0)
 	_timer_label.size = Vector2(110.0, 28.0)
@@ -211,15 +232,14 @@ func _layout_hud() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_pointer_down(touch.index, touch.position)
-		else:
-			_pointer_up(touch.index)
-		get_viewport().set_input_as_handled()
+		var handled := _pointer_down(touch.index, touch.position) if touch.pressed else _pointer_up(touch.index)
+		if handled:
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		_pointer_move(drag.index, drag.position)
-		get_viewport().set_input_as_handled()
+		if _pointer_targets.has(drag.index):
+			_pointer_move(drag.index, drag.position)
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed:
@@ -231,16 +251,15 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _mouse_down:
 		_pointer_move(-1, (event as InputEventMouseMotion).position)
 
-func _pointer_down(pointer_id: int, position: Vector2) -> void:
+func _pointer_down(pointer_id: int, position: Vector2) -> bool:
 	if _pointer_targets.has(pointer_id):
-		return
+		return true
 	var target := _hit_test(position)
 	if target.is_empty():
-		return
+		return false
 	_pointer_targets[pointer_id] = target
 	match target:
 		"joystick":
-			_joystick_pointer = pointer_id
 			_update_joystick(position)
 		"shoot":
 			_set_button_active("shoot", true)
@@ -267,19 +286,18 @@ func _pointer_down(pointer_id: int, position: Vector2) -> void:
 			pause_toggled.emit(false)
 			_show_modal("")
 			rematch_pressed.emit()
+	return true
 
 func _pointer_move(pointer_id: int, position: Vector2) -> void:
 	if _pointer_targets.get(pointer_id, "") == "joystick":
 		_update_joystick(position)
 
-func _pointer_up(pointer_id: int) -> void:
+func _pointer_up(pointer_id: int) -> bool:
 	if not _pointer_targets.has(pointer_id):
-		return
+		return false
 	var target: String = _pointer_targets[pointer_id]
 	_pointer_targets.erase(pointer_id)
 	if target == "joystick":
-		_joystick_pointer = -999
-		_joystick_vector = Vector2.ZERO
 		_joystick_knob.position = (_joystick_base.size - _joystick_knob.size) * 0.5
 		joystick_moved.emit(Vector2.ZERO)
 	elif target == "shoot":
@@ -287,6 +305,7 @@ func _pointer_up(pointer_id: int) -> void:
 		shoot_released.emit()
 	else:
 		_set_button_active(target, false)
+	return true
 
 func _hit_test(position: Vector2) -> String:
 	if _modal.visible:
@@ -306,10 +325,10 @@ func _update_joystick(position: Vector2) -> void:
 	var center := _joystick_base.global_position + _joystick_base.size * 0.5
 	var radius := _joystick_base.size.x * 0.5
 	var offset := (position - center).limit_length(radius * 0.78)
-	_joystick_vector = (offset / (radius * 0.78)).limit_length(1.0)
+	var joystick_vector := (offset / (radius * 0.78)).limit_length(1.0)
 	var knob_center := _joystick_base.size * 0.5 + offset
 	_joystick_knob.position = knob_center - _joystick_knob.size * 0.5
-	joystick_moved.emit(_joystick_vector)
+	joystick_moved.emit(joystick_vector)
 
 func _set_button_active(button_id: String, active: bool) -> void:
 	if not _buttons.has(button_id):
