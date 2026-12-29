@@ -715,7 +715,7 @@ func _register_goal(scoring_team: int, goal_group: StringName) -> void:
     role: 'Node pengatur di Main.tscn',
     nodeType: 'Node',
     summary: 'Mengatur spawn 3v3 atau 5v5, skor, timer 60–120 detik, reset kickoff, switch pemain aktif pintar, jeda/rematch, serta meneruskan seluruh event TouchHUD.',
-    dependencies: ['GameConstants', 'PlayerController', 'BallController', 'CameraFollow'],
+    dependencies: ['GameConstants', 'PlayerController', 'BallController', 'CameraFollow', 'MatchContracts'],
     code: `class_name MatchController
 extends Node
 
