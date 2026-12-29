@@ -1,0 +1,60 @@
+name: Ranked matchmaking scheduler
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tarkam-ranked-matchmaking-scheduler
+  cancel-in-progress: false
+
+jobs:
+  run-matchmaking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate scheduler secrets
+        env:
+          WORKER_URL: ${{ secrets.TARKAM_RANKED_WORKER_URL }}
+          WORKER_TOKEN: ${{ secrets.TARKAM_RANKED_WORKER_TOKEN }}
+        run: |
+          if [ -z "$WORKER_URL" ] || [ -z "$WORKER_TOKEN" ]; then
+            echo "::error::Configure TARKAM_RANKED_WORKER_URL and TARKAM_RANKED_WORKER_TOKEN in repository Actions secrets."
+            exit 1
+          fi
+          case "$WORKER_URL" in
+            https://*/internal/ranked/matchmaking/run) ;;
+            *) echo "::error::Worker URL must be HTTPS and end with /internal/ranked/matchmaking/run."; exit 1 ;;
+          esac
+          if [ "${#WORKER_TOKEN}" -lt 32 ]; then
+            echo "::error::Worker token must contain at least 32 characters."
+            exit 1
+          fi
+
+      - name: Run bounded matchmaking batch
+        env:
+          WORKER_URL: ${{ secrets.TARKAM_RANKED_WORKER_URL }}
+          WORKER_TOKEN: ${{ secrets.TARKAM_RANKED_WORKER_TOKEN }}
+        run: |
+          response_file="$(mktemp)"
+          status="$(curl --silent --show-error --output "$response_file" --write-out "%{http_code}" \
+            --max-time 45 --request POST \
+            --header "Authorization: Bearer $WORKER_TOKEN" \
+            --header "Accept: application/json" \
+            "$WORKER_URL")" || {
+              echo "::error::Could not reach the Ranked matchmaking service."
+              rm -f "$response_file"
+              exit 1
+            }
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "::error::Ranked matchmaking service returned HTTP $status."
+            cat "$response_file"
+            rm -f "$response_file"
+            exit 1
+          fi
+          cat "$response_file"
+          rm -f "$response_file"
