@@ -27,3 +27,18 @@ test('penalty is scored only when the keeper chooses the wrong side and the shot
   assert.equal(resolvePenaltyAttempt(1, 1, 0.5), false);
   assert.equal(resolvePenaltyAttempt(2, 0, 0.01), false);
 });
+
+import { getPenaltySpot, isPenaltyAreaFoul } from './setPieceRules';
+
+test('only fouls inside the correct attacking penalty area award a penalty', () => {
+  assert.equal(isPenaltyAreaFoul(0, 24, 4, 31), true);
+  assert.equal(isPenaltyAreaFoul(1, -24, -4, 31), true);
+  assert.equal(isPenaltyAreaFoul(0, -24, 4, 31), false);
+  assert.equal(isPenaltyAreaFoul(0, 24, 10, 31), false);
+  assert.equal(isPenaltyAreaFoul(0, 19, 0, 31), false);
+});
+
+test('penalty spot is placed 11 metres from the defending goal for either side', () => {
+  assert.deepEqual(getPenaltySpot(0, 31), { x: 20, z: 0 });
+  assert.deepEqual(getPenaltySpot(1, 31), { x: -20, z: 0 });
+});
