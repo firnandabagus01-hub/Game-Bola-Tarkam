@@ -21,9 +21,12 @@ export interface RankedServiceDependencies {
   loadProfile(uid: string): Promise<RankedPlayerProfile | null>;
   enqueueIfAbsent(ticket: RankedQueueTicket): Promise<RankedQueueTicket>;
   removeByPlayerId(playerId: string): Promise<boolean>;
-  /** Must atomically claim both tickets so concurrent workers cannot double-match. */
-  claimNextPair(now: number): Promise<RankedMatchPair | null>;
-  createMatchFromClaim(pair: RankedMatchPair): Promise<{ matchId: string }>;
+  /**
+   * In one durable transaction: choose a compatible pair, mark both tickets
+   * matched, and create the match record. No intermediate claimed state may
+   * survive without its corresponding match record.
+   */
+  claimPairAndCreateMatch(now: number): Promise<{ pair: RankedMatchPair; matchId: string } | null>;
 }
 
 export interface RankedQueueStatus {
@@ -114,11 +117,14 @@ export class RankedService {
     if (!Number.isSafeInteger(now) || now <= 0) {
       throw new RangeError('Matchmaking time must be a positive server timestamp.');
     }
-    const pair = await this.dependencies.claimNextPair(now);
-    if (!pair) return null;
-    if (pair.playerA.playerId === pair.playerB.playerId) {
+    const result = await this.dependencies.claimPairAndCreateMatch(now);
+    if (!result) return null;
+    if (result.pair.playerA.playerId === result.pair.playerB.playerId) {
       throw new Error('A ranked match cannot contain the same player twice.');
     }
-    return this.dependencies.createMatchFromClaim(pair);
+    if (!result.matchId.trim()) {
+      throw new Error('Atomic matchmaking repository returned an invalid match ID.');
+    }
+    return { matchId: result.matchId };
   }
 }
