@@ -44,6 +44,9 @@ function runGodot(label: string, args: string[]): void {
   if (label === 'Main match scene wiring and roster smoke test' && !output.includes('MAIN_SCENE_WIRING_OK')) {
     throw new Error('Main scene smoke test did not confirm complete match wiring and roster spawn');
   }
+  if (label === 'Main match gameplay smoke test' && !output.includes('MAIN_GAMEPLAY_OK')) {
+    throw new Error('Main gameplay smoke test did not complete all gameplay assertions');
+  }
 }
 
 try {
