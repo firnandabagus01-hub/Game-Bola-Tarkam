@@ -3696,7 +3696,14 @@ export function TarkamArena3D() {
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
                 p.aiKickCd = shotCd;
-              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing)) {
+              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (
+                // Preserve the original 60 FPS decision rate while making AI passing
+                // consistent on devices running at different frame rates.
+                1 - Math.pow(
+                  1 - (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing,
+                  Math.max(0, dt) * 60
+                )
+              ))) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
                 const mate = findOpenPassTarget(p);
