@@ -239,7 +239,9 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
   }
 }
 
-export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }\n\nexport function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string] } = {}) {
+export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
+
+export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string] } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
@@ -358,7 +360,15 @@ export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; 
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
-  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, lastScorer: '' });\n  const matchReportedRef = useRef(false);\n  useEffect(() => {\n    if (phase === 'MENU' || phase === 'KICKOFF') matchReportedRef.current = false;\n    if (phase === 'ENDED' && !matchReportedRef.current) {\n      matchReportedRef.current = true;\n      onMatchComplete?.({ score: [...score] as [number, number], stats: { ...stats }, teamNames: [...teamInfo.names] as [string, string], playedAt: new Date().toISOString() });\n    }\n  }, [phase, score, stats, teamInfo.names, onMatchComplete]);
+  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, lastScorer: '' });
+  const matchReportedRef = useRef(false);
+  useEffect(() => {
+    if (phase === 'MENU' || phase === 'KICKOFF') matchReportedRef.current = false;
+    if (phase === 'ENDED' && !matchReportedRef.current) {
+      matchReportedRef.current = true;
+      onMatchComplete?.({ score: [...score] as [number, number], stats: { ...stats }, teamNames: [...teamInfo.names] as [string, string], playedAt: new Date().toISOString() });
+    }
+  }, [phase, score, stats, teamInfo.names, onMatchComplete]);
 
   // Direct DOM refs for 60fps stutter-free gauges, joystick, possession clusters, commentator & mini-radar (zero React reconciliation!)
   const staminaFillRef = useRef<HTMLDivElement>(null);
