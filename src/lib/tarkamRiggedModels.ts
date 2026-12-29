@@ -15,7 +15,8 @@ export type RiggedAnimKey =
   | 'fall'
   | 'hit'
   | 'wave'
-  | 'interact';
+  | 'interact'
+  | 'save';
 
 export interface RiggedPlayerVisual {
   isRigged: true;
@@ -30,6 +31,7 @@ export interface RiggedPlayerVisual {
   oneShotTimer: number;
   baseScale: number;
   restY: number;
+  setSurfaceDetail: (near: boolean) => void;
   dispose: () => void;
 }
 
@@ -52,9 +54,10 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
+  save: ['Goalkeeper Save 01', 'Goalkeeper_Save_01', 'GoalkeeperSave01', 'Goalkeeper Save', 'Keeper_Save'],
 };
 
-const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', 'interact']);
+const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', 'interact', 'save']);
 
 let cachedPromise: Promise<GLTF[]> | null = null;
 let cachedGltfs: GLTF[] | null = null;
@@ -291,7 +294,7 @@ export function buildRiggedPlayerModel(
     const action = mixer.clipAction(clip);
     if (ONE_SHOT_KEYS.has(key) || key === 'fall') {
       action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = key === 'fall';
+      action.clampWhenFinished = key === 'fall' || key === 'save';
     } else {
       action.setLoop(THREE.LoopRepeat, Infinity);
     }
@@ -327,6 +330,12 @@ export function buildRiggedPlayerModel(
     currentKey: 'idle',
     oneShotTimer: 0,
     baseScale,
+    setSurfaceDetail: (near: boolean) => {
+      for (const material of clonedMats) {
+        const standard = material as THREE.MeshStandardMaterial;
+        if (standard.bumpMap) standard.bumpScale = near ? 0.024 : 0;
+      }
+    },
     restY,
     dispose: () => {
       mixer.stopAllAction();

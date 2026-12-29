@@ -18,3 +18,26 @@ export function getGroundedKeeperDiveOffset(
   // Return a canonical positive zero at rest (not JavaScript's -0).
   return compression > 0 ? -compression : 0;
 }
+ 
+export interface GoalkeeperShotThreat {
+  timeToGoalLine: number;
+  lateralOffset: number;
+  ballHeight: number;
+  planarSpeed: number;
+}
+
+/**
+ * Deterministic keeper dive gate. A dive is reserved for a fast shot that is
+ * outside the keeper's standing reach but still inside the goal mouth.
+ * Avoiding per-frame randomness makes reactions consistent across frame rates.
+ */
+export function shouldGoalkeeperDiveAtShot(threat: GoalkeeperShotThreat): boolean {
+  const values = [threat.timeToGoalLine, threat.lateralOffset, threat.ballHeight, threat.planarSpeed];
+  if (!values.every(Number.isFinite)) return false;
+  const time = threat.timeToGoalLine;
+  const offset = Math.abs(threat.lateralOffset);
+  const height = Math.max(0, threat.ballHeight);
+  const speed = Math.max(0, threat.planarSpeed);
+  const standingReach = height > 1.55 ? 0.72 : 1.05;
+  return time >= 0.04 && time <= 0.82 && speed >= 8 && offset > standingReach && offset <= 4.55;
+}

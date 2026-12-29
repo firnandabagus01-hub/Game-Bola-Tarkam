@@ -67,7 +67,7 @@ import {
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
-import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
+import { getGroundedKeeperDiveOffset, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -164,6 +164,8 @@ interface PlayerEntity {
   gkDiveHeight: number;
   gkRecoveryTimer: number;
   gkCatchTimer: number;
+  gkSaveContactFired: boolean;
+  visualDetailLevel: number;
   headJumpTimer: number;
   aiState: AIState;
   aiKickCd: number;
@@ -903,7 +905,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     renderer.toneMappingExposure = 1.18;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
     const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.3 : 1.75);
-    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : 0.82, maxPixelRatio);
+    // Keep mobile rendering at native CSS resolution; sub-1x adaptive DPR
+    // made distant player silhouettes and fabric details visibly break up.
+    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : 1.0, maxPixelRatio);
     let currentPixelRatio = maxPixelRatio;
     renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
@@ -1721,6 +1725,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             gkDiveHeight: 0,
             gkRecoveryTimer: 0,
             gkCatchTimer: 0,
+            gkSaveContactFired: false,
+            visualDetailLevel: -1,
             headJumpTimer: 0,
             aiState: f.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE',
             aiKickCd: 0,
@@ -1831,6 +1837,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           p.gkDiveHeight = 0;
           p.gkRecoveryTimer = 0;
           p.gkCatchTimer = 0;
+          p.gkSaveContactFired = false;
           p.aiKickCd = 0;
           p.skillCd = 0;
           p.tackleCd = 0;
@@ -3121,7 +3128,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       })
       .catch(() => {});
 
-    let smoothedDt = 1 / 60;
     let radarAccum = 0;
     let perfWindowStartMs = performance.now();
     let perfFrameCount = 0;
@@ -3134,8 +3140,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const tick = () => {
       if (disposed) return;
       const rawDt = Math.min(0.04, clock.getDelta());
-      smoothedDt = rawDt > 0 ? THREE.MathUtils.lerp(smoothedDt, rawDt, 0.35) : smoothedDt;
-      const dt = smoothedDt;
+      // Use measured frame time directly; smoothing the simulation clock
+      // made motion lag behind rendered frames after short device stalls.
+      const dt = Math.min(1 / 30, rawDt);
       const nowMs = performance.now();
       if (perfHud && previousPerfFrameMs > 0) {
         const frameMs = nowMs - previousPerfFrameMs;
@@ -3890,7 +3897,50 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             let sprinting = false;
             const attackDir = p.teamId === 0 ? 1 : -1;
 
-            if (p.isControlled) {
+            // Detect shot threats for every keeper, even when the keeper is selected.
+            // This keeps manual control from disabling the goalkeeper's save reaction.
+            if (
+              p.role === 'KEEPER' &&
+              p.gkDiveTimer <= 0 &&
+              p.gkCatchTimer <= 0 &&
+              p.gkRecoveryTimer <= 0 &&
+              !ball.owner &&
+              ball.vel.x * attackDir < -8.5 &&
+              Math.abs(ball.pos.x - (-attackDir * (PITCH_HALF_L - 1.25))) < 12.5 &&
+              Math.abs(ball.pos.z) < GOAL_HALF_W + 2.2
+            ) {
+              const goalLineX = -attackDir * (PITCH_HALF_L - 1.25);
+              const timeToLine = Math.abs(
+                (goalLineX - ball.pos.x) / Math.min(-1, ball.vel.x * attackDir)
+              );
+              const planarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
+              const dragRate = ball.pos.y <= 0.48
+                ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z)
+                : THREE.MathUtils.clamp(0.02 * planarSpeed, 0.18, 0.72);
+              const lateralTravel = (1 - Math.exp(-dragRate * timeToLine)) / dragRate;
+              const projectedZ = ball.pos.z + ball.vel.z * lateralTravel;
+              const lateralOffset = projectedZ - p.pos.z;
+              if (shouldGoalkeeperDiveAtShot({
+                timeToGoalLine: timeToLine,
+                lateralOffset,
+                ballHeight: ball.pos.y,
+                planarSpeed,
+              })) {
+                p.gkCatchTimer = 0;
+                p.gkRecoveryTimer = 0;
+                p.gkDiveTimer = 0.42;
+                p.gkDiveDir = Math.sign(lateralOffset || ball.pos.z - p.pos.z || 1);
+                p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
+                p.gkSaveContactFired = false;
+                spawnDust(p.pos.x, 0, p.pos.z, 3);
+                if (p.rigged) playRiggedAnim(p.rigged, 'save', 1.0, 0.08, true);
+              }
+            }
+
+            if (p.isControlled && (
+              p.role !== 'KEEPER' ||
+              (inLen >= 0.2 && p.gkDiveTimer <= 0 && p.gkRecoveryTimer <= 0 && p.gkCatchTimer <= 0)
+            )) {
               if (activePressing && inputRef.current.matchUpTimer > 0 && inputRef.current.matchUpSide !== 0) {
                 const dx = pressTarget.x - p.pos.x;
                 const dz = pressTarget.z - p.pos.z;
@@ -4005,8 +4055,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 dirZ = p.gkDiveDir * 0.42;
                 sprinting = true;
                 if (
+                  !p.gkSaveContactFired &&
                   !ball.owner &&
                   ball.lockTimer <= 0 &&
+                  ball.vel.x * attackDir < -2.5 &&
                   ball.pos.y < GOAL_HEIGHT + 0.25 &&
                   Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.9 &&
                   Math.abs(ball.vel.x) > 3.5
@@ -4018,32 +4070,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   ball.lastOwner = p;
                   ball.lastTeamTouch = p.teamId;
                   ball.lockTimer = 0.35;
+                  p.gkSaveContactFired = true;
                   spawnDust(ball.pos.x, 0, ball.pos.z, 5);
                   trauma = Math.min(1, trauma + 0.28);
                   fovKick = Math.max(fovKick, 2.2);
                   tarkamAudio.playSaveParry();
                   showActionToast('TEPIS!', '#74E3B0', 0.95);
                   emitCommentary('save', p.kidName);
-                }
-              } else if (
-                !ball.owner &&
-                ball.vel.x * attackDir < -8.5 &&
-                Math.abs(ball.pos.x - goalX) < 12.5 &&
-                Math.abs(ball.pos.z) < GOAL_HALF_W + 2.2
-              ) {
-                const timeToLine = Math.abs((goalX - ball.pos.x) / Math.min(-1, ball.vel.x * attackDir));
-                const predZ = ball.pos.z + ball.vel.z * timeToLine;
-                const diffD = Math.abs(predZ - p.pos.z);
-                const diveProb = p.teamId === 1 ? (flagsRef.current.difficulty === 1 ? 0.35 : flagsRef.current.difficulty === 2 ? 0.6 : 0.85) : 0.88;
-                if (diffD > 1.0 && diffD < GOAL_HALF_W && timeToLine < 0.72 && Math.random() < diveProb * dt * 10) {
-                  // A new incoming shot takes priority over catch/get-up poses.
-                  // Clear both timers so the save animation is not visually masked.
-                  p.gkCatchTimer = 0;
-                  p.gkRecoveryTimer = 0;
-                  p.gkDiveTimer = 0.42;
-                  p.gkDiveDir = Math.sign(predZ - p.pos.z || 1);
-                  p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
-                  spawnDust(p.pos.x, 0, p.pos.z, 3);
                 }
               }
 
@@ -4524,6 +4557,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ball.lockTimer = 0.34;
                 if (p.role === 'KEEPER') {
                   p.gkCatchTimer = 0.62;
+                  p.gkSaveContactFired = false;
                   // Secure the catch before the keeper looks for a distribution pass.
                   p.aiKickCd = Math.max(p.aiKickCd, 0.78);
                   p.gkDiveTimer = 0;
@@ -4568,6 +4602,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           // Update visual transforms & real skeletal AnimationMixer clips (smooth football feel!)
           p.rootObj.position.copy(p.pos);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
+          const nearSurfaceDetail = p.pos.distanceToSquared(camera.position) < 34 * 34;
+          const surfaceDetailLevel = nearSurfaceDetail ? 1 : 0;
+          if (p.visualDetailLevel !== surfaceDetailLevel) {
+            p.visualDetailLevel = surfaceDetailLevel;
+            p.visual?.setSurfaceDetail(nearSurfaceDetail);
+            p.rigged?.setSurfaceDetail(nearSurfaceDetail);
+          }
 
           if (p.rigged) {
             const rig = p.rigged;
@@ -4610,7 +4651,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
               // Keep the keeper's torso low through the dive; arm reach supplies the save height, not a floating root.
               targetY = p.restY + getGroundedKeeperDiveOffset(extension, highReach);
-              playRiggedAnim(rig, 'idle', 1.0, 0.08);
+              playRiggedAnim(rig, 'save', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
               // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
               targetRotX = -0.44;
@@ -4788,14 +4829,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
           }
           if (p.visual) {
-            const speed = Math.hypot(p.vel.x, p.vel.z);
-            const motion = THREE.MathUtils.clamp(speed / 8, 0, 1);
-            const flutter = Math.sin(p.animPhase * 1.35 + p.id * 0.41);
-            p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, -motion * 0.12 + flutter * motion * 0.055, 1 - Math.exp(-9 * dt));
-            p.visual.hairGroup.rotation.z = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.z, flutter * motion * 0.075, 1 - Math.exp(-8 * dt));
-            p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, motion * (0.07 + flutter * 0.055), 1 - Math.exp(-7 * dt));
-            p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, Math.sin(p.animPhase * 0.72 + p.id) * motion * 0.045, 1 - Math.exp(-6 * dt));
-            p.visual.clothMotionGroup.position.y = 0.68 + Math.abs(flutter) * motion * 0.012;
+            const distanceSq = p.pos.distanceToSquared(camera.position);
+            const detailMotionVisible = distanceSq < 32 * 32;
+            // The loose hem is a near-camera accent, not continuously animated
+            // extra geometry at broadcast distance.
+            p.visual.clothMotionGroup.visible = detailMotionVisible;
+            if (detailMotionVisible) {
+              const speed = Math.hypot(p.vel.x, p.vel.z);
+              const motion = THREE.MathUtils.clamp(speed / 8, 0, 1);
+              const flutter = Math.sin(p.animPhase * 1.35 + p.id * 0.41);
+              p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, -motion * 0.12 + flutter * motion * 0.055, 1 - Math.exp(-9 * dt));
+              p.visual.hairGroup.rotation.z = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.z, flutter * motion * 0.075, 1 - Math.exp(-8 * dt));
+              p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, motion * (0.07 + flutter * 0.055), 1 - Math.exp(-7 * dt));
+              p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, Math.sin(p.animPhase * 0.72 + p.id) * motion * 0.045, 1 - Math.exp(-6 * dt));
+              p.visual.clothMotionGroup.position.y = 0.68 + Math.abs(flutter) * motion * 0.012;
+            } else {
+              const settle = 1 - Math.exp(-8 * dt);
+              p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, 0, settle);
+              p.visual.hairGroup.rotation.z = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.z, 0, settle);
+              p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, 0, settle);
+              p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, 0, settle);
+              p.visual.clothMotionGroup.position.y = THREE.MathUtils.lerp(p.visual.clothMotionGroup.position.y, 0.68, settle);
+            }
           }
           updateLabelSprite(p);
         }

@@ -65,6 +65,7 @@ export interface PlayerVisualRefs {
   aimArrow: THREE.Mesh;
   stunGroup: THREE.Group;
   jerseyMat: THREE.MeshStandardMaterial;
+  setSurfaceDetail: (near: boolean) => void;
 }
 
 export type HairStyle = 'jabrik' | 'poni' | 'keriting' | 'bandana' | 'topi' | 'peci';
@@ -493,7 +494,14 @@ export function buildPlayerModel(
   }
   root.add(stunGroup);
 
-  return { root, bodyTilt, headGroup, hairGroup, clothMotionGroup, legL, legR, armL, armR, activeRing, aimArrow, stunGroup, jerseyMat };
+  const bumpMaterials = [jerseyMat, jerseyFrontMat, jerseyBackMat, shortsMat];
+  return {
+    root, bodyTilt, headGroup, hairGroup, clothMotionGroup, legL, legR, armL, armR,
+    activeRing, aimArrow, stunGroup, jerseyMat,
+    setSurfaceDetail: (near: boolean) => {
+      bumpMaterials.forEach((material) => { material.bumpScale = near ? 0.024 : 0; });
+    },
+  };
 }
 
 export function buildSpectatorKid(shirtHex: number, seed: number): THREE.Group {
