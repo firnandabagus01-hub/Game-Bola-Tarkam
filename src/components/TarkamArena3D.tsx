@@ -1544,6 +1544,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.aimArrow.visible = isC;
       });
       activePlayer = p;
+      lastSkillPctRef.current = -1;
       const labelTxt = `${p.kidName} #${p.number}`;
       activeKidNameTextRef.current = labelTxt;
       if (activeKidNameRef.current) {
