@@ -2803,6 +2803,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (outKind === 'FREE_KICK' || outKind === 'PENALTY') startReplay('FOUL');
       restartContactGraceTimer = 0;
       possessionChallengeProgress.clear();
+      passRecvTarget = null;
+      passRecvTimer = 0;
+      throwRecvTarget = null;
+      throwRecvTimer = 0;
+      ball.passer = null;
       clearPendingActions();
       ball.owner = null;
       ball.vel.set(0, 0, 0);
@@ -4560,11 +4565,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
                 possessionChallengeProgress.clear();
                 ball.owner = p;
-                passRecvTarget = null;
-                passRecvTimer = 0;
                 throwRecvTarget = null;
                 throwRecvTimer = 0;
-                ball.passer = null;
                 ball.lastOwner = p;
                 ball.passer = null;
                 ball.lastTeamTouch = p.teamId;
