@@ -3756,7 +3756,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 p.gkDiveTimer = Math.max(0, p.gkDiveTimer - dt);
                 if (p.gkDiveTimer === 0) p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.48);
                 dirX = 0;
-                dirZ = p.gkDiveDir;
+                // A save is a short lateral push, not a full-speed run across the goalmouth.
+                dirZ = p.gkDiveDir * 0.42;
                 sprinting = true;
                 if (
                   !ball.owner &&
