@@ -62,6 +62,16 @@ const PITCH_HALF_W = 20.0;
 const GOAL_HALF_W = 4.2;
 const GOAL_HEIGHT = 2.8;
 const BALL_RADIUS = 0.19;
+
+// Match the rolling-ball drag to the same deterministic uneven-pitch profile
+// used by the physics step, so receiver and goalkeeper predictions stay aligned.
+const getSurfaceGroundDrag = (x: number, z: number): number => {
+  const surfaceWave = (
+    Math.sin(x * 0.73 + z * 0.31) *
+    Math.cos(z * 0.61 - x * 0.17) + 1
+  ) * 0.5;
+  return 1.18 + surfaceWave * 0.20;
+};
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
 const SHOT_MIN_SPEED = 16.0;
@@ -3427,7 +3437,7 @@ export function TarkamArena3D() {
                   : approachT;
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
-                const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+                const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
                 // Keep the controlled receiver's interception point inside the playable pitch,
                 // matching the boundary handling used by the AI teammate chase path.
@@ -3738,7 +3748,7 @@ export function TarkamArena3D() {
                 ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
                 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
-              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
               const targetX = THREE.MathUtils.clamp(
                 ball.pos.x + ball.vel.x * travelTime,
@@ -3772,7 +3782,7 @@ export function TarkamArena3D() {
                 ? 0.08
                 : THREE.MathUtils.clamp(descendT, 0.08, 0.72);
               // Predict the reachable point after ground friction / air drag slows the ball.
-              const dragRate = ball.pos.y <= 0.48 ? 1.28 : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
               const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * travelTime, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
               const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * travelTime, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
@@ -4349,7 +4359,7 @@ export function TarkamArena3D() {
               ball.spin.multiplyScalar(Math.exp(-2.8 * dt));
             }
             // Mean drag stays close to the calibrated pass model; rough patches vary it slightly.
-            const groundDrag = 1.18 + surfaceWave * 0.20;
+            const groundDrag = getSurfaceGroundDrag(ball.pos.x, ball.pos.z);
             const friction = Math.max(0, 1 - groundDrag * dt);
             ball.vel.x *= friction;
             ball.vel.z *= friction;
