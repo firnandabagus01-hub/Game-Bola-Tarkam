@@ -33,6 +33,15 @@ resetting it. Existing malformed profiles fail closed and require trusted
 migration. Client-supplied UID, rating, region, and eligibility are ignored.
 The endpoint does not grant Ranked eligibility or start a match.
 
+## Queue status
+
+An authenticated player can call `GET /api/ranked/queue` to read only their
+own durable queue state. The server derives the player document key from the
+verified Firebase UID; the client cannot query another player's queue. The
+response is one of `not_queued`, `queued` (with server-stored ticket details),
+or `matched` (with the match ID and server match timestamp). Clients may poll
+this endpoint while waiting; it does not start a match or authorize gameplay.
+
 ## Firestore security
 
 Deploy `firestore.rules` to `tarkam-sore`. Admin SDK calls bypass Firestore
