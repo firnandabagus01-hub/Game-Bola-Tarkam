@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { GODOT_SCRIPTS, SETUP_README_MD } from './data/godotScripts';
 import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from './data/godotPhaseC';
 import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_README, GODOT_PHASE_D_SCRIPTS } from './data/godotPhaseD';
+import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_README } from './data/godotPhaseE';
 import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
 import { TarkamArena3D } from './components/TarkamArena3D';
 import { PhaseAView } from './components/PhaseAView';
@@ -36,11 +37,13 @@ export default function App() {
       ...GODOT_PHASE_D_SCRIPTS.map((s) => ({ path: s.zipPath, content: s.code })),
       ...GODOT_PHASE_C_FILES,
       ...GODOT_PHASE_D_FILES,
+      ...GODOT_PHASE_E_FILES,
       { path: 'README_SETUP_FASE_ABC.md', content: SETUP_README_MD },
       { path: 'README_FASE_D.md', content: GODOT_PHASE_D_README },
+      { path: 'README_FASE_E.md', content: GODOT_PHASE_E_README },
     ];
     const zipBlob = buildZipBlob(entries);
-    triggerDownload(zipBlob, 'bola_tarkam_godot4_fase_abcd.zip');
+    triggerDownload(zipBlob, 'bola_tarkam_godot4_fase_abcde.zip');
   };
 
   return (
