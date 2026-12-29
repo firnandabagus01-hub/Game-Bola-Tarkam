@@ -6,7 +6,7 @@ import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_README, GODOT_PHASE_D_SCRIPTS } from
 import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_README } from './data/godotPhaseE';
 import { GODOT_PHASE_F_FILES, GODOT_PHASE_F_README } from './data/godotPhaseF';
 import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
-import { TarkamArena3D, type ArenaMatchResult } from './components/TarkamArena3D';
+import { TarkamArena3D, type ArenaMatchResult, type TrainingDrill } from './components/TarkamArena3D';
 import { GameModes } from './components/GameModes';
 import { PhaseAView } from './components/PhaseAView';
 import { PhaseBView } from './components/PhaseBView';
@@ -29,6 +29,7 @@ export default function App() {
   const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');
   const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);
   const [arenaTeamNames, setArenaTeamNames] = useState<[string, string] | undefined>(undefined);
+  const [trainingDrill, setTrainingDrill] = useState<TrainingDrill | undefined>(undefined);
 
   const handleOpenScript = (scriptId: string) => {
     setSelectedScriptId(scriptId);
@@ -96,7 +97,7 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={(teams) => { setArenaTeamNames(teams); setActiveTab('arena'); }} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
+        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={(teams, drill) => { setArenaTeamNames(teams); setTrainingDrill(drill); setActiveTab('arena'); }} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
 
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
@@ -109,7 +110,7 @@ export default function App() {
               </span>
             </div>
             <div className="flex-1 min-h-0">
-              <TarkamArena3D onMatchComplete={setLastMatchResult} teamNames={arenaTeamNames} />
+              <TarkamArena3D onMatchComplete={setLastMatchResult} teamNames={arenaTeamNames} trainingDrill={trainingDrill} />
             </div>
           </div>
         )}
