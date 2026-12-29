@@ -18,6 +18,12 @@ function setup(overrides: Partial<RankedServiceDependencies> = {}) {
       calls.remove = uid;
       return tickets.delete(uid);
     },
+    loadQueueState: async (uid) => {
+      const ticket = tickets.get(uid);
+      return ticket
+        ? { status: 'queued' as const, playerId: uid, rating: ticket.rating, region: ticket.region, queuedAt: ticket.queuedAt, mode: ticket.mode }
+        : { status: 'not_queued' as const };
+    },
     claimPairAndCreateMatch: async () => null,
     ...overrides,
   };
@@ -67,6 +73,23 @@ test('cancel removes only the authenticated principal queue entry', async () => 
   await service.cancel({ uid: 'player-a' });
   assert.equal(calls.remove, 'player-a');
   assert.equal(tickets.has('player-a'), false);
+});
+
+test('queue state is read only for the authenticated player identity', async () => {
+  const { service, tickets } = setup();
+  await service.enqueue({ uid: 'verified-player' }, 'ranked-1v1', 12_000);
+  const state = await service.queueState({ uid: 'verified-player' });
+  assert.deepEqual(state, {
+    status: 'queued',
+    playerId: 'verified-player',
+    rating: 1250,
+    region: 'asia',
+    queuedAt: 12_000,
+    mode: 'ranked-1v1',
+  });
+  assert.equal((await service.queueState({ uid: 'other-player' })).status, 'not_queued');
+  assert.equal(tickets.size, 1);
+  await assert.rejects(service.queueState({ uid: '' }), /identity/);
 });
 
 test('trusted matcher atomically claims a pair and creates its match record', async () => {
