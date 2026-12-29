@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BALL_GRAVITY, getBallTimeToHeight } from './ballFlight';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from './ballFlight';
 
 test('airborne ball flight uses standard pitch gravity', () => {
   assert.equal(BALL_GRAVITY, 9.81);
