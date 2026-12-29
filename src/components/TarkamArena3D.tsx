@@ -2186,9 +2186,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const blockedPenalty = laneBlocked ? -0.85 : 0.42;
           const coneBonus = 1.15;
           const distBonus = dist >= 3.8 && dist <= 18.5 ? 0.55 : -dist / 36;
-          const keeperPenalty = m.role === 'KEEPER' ? -1.45 : 0;
           const pressureBonus = Math.min(6, minOppDist) * 0.1;
-          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + keeperPenalty + pressureBonus;
+          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + pressureBonus;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
