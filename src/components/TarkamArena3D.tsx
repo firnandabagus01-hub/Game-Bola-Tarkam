@@ -67,7 +67,7 @@ import {
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
-import { getGroundedKeeperDiveOffset, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
+import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, getKeeperDiveLateralOffset, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -4602,6 +4602,21 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           // Update visual transforms & real skeletal AnimationMixer clips (smooth football feel!)
           p.rootObj.position.copy(p.pos);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
+          if (p.role === 'KEEPER') {
+            const diveProgress = p.gkDiveTimer > 0
+              ? THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1)
+              : 0;
+            const recoveryProgress = p.gkRecoveryTimer > 0
+              ? THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1)
+              : 0;
+            // Move the whole keeper toward the shot in world space. This breaks
+            // the planted-foot hinge that made the old save look like a leg pull.
+            p.rootObj.position.z += getKeeperDiveLateralOffset(
+              diveProgress,
+              recoveryProgress,
+              p.gkDiveDir
+            );
+          }
           const nearSurfaceDetail = p.pos.distanceToSquared(camera.position) < 34 * 34;
           const surfaceDetailLevel = nearSurfaceDetail ? 1 : 0;
           if (p.visualDetailLevel !== surfaceDetailLevel) {
@@ -4637,7 +4652,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               playRiggedAnim(rig, 'idle', 0.92, 0.1);
             } else if (p.gkRecoveryTimer > 0) {
               const recovery = THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1);
-              targetRotZ = -p.gkDiveDir * 0.32 * recovery;
+              targetRotZ = getKeeperDiveBodyRoll(0, recovery, p.gkDiveDir);
               targetRotX = 0.16 * recovery;
               targetY = p.restY - 0.08 * recovery;
               playRiggedAnim(rig, 'idle', 0.72 + (1 - recovery) * 0.18, 0.12);
@@ -4647,7 +4662,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
               const extension = Math.sin(diveT * Math.PI);
               const highReach = p.gkDiveHeight;
-              targetRotZ = -p.gkDiveDir * (0.24 + extension * (1.08 - highReach * 0.22));
+              targetRotZ = getKeeperDiveBodyRoll(diveT, 0, p.gkDiveDir);
               targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
               // Keep the keeper's torso low through the dive; arm reach supplies the save height, not a floating root.
               targetY = p.restY + getGroundedKeeperDiveOffset(extension, highReach);
@@ -4735,7 +4750,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.visual.legR.rotation.x = -gather * 0.12;
             } else if (p.gkRecoveryTimer > 0) {
               const recovery = THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1);
-              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * 0.32 * recovery;
+              p.visual.bodyTilt.rotation.z = getKeeperDiveBodyRoll(0, recovery, p.gkDiveDir);
               p.visual.bodyTilt.rotation.x = 0.16 * recovery;
               p.visual.bodyTilt.position.y = -0.08 * recovery;
               p.visual.armL.rotation.z = -0.18 * recovery;
@@ -4749,7 +4764,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const extension = Math.sin(diveT * Math.PI);
               const highReach = p.gkDiveHeight;
               const reach = 0.35 + extension * (0.75 + highReach * 0.42);
-              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * (0.88 - highReach * 0.16));
+              p.visual.bodyTilt.rotation.z = getKeeperDiveBodyRoll(diveT, 0, p.gkDiveDir);
               p.visual.bodyTilt.rotation.x = -0.12 - extension * (0.28 - highReach * 0.12);
               // Lower the body into the dive instead of lifting the whole keeper off the pitch.
               p.visual.bodyTilt.position.y = getGroundedKeeperDiveOffset(extension, highReach, 0.035, 0.015);
