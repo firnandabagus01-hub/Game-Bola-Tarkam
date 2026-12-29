@@ -2979,7 +2979,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           ? 'throwIn'
           : outKind === 'CORNER'
             ? 'corner'
-            : outKind === 'FREE_KICK'
+            : outKind === 'FREE_KICK' || outKind === 'PENALTY'
               ? 'foul'
               : 'goalKick',
         taker.kidName
@@ -3340,7 +3340,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             throwRecvTarget = ev.receiver;
             throwRecvTimer = 0.95;
 
-            if (ev.team === 0) assignControlled(ev.receiver);
+            if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' ? ev.taker : ev.receiver);
             outEvent = null;
             outGraceTimer = 0.5;
             restartContactGraceTimer = 0.55;
@@ -5375,7 +5375,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
   const releaseShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
     const start = shotGestureRef.current;
-    const direction = getSwipeDirection(start, e?.clientX ?? start?.x ?? 0, e?.clientY ?? start?.y ?? 0);
     if (e && start) {
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
@@ -6017,7 +6016,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 }}
                 onPointerUp={(e) => {
                   const start = throughGestureRef.current;
-                  const direction = getSwipeDirection(start, e.clientX, e.clientY);
                   if (start) {
                     const dx = e.clientX - start.x;
                     const dy = e.clientY - start.y;
@@ -6085,7 +6083,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 }}
                 onPointerUp={(e) => {
                   const start = passGestureRef.current;
-                  const direction = getSwipeDirection(start, e.clientX, e.clientY);
                   if (start) {
                     const dx = e.clientX - start.x;
                     const dy = e.clientY - start.y;
