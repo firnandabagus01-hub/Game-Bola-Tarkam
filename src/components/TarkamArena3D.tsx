@@ -64,7 +64,7 @@ import {
   moveKickoffOpponentOutsideCircle,
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
-import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, resolvePenaltyAttempt } from '../lib/setPieceRules';
+import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -409,8 +409,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     setPenaltyScore(nextScore);
     setPenaltyTurn(nextTurn);
     setPenaltyShotDirection(null);
-    const attemptsEach = Math.floor(nextTurn / 2);
-    if (nextTurn % 2 === 0 && attemptsEach >= 5 && nextScore[0] !== nextScore[1]) {
+    if (isPenaltyShootoutDecided(nextScore, nextTurn)) {
       setPhase('ENDED');
       setBannerText('ADU PENALTI SELESAI');
       setBannerSub(nextScore[0] > nextScore[1] ? `${teamInfo.names[0]} MENANG ADU PENALTI` : `${teamInfo.names[1]} MENANG ADU PENALTI`);
