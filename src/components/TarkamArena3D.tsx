@@ -361,6 +361,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
   const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, lastScorer: '' });
+  const teamInfo = teamNames ? { names: teamNames, codes: ['HOME', 'AWAY'] as [string, string] } : TEAM_PRESETS[teamPreset];
   const matchReportedRef = useRef(false);
   useEffect(() => {
     if (phase === 'MENU' || phase === 'KICKOFF') matchReportedRef.current = false;
@@ -529,7 +530,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
     if (shotLabelRef.current) shotLabelRef.current.textContent = pct > 0 ? `${pct}%` : 'TEMBAK';
   };
 
-  const teamInfo = teamNames ? { names: teamNames, codes: ['HOME', 'AWAY'] as [string, string] } : TEAM_PRESETS[teamPreset];
 
   const flagsRef = useRef({
     phase: 'MENU' as MatchPhase,
