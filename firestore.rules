@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isParticipant(data) {
+      return signedIn()
+        && (data.playerAId == request.auth.uid
+          || data.playerBId == request.auth.uid);
+    }
+
+    // Player identity and competitive rating are server-managed.
+    // Clients may read only their own private player record.
+    match /players/{playerId} {
+      allow get: if signedIn() && request.auth.uid == playerId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Public-to-authenticated leaderboard projection. All writes are trusted
+    // backend-only so clients cannot forge ratings, wins, or ranking positions.
+    match /leaderboard/{playerId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if false;
+    }
+
+    // Match records are readable only by their two participants.
+    // Match creation, score verification, and settlement are backend-only.
+    match /rankedMatches/{matchId} {
+      allow get, list: if isParticipant(resource.data);
+      allow create, update, delete: if false;
+    }
+
+    // Queue documents are keyed by Firebase UID. Clients can inspect only
+    // their own queue status; only trusted matchmaking workers can mutate it.
+    match /rankedQueue/{playerId} {
+      allow get: if signedIn() && request.auth.uid == playerId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Season metadata is published by trusted administration only.
+    match /seasons/{seasonId} {
+      allow get, list: if signedIn();
+      allow create, update, delete: if false;
+    }
+
+    // Default deny: newly added collections are not accidentally exposed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
