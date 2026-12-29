@@ -4507,11 +4507,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dx = b.pos.x - a.pos.x;
               const dz = b.pos.z - a.pos.z;
               const dSq = dx * dx + dz * dz;
-              if (dSq > 0.0001 && dSq < minSepSq) {
+              if (dSq < minSepSq) {
                 const d = Math.sqrt(dSq);
                 const push = (minSep - d) * 0.5;
-                const nx = dx / d;
-                const nz = dz / d;
+                // Exact overlap has no usable separation vector. Use a stable pair-based
+                // fallback so the players are pushed apart instead of remaining stacked.
+                const invD = d > 0.01 ? 1 / d : 0;
+                const nx = d > 0.01 ? dx * invD : ((i + j) % 2 === 0 ? 1 : -1);
+                const nz = d > 0.01 ? dz * invD : 0;
                 a.pos.x = THREE.MathUtils.clamp(a.pos.x - nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
                 a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
                 b.pos.x = THREE.MathUtils.clamp(b.pos.x + nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
