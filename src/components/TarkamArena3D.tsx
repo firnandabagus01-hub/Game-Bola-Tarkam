@@ -243,7 +243,7 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
 export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
 
 export type TrainingDrill = 'passing' | 'shooting' | 'dribbling';
-export type CareerPlayerConfig = { name:string; rating:number };
+export type CareerPlayerConfig = { name:string; role:string; rating:number };
 
 export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[] } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -1537,7 +1537,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const roster = TEAM_ROSTERS[teamId];
         for (let i = 0; i < forms.length; i++) {
           const f = forms[i];
-          const careerMember = teamId === 0 ? careerSquad?.[i] : undefined;
+          const careerRole = ({ KEEPER: 'Kiper', DEFENDER: 'Bek', MIDFIELDER: 'Gelandang', WINGER: 'Sayap', STRIKER: 'Penyerang' } as const)[f.role];
+          const careerMember = teamId === 0 ? (careerSquad?.find(member => member.role === careerRole) ?? careerSquad?.[i]) : undefined;
           const app = careerMember ? { ...roster[i % roster.length], name: careerMember.name, number: String(i + 1) } : roster[i % roster.length];
           const attributeScale = careerMember ? THREE.MathUtils.clamp(careerMember.rating / 70, 0.75, 1.35) : 1;
           const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
