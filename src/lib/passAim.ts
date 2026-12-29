@@ -1,10 +1,32 @@
 /** Convert a screen swipe into the pitch X/Z ground plane. */
 export interface PitchPassAim { x: number; z: number }
 
-export const screenSwipeToPitchAim = (deltaX: number, deltaY: number): PitchPassAim => {
-  const length = Math.hypot(deltaX, deltaY);
+/** Horizontal components of the camera's screen-right and screen-up axes. */
+export interface PitchCameraBasis {
+  rightX: number;
+  rightZ: number;
+  upX: number;
+  upZ: number;
+}
+
+export const screenSwipeToPitchAim = (
+  deltaX: number,
+  deltaY: number,
+  cameraBasis?: PitchCameraBasis | null,
+): PitchPassAim => {
+  if (![deltaX, deltaY].every(Number.isFinite)) return { x: 0, z: 0 };
+  let x = deltaX;
+  let z = deltaY;
+  if (cameraBasis && Object.values(cameraBasis).every(Number.isFinite)) {
+    // A screen-up swipe follows the camera's up vector, not a fixed world -Z.
+    // Project both screen axes onto the pitch so orbiting the camera never
+    // silently rotates a deliberate pass or shot away from the player's gesture.
+    x = cameraBasis.rightX * deltaX - cameraBasis.upX * deltaY;
+    z = cameraBasis.rightZ * deltaX - cameraBasis.upZ * deltaY;
+  }
+  const length = Math.hypot(x, z);
   if (length <= 0.001) return { x: 0, z: 0 };
-  return { x: deltaX / length, z: deltaY / length };
+  return { x: x / length, z: z / length };
 };
 
 
