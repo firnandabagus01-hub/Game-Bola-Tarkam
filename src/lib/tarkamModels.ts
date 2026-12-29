@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   createFabricTexture,
+  createFabricBumpTexture,
   createJerseyBackTexture,
   createJerseyFrontTexture,
   createKidFaceTexture,
@@ -282,10 +283,12 @@ export function buildPlayerModel(
   const shortsTex = createFabricTexture(shortsHex, 2);
   const faceTex = createKidFaceTexture(appearance.skinHex, appearance.mood);
 
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: fabricTex, roughness: 0.88, metalness: 0.02 });
-  const jerseyFrontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.86 });
-  const jerseyBackMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.86 });
-  const shortsMat = new THREE.MeshStandardMaterial({ map: shortsTex, roughness: 0.92 });
+  const jerseyBump = createFabricBumpTexture(teamId === 0 ? 0 : 1);
+  const shortsBump = createFabricBumpTexture(2);
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: fabricTex, bumpMap: jerseyBump, bumpScale: 0.028, roughness: 0.88, metalness: 0.02 });
+  const jerseyFrontMat = new THREE.MeshStandardMaterial({ map: frontTex, bumpMap: jerseyBump, bumpScale: 0.018, roughness: 0.86 });
+  const jerseyBackMat = new THREE.MeshStandardMaterial({ map: backTex, bumpMap: jerseyBump, bumpScale: 0.018, roughness: 0.86 });
+  const shortsMat = new THREE.MeshStandardMaterial({ map: shortsTex, bumpMap: shortsBump, bumpScale: 0.024, roughness: 0.92 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(stripeHex).getHex(), roughness: 0.68 });
   const skinMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(appearance.skinHex).getHex(), roughness: 0.68 });
   const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62 });
