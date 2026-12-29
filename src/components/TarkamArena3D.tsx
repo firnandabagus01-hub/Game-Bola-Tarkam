@@ -48,6 +48,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
+import { canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -4257,8 +4258,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               !(ball.lockTimer > 0 && ball.lastOwner === p)
             ) {
               const bd = Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
-              const trapDist = isIntendedRecv ? Math.min(1.02, DRIBBLE_MAGNET_DIST * 0.72) : Math.min(0.76, DRIBBLE_MAGNET_DIST * 0.54);
-              if (!ball.owner && bd <= trapDist) {
+              const facingBallDot = bd > 0.001
+                ? p.facing.x * ((ball.pos.x - p.pos.x) / bd) + p.facing.z * ((ball.pos.z - p.pos.z) / bd)
+                : 1;
+              const trapDist = getBallTrapRadius(isIntendedRecv, passStillFast);
+              // Fast passes are intercepted only by the committed receiver or a player
+              // who has actually turned toward and can read the incoming ball.
+              if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
                 ball.owner = p;
                 ball.lastOwner = p;
                 ball.passer = null;
@@ -4337,7 +4343,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const highReach = p.gkDiveHeight;
               targetRotZ = -p.gkDiveDir * (0.24 + extension * (1.08 - highReach * 0.22));
               targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
-              targetY = p.restY + extension * (0.06 + highReach * 0.16);
+              // Keep the keeper's torso low through the dive; arm reach supplies the save height, not a floating root.
+              targetY = p.restY - extension * (0.045 + highReach * 0.025);
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
               // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
@@ -4417,7 +4424,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const reach = 0.35 + extension * (0.75 + highReach * 0.42);
               p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * (0.88 - highReach * 0.16));
               p.visual.bodyTilt.rotation.x = -0.12 - extension * (0.28 - highReach * 0.12);
-              p.visual.bodyTilt.position.y = extension * (0.06 + highReach * 0.16);
+              // Lower the body into the dive instead of lifting the whole keeper off the pitch.
+              p.visual.bodyTilt.position.y = -extension * (0.035 + highReach * 0.015);
               p.visual.armL.rotation.z = -reach;
               p.visual.armR.rotation.z = -reach * (0.72 + highReach * 0.12);
               p.visual.armL.rotation.x = -0.28 - extension * (0.34 + highReach * 0.18);
