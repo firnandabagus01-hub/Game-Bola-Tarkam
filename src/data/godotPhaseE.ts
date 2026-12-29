@@ -42,7 +42,7 @@ export const GODOT_PHASE_E_README = `# Fase E — Profil Performa Android (Godot
 
 ## Profil dasar perangkat Android menengah
 
-Paket menyediakan `config/mobile-performance-settings.cfg`. Salin bagian-bagian setting tersebut ke `project.godot` proyek Godot yang sebenarnya. Jangan mengganti seluruh `project.godot`, karena nama aplikasi, autoload, input map, main scene, dan pengaturan proyek lain harus tetap dipertahankan.
+Paket menyediakan config/mobile-performance-settings.cfg. Salin bagian-bagian setting tersebut ke project.godot proyek Godot yang sebenarnya. Jangan mengganti seluruh project.godot, karena nama aplikasi, autoload, input map, main scene, dan pengaturan proyek lain harus tetap dipertahankan.
 
 Profil ini menetapkan:
 - Renderer Mobile, bukan Forward+.
@@ -58,12 +58,12 @@ Batas 60 FPS adalah target/cap, bukan jaminan perangkat mampu mempertahankan 60 
 1. Gunakan Godot 4.3 stable dan pasang export templates versi yang sama.
 2. Pasang Android SDK command-line tools, platform-tools, build-tools, Android platform, JDK 17, dan Gradle sesuai matriks kompatibilitas Godot 4.3.
 3. Atur lokasi SDK/JDK di Editor Settings → Export → Android. Jangan menyimpan path lokal mesin ke repository.
-4. Pada Export → Android, aktifkan hanya ABI `arm64-v8a` untuk target perangkat 64-bit.
+4. Pada Export → Android, aktifkan hanya ABI arm64-v8a untuk target perangkat 64-bit.
 5. Kunci orientasi ke Landscape dan pastikan package identifier resmi ditetapkan pemilik proyek sebelum rilis.
 6. Buat release keystore di luar repository. Jangan commit keystore, password, SDK credentials, atau signing secrets.
 7. Debug APK dan release AAB baru boleh dibuat setelah scene Main, aset, integrasi kontrol, dan validasi Android selesai.
 
 ## Status yang belum diklaim selesai
 
-Paket saat ini masih berupa skrip/resource dan blueprint; scene pertandingan lengkap `Main.tscn` beserta seluruh scene gameplay belum tersedia sebagai proyek Godot mandiri. Profil ini dapat diterapkan ke proyek Godot yang sudah disusun, tetapi belum menjadikan bundle dapat langsung diekspor atau dimainkan. Validasi CI hanya memeriksa setting profile dan parser/headless smoke test; pengukuran FPS, panas, baterai, kualitas visual, dan audio wajib dilakukan pada perangkat Android nyata.
-`
+Paket saat ini masih berupa skrip/resource dan blueprint; scene pertandingan lengkap Main.tscn beserta seluruh scene gameplay belum tersedia sebagai proyek Godot mandiri. Profil ini dapat diterapkan ke proyek Godot yang sudah disusun, tetapi belum menjadikan bundle dapat langsung diekspor atau dimainkan. Validasi CI hanya memeriksa setting profile dan parser/headless smoke test; pengukuran FPS, panas, baterai, kualitas visual, dan audio wajib dilakukan pada perangkat Android nyata.
+`;
