@@ -71,6 +71,15 @@ export function createRankedRouter(
     }
   });
 
+  router.get('/queue', async (_req, res) => {
+    try {
+      const state = await service.queueState(getRankedPrincipal(res));
+      res.status(200).json(state);
+    } catch {
+      res.status(500).json({ error: 'Ranked queue status is temporarily unavailable.' });
+    }
+  });
+
   router.delete('/queue', async (_req, res) => {
     try {
       const cancelled = await service.cancel(getRankedPrincipal(res));

@@ -140,6 +140,29 @@ test('enqueues once and preserves existing queue ticket on retry', async () => {
   assert.equal(db.read('rankedQueue', 'p1')?.queuedAt, 1000);
 });
 
+test('reads queued, matched, and absent queue states from the authenticated player document', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedQueue', 'queued-player', {
+    playerId: 'queued-player', status: 'queued', mode: 'ranked-1v1',
+    ticketId: 'ranked:queued-player', rating: 1300, region: 'asia', queuedAt: 12_000,
+  });
+  db.seed('rankedQueue', 'matched-player', {
+    playerId: 'matched-player', status: 'matched', mode: 'ranked-1v1',
+    matchId: 'trusted-match-123', matchedAt: 13_000,
+  });
+  const repository = new FirestoreRankedRepository(db);
+  assert.deepEqual(await repository.loadQueueState('queued-player'), {
+    status: 'queued', playerId: 'queued-player', rating: 1300,
+    region: 'asia', queuedAt: 12_000, mode: 'ranked-1v1',
+  });
+  assert.deepEqual(await repository.loadQueueState('matched-player'), {
+    status: 'matched', playerId: 'matched-player',
+    matchId: 'trusted-match-123', matchedAt: 13_000, mode: 'ranked-1v1',
+  });
+  assert.deepEqual(await repository.loadQueueState('absent-player'), { status: 'not_queued' });
+  await assert.rejects(repository.loadQueueState(''), /player ID/);
+});
+
 test('cancels only an active queued ticket', async () => {
   const db = new MemoryFirestore();
   db.seed('rankedQueue', 'queued', { status: 'queued' });

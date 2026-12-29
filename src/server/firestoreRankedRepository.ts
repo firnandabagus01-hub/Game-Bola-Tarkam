@@ -3,6 +3,7 @@ import { settleVerifiedRankedMatch, type RankedMatchSettlement } from '../lib/ra
 import type {
   RankedPlayerProfile,
   RankedQueueTicket,
+  RankedQueueState,
   RankedServiceDependencies,
 } from '../lib/rankedService';
 
@@ -106,6 +107,7 @@ export class FirestoreRankedRepository {
     loadProfile: (uid) => this.loadProfile(uid),
     enqueueIfAbsent: (ticket) => this.enqueueIfAbsent(ticket),
     removeByPlayerId: (uid) => this.removeByPlayerId(uid),
+    loadQueueState: (uid) => this.loadQueueState(uid),
     claimPairAndCreateMatch: (now) => this.claimPairAndCreateMatch(now),
   };
 
@@ -139,6 +141,48 @@ export class FirestoreRankedRepository {
         status: 'queued',
       });
       return ticket;
+    });
+  }
+
+  async loadQueueState(playerId: string): Promise<RankedQueueState> {
+    if (!playerId.trim()) throw new TypeError('A player ID is required.');
+    const reference = this.firestore.collection('rankedQueue').doc(playerId);
+    return this.firestore.runTransaction(async (transaction) => {
+      const current = await transaction.get(reference);
+      if (!current.exists) return { status: 'not_queued' };
+      const data = current.data();
+      if (!data || data.playerId !== playerId || data.mode !== 'ranked-1v1') {
+        throw new Error('Stored ranked queue state is malformed.');
+      }
+      if (data.status === 'queued') {
+        if (
+          !Number.isInteger(data.rating) || Number(data.rating) < 100 || Number(data.rating) > 3000 ||
+          typeof data.region !== 'string' || !data.region.trim() ||
+          !Number.isSafeInteger(data.queuedAt) || Number(data.queuedAt) <= 0
+        ) throw new Error('Stored ranked queue ticket is malformed.');
+        return {
+          status: 'queued',
+          playerId,
+          rating: Number(data.rating),
+          region: data.region,
+          queuedAt: Number(data.queuedAt),
+          mode: 'ranked-1v1',
+        };
+      }
+      if (data.status === 'matched') {
+        if (
+          typeof data.matchId !== 'string' || data.matchId.trim().length < 8 ||
+          !Number.isSafeInteger(data.matchedAt) || Number(data.matchedAt) <= 0
+        ) throw new Error('Stored ranked match claim is malformed.');
+        return {
+          status: 'matched',
+          playerId,
+          matchId: data.matchId,
+          matchedAt: Number(data.matchedAt),
+          mode: 'ranked-1v1',
+        };
+      }
+      throw new Error('Stored ranked queue status is unsupported.');
     });
   }
 
