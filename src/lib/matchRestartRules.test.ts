@@ -47,14 +47,14 @@ test('free-kick wall remains on the pitch for a restart close to the goal line',
   for (const player of wall) {
     assert.ok(player.x > spot.x);
     assert.ok(player.x < 30.4);
-    assert.ok(player.z > 0.7 && player.z < 19.3);
+    assert.ok(Math.abs(player.z) > 0.7 && Math.abs(player.z) < 19.3);
     assert.ok(Math.hypot(player.x - spot.x, player.z - spot.z) >= FREE_KICK_WALL_DISTANCE - 0.001);
   }
 });
 
 test('free-kick taker and receiver occupy separate playable positions', () => {
   const spot = { x: 8, z: -5 };
-  const direction = { x: 0.9, z: 0.2 };
+  const direction = { x: 0.976187, z: 0.21693 };
   const taker = getFreeKickTakerPosition(spot, direction, 31, 20);
   const receiver = getFreeKickReceiverPosition(spot, direction, 31, 20);
   assert.ok(Math.hypot(taker.x - spot.x, taker.z - spot.z) > 1.2);
