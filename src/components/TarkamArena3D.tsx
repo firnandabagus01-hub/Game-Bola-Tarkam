@@ -80,7 +80,7 @@ const PRESS_STEAL_REACH = 1.52;
 
 type Role = 'KEEPER' | 'DEFENDER' | 'MIDFIELDER' | 'WINGER' | 'STRIKER';
 type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
-type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'ENDED';
+type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'PENALTIES' | 'ENDED';
 type TimeOfDay = 'maghrib' | 'sore' | 'siang';
 type TeamPreset = 'kampung' | 'rt';
 type CamPreset = 'total' | 'broadcast' | 'isometric' | 'pro';
@@ -240,17 +240,19 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
   }
 }
 
-export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
+export interface ArenaMatchResult { score: [number, number]; penalties?: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
 
 export type TrainingDrill = 'passing' | 'shooting' | 'dribbling';
 export type CareerPlayerConfig = { name:string; role:string; rating:number };
 
-export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad, derbyMode }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[]; derbyMode?: boolean } = {}) {
+export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad, derbyMode, knockoutMode }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[]; derbyMode?: boolean; knockoutMode?: boolean } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
   const [phase, setPhase] = useState<MatchPhase>('MENU');
   const [score, setScore] = useState<[number, number]>([0, 0]);
+  const [penaltyScore, setPenaltyScore] = useState<[number, number]>([0, 0]);
+  const [penaltyTurn, setPenaltyTurn] = useState(0);
   const [bannerText, setBannerText] = useState('');
   const [bannerSub, setBannerSub] = useState('');
   const [paused, setPaused] = useState(false);
@@ -371,9 +373,29 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     if (phase === 'MENU' || phase === 'KICKOFF') matchReportedRef.current = false;
     if (phase === 'ENDED' && !matchReportedRef.current) {
       matchReportedRef.current = true;
-      onMatchComplete?.({ score: [...score] as [number, number], stats: { ...stats }, teamNames: [...teamInfo.names] as [string, string], playedAt: new Date().toISOString() });
+      onMatchComplete?.({ score: [...score] as [number, number], ...(knockoutMode && score[0] === score[1] ? { penalties: [...penaltyScore] as [number, number] } : {}), stats: { ...stats }, teamNames: [...teamInfo.names] as [string, string], playedAt: new Date().toISOString() });
     }
-  }, [phase, score, stats, teamInfo.names, onMatchComplete]);
+  }, [phase, score, penaltyScore, knockoutMode, stats, teamInfo.names, onMatchComplete]);
+
+  const resolvePenalty = (direction:number) => {
+    if (phase !== 'PENALTIES') return;
+    const team = penaltyTurn % 2 === 0 ? 0 : 1;
+    const scored = team === 0
+      ? Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12
+      : Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12;
+    const nextScore: [number,number] = [...penaltyScore];
+    if (scored) nextScore[team] += 1;
+    const nextTurn = penaltyTurn + 1;
+    setPenaltyScore(nextScore);
+    setPenaltyTurn(nextTurn);
+    const attemptsEach = Math.floor(nextTurn / 2);
+    if (nextTurn % 2 === 0 && attemptsEach >= 5 && nextScore[0] !== nextScore[1]) {
+      setPhase('ENDED');
+      setBannerText('ADU PENALTI SELESAI');
+      setBannerSub(nextScore[0] > nextScore[1] ? `${teamInfo.names[0]} MENANG ADU PENALTI` : `${teamInfo.names[1]} MENANG ADU PENALTI`);
+      emitCommentary('fulltime');
+    }
+  };
 
   // Direct DOM refs for 60fps stutter-free gauges, joystick, possession clusters, commentator & mini-radar (zero React reconciliation!)
   const staminaFillRef = useRef<HTMLDivElement>(null);
@@ -1785,6 +1807,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         rebuildSquads(flagsRef.current.format, flagsRef.current.teamPreset);
       }
       curScore = [0, 0];
+      setPenaltyScore([0, 0]);
+      setPenaltyTurn(0);
       lastGoalTeam = -1;
       lastGoalScorer = null;
       currentHalf = 1;
@@ -3118,22 +3142,32 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             tarkamAudio.playWhistle(false);
             emitCommentary('halftime');
           } else if (curTimeLeft <= 0) {
-            curPhase = 'ENDED';
             ball.owner = null;
             clearPendingActions();
-            setPhase('ENDED');
             setStats({ ...matchStats });
             const names = teamInfo.names;
-            setBannerText(flagsRef.current.timeOfDay === 'maghrib' ? 'WAKTU MAGHRIB!' : 'PELUIT PANJANG!');
-            setBannerSub(
-              curScore[0] > curScore[1]
-                ? `${names[0]} MENANG`
-                : curScore[1] > curScore[0]
-                  ? `${names[1]} MENANG`
-                  : 'PERTANDINGAN SERI'
-            );
-            tarkamAudio.playWhistle(true);
-            emitCommentary('fulltime');
+            if (knockoutMode && curScore[0] === curScore[1]) {
+              curPhase = 'PENALTIES';
+              setPenaltyScore([0, 0]);
+              setPenaltyTurn(0);
+              setPhase('PENALTIES');
+              setBannerText('ADU PENALTI');
+              setBannerSub('Tentukan arah tendangan dan tebakan kiper!');
+              tarkamAudio.playWhistle(true);
+            } else {
+              curPhase = 'ENDED';
+              setPhase('ENDED');
+              setBannerText(flagsRef.current.timeOfDay === 'maghrib' ? 'WAKTU MAGHRIB!' : 'PELUIT PANJANG!');
+              setBannerSub(
+                curScore[0] > curScore[1]
+                  ? `${names[0]} MENANG`
+                  : curScore[1] > curScore[0]
+                    ? `${names[1]} MENANG`
+                    : 'PERTANDINGAN SERI'
+              );
+              tarkamAudio.playWhistle(true);
+              emitCommentary('fulltime');
+            }
           }
 
           const movementKeys = inputRef.current.keys;
@@ -5236,6 +5270,22 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? trainingDrill ? 'Latihan singkat · 90 detik · tanpa jeda babak' : `Aturan: Kickoff · Gol · Lemparan · Corner · Tendangan Gawang · ${timeOfDay === 'maghrib' ? 'Selesai Maghrib' : `${matchDuration} dtk`}`
                 : 'Memuat karakter 3D...'}
             </p>
+          </div>
+        </div>
+      )}
+
+      {phase === 'PENALTIES' && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#F2C14E]/60 bg-[#171310] p-5 text-center shadow-2xl">
+            <p className="text-xs font-black uppercase tracking-[.25em] text-[#F2C14E]">ADU PENALTI · SUDDEN DEATH JIKA SERI</p>
+            <h2 className="mt-2 text-2xl font-black">Pilih Arah</h2>
+            <p className="mt-2 text-sm text-[#D6C9B9]">{penaltyTurn%2===0?teamInfo.names[0]+' mengambil tendangan':'Tebak arah tendangan '+teamInfo.names[1]}</p>
+            <p className="mt-3 font-mono text-3xl font-black text-white">{penaltyScore[0]} – {penaltyScore[1]}</p>
+            <p className="mt-1 text-xs text-[#A89F94]">Tendangan ke-{Math.floor(penaltyTurn/2)+1} untuk masing-masing tim</p>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              {(['KIRI','TENGAH','KANAN'] as const).map((label,index)=><button key={label} onClick={()=>resolvePenalty(index)} className="rounded-lg border border-[#725044] bg-[#2A2119] px-3 py-4 text-sm font-black text-white hover:border-[#F2C14E]">{label}</button>)}
+            </div>
+            <p className="mt-3 text-[11px] text-[#A89F94]">Lima penendang per tim. Jika skor tetap sama, adu penalti berlanjut satu pasang tendangan.</p>
           </div>
         </div>
       )}
