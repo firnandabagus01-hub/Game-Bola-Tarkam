@@ -2173,7 +2173,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ);
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
-          const coneBonus = align >= minConeCos ? 0.9 : -0.5;
+          const coneBonus = isPassTargetInAimCone(align, forThrough) ? 0.9 : -0.5;
           const openPenalty = laneBlocked ? -0.45 : 0.35;
           const pressureBonus = Math.min(6, minOppDist) * 0.12;
           const sc = align * 2.4 + forwardBonus + coneBonus + openPenalty + pressureBonus - dist / 34;
@@ -2183,7 +2183,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           }
         } else {
           const blockedPenalty = laneBlocked ? -0.85 : 0.42;
-          const coneBonus = align >= minConeCos ? 1.15 : -0.65;
+          const coneBonus = isPassTargetInAimCone(align, forThrough) ? 1.15 : -0.65;
           const distBonus = dist >= 3.8 && dist <= 18.5 ? 0.55 : -dist / 36;
           const keeperPenalty = m.role === 'KEEPER' ? -1.45 : 0;
           const pressureBonus = Math.min(6, minOppDist) * 0.1;
