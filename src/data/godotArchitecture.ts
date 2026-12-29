@@ -87,20 +87,20 @@ export const RES_FOLDER_TREE: ResNode = {
           name: 'Pitch.tscn',
           path: 'res://scenes/Pitch.tscn',
           type: 'scene',
-          description: 'Lapangan tanah merah + garis kapur + gawang bambu ikat tali + kebun bambu lebat & rumah kampung (inspirasi Sepak Bola di Kebun Bambu 3D).',
+          description: 'Lapangan dasar tanah, collision floor, trigger gol kedua sisi, dan side/end bounds. Dekorasi kampung dan detail gawang belum ditambahkan.',
         },
         {
           name: 'Player.tscn',
           path: 'res://scenes/Player.tscn',
           type: 'scene',
-          description: 'Karakter pemain CharacterBody3D dengan capsule collider, DribbleAnchor, RingAktif, dan SkillRing child.',
+          description: 'Prefab CharacterBody3D dengan capsule collider, VisualRoot prosedural, DribbleAnchor, ActiveRing, StunIndicator, SkillRing, dan AnimationDriver.'
           linkedScriptId: 'player_controller',
         },
         {
           name: 'Ball.tscn',
           path: 'res://scenes/Ball.tscn',
           type: 'scene',
-          description: 'Bola RigidBody3D dengan SphereShape3D (r=0.28m), PhysicsMaterial bounce, dan ContactShadow decal.',
+          description: 'Bola RigidBody3D dengan SphereShape3D (r=0.28m), SphereMesh, dan PhysicsMaterial bounce.'
           linkedScriptId: 'ball_controller',
         },
         {
@@ -117,6 +117,7 @@ export const RES_FOLDER_TREE: ResNode = {
           description: 'Karakter kampung low-poly prosedural dengan jersey Manggis/Salak dan klip animasi bawaan.',
           linkedScriptId: 'procedural_tarkam_player',
         },
+        { name: 'Main.tscn', path: 'res://scenes/Main.tscn', type: 'scene', description: 'Scene pertandingan utama yang menghubungkan lapangan, bola, pemain, kamera, HUD, audio pool, dan MatchController.' },
       ],
     },
     {
