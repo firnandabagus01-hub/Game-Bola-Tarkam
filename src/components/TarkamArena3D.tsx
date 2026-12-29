@@ -2974,7 +2974,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       setBannerText(title);
       const who = `${taker.kidName} #${taker.number} → ${receiver.kidName} #${receiver.number}`;
       setBannerSub(
-        outKind === 'THROW_IN' && team === 0 ? `${who} · Tekan OPER` : outKind === 'THROW_IN' ? who : sub
+        outKind === 'PENALTY' && team === 0
+          ? `${who} · Tahan TEMBAK untuk menendang`
+          : outKind === 'THROW_IN' && team === 0
+            ? `${who} · Tekan OPER`
+            : outKind === 'THROW_IN' ? who : sub
       );
       tarkamAudio.playWhistle(false);
       emitCommentary(
