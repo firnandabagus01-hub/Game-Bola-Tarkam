@@ -411,13 +411,13 @@ export const GODOT_PHASE_D_README = `# Fase D — Visual, Animasi & Audio Tarkam
 
 ## Penggerak animasi pemain
 
-1. Impor model karakter glTF/GLB yang memiliki node AnimationPlayer.
+1. Tambahkan scene res://scenes/PlayerVisual.tscn sebagai child VisualRoot pada PlayerController. Scene ini menyediakan karakter kampung low-poly prosedural dengan warna jersey sesuai team_id serta klip Idle/Jog/Sprint/Kick/Skill.
 2. Tambahkan PlayerAnimationDriver.gd sebagai child PlayerController.
-3. Isi animation_player_path menuju AnimationPlayer pada model, atau biarkan kosong jika node dapat ditemukan dengan nama AnimationPlayer.
-4. Sesuaikan nama klip Idle, Jog, Sprint, Kick, dan Skill pada Inspector dengan nama klip dari model.
+3. Biarkan animation_player_path kosong agar driver menemukan AnimationPlayer pada PlayerVisual, atau isi path jika memakai model glTF/GLB sendiri.
+4. Jika memakai model glTF/GLB sendiri, sesuaikan nama klip Idle, Jog, Sprint, Kick, dan Skill pada Inspector.
 5. Assign node driver ke properti PlayerController.animation_driver.
 
-Driver membangun AnimationTree dengan BlendSpace1D untuk locomotion dan OneShot layer untuk tendangan/jurus. Jika model atau klip belum tersedia, driver memberi warning dan gameplay tetap berjalan tanpa crash.
+Driver membangun AnimationTree dengan BlendSpace1D untuk locomotion dan OneShot layer untuk tendangan/jurus. Model prosedural menjadi fallback siap pakai; model glTF/GLB tetap dapat menggantikannya.
 
 ## Audio pertandingan
 
