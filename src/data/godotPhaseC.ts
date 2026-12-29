@@ -66,6 +66,7 @@ func _build_hud() -> void:
 	_cooldown_bar = _make_bar("SkillCooldown")
 
 	_joystick_base = _make_panel("JoystickBase", Color(0.10, 0.09, 0.08, 0.48), 100)
+	_root.add_child(_joystick_base)
 	_joystick_knob = _make_panel("JoystickKnob", Color(0.92, 0.86, 0.75, 0.82), 100)
 	_joystick_base.add_child(_joystick_knob)
 
@@ -75,8 +76,15 @@ func _build_hud() -> void:
 	_add_action_button("pause", "Ⅱ", Color(0.12, 0.12, 0.12, 0.78))
 
 	_modal = _make_panel("MatchModal", Color(0.06, 0.055, 0.05, 0.96), 18)
+	_root.add_child(_modal)
 	_modal.visible = false
-	_modal_title = _make_label("ModalTitle", 24, HORIZONTAL_ALIGNMENT_CENTER)
+	_modal_title = Label.new()
+	_modal_title.name = "ModalTitle"
+	_modal_title.add_theme_font_size_override("font_size", 24)
+	_modal_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+	_modal_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_modal_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_modal_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_modal.add_child(_modal_title)
 	_resume_button = _make_panel("ResumeButton", Color(0.16, 0.43, 0.29, 1.0), 10)
 	_modal.add_child(_resume_button)
@@ -85,7 +93,7 @@ func _build_hud() -> void:
 	_modal.add_child(_rematch_button)
 	_add_panel_label(_rematch_button, "MAIN LAGI", 16)
 
-func _make_label(node_name: String, font_size: int, alignment: HorizontalAlignment) -> Label:
+func _make_label(node_name: String, font_size: int, alignment: int) -> Label:
 	var label := Label.new()
 	label.name = node_name
 	label.add_theme_font_size_override("font_size", font_size)
@@ -123,11 +131,11 @@ func _make_panel(node_name: String, color: Color, radius: int) -> Panel:
 	style.border_width_bottom = 1
 	style.border_color = Color(1.0, 0.91, 0.76, 0.28)
 	panel.add_theme_stylebox_override("panel", style)
-	_root.add_child(panel)
 	return panel
 
 func _add_action_button(button_id: String, caption: String, color: Color) -> void:
 	var panel := _make_panel("Button_" + button_id, color, 100)
+	_root.add_child(panel)
 	var label := Label.new()
 	label.text = caption
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -255,6 +263,7 @@ func _pointer_down(pointer_id: int, position: Vector2) -> void:
 		"rematch":
 			_paused = false
 			_match_finished = false
+			_resume_button.visible = true
 			pause_toggled.emit(false)
 			_show_modal("")
 			rematch_pressed.emit()
@@ -343,6 +352,7 @@ func show_match_end(winner_team: int) -> void:
 	_match_finished = true
 	_paused = true
 	_modal_title.text = "PERTANDINGAN SELESAI\\n" + ("SERI" if winner_team < 0 else ("MANGGIS MENANG" if winner_team == 0 else "SALAK MENANG"))
+	_resume_button.visible = false
 	_modal.visible = true
 	_modal.move_to_front()
 \`,
