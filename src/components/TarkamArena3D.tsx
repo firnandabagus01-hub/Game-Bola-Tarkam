@@ -3257,6 +3257,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             emitCommentary('kickoff');
           }
         } else if (curPhase === 'OUT_EVENT' && outEvent) {
+          if (inputRef.current.charging) {
+            inputRef.current.chargeTime = Math.min(SHOT_MAX_CHARGE, inputRef.current.chargeTime + dt);
+          }
           const ev = outEvent;
           ev.windup -= dt;
           stateTimer -= dt;
