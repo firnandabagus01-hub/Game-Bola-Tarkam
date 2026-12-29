@@ -4392,10 +4392,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               } else if (
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
-                restartContactGraceTimer <= 0 &&
-                tryWinBallByContact(p, ball.owner, dt)
+                restartContactGraceTimer <= 0
               ) {
-            }
+                tryWinBallByContact(p, ball.owner, dt);
+              }
           } else {
             p.vel.multiplyScalar(Math.exp(-9 * dt));
           }
