@@ -36,3 +36,25 @@ until Admin Auth verification and the server runtime identity are configured.
 The queue query is capped at 100 oldest tickets per transaction to bound
 transaction work. A production scheduler should call the matcher repeatedly
 and use operational metrics to detect sustained queue backlog.
+
+## Atomic match settlement
+
+The repository also exposes `settleMatch`, which is restricted to trusted
+server-side callers after an independent gameplay verifier has established the
+final score. It is not a client-facing score submission API.
+
+The settlement transaction:
+- Reads the match, the `rankedSettlements/{matchId}` idempotency record, both
+  player profiles, and both leaderboard rows before writing.
+- Rejects missing participants, non-settleable match states, and rating
+  snapshots that no longer match the trusted profiles.
+- Derives the outcome and Elo changes using `settleVerifiedRankedMatch`.
+- Writes the immutable settlement record, marks the match completed, updates
+  both player ratings/divisions, and updates both leaderboard rows together.
+- Returns the existing settlement on replay without applying rating or stat
+  changes a second time.
+
+The transaction prevents duplicate settlement writes, but it does not verify
+gameplay telemetry or decide whether a submitted score is truthful. That
+independent verifier and authenticated route are still required before
+production use.
