@@ -21,10 +21,10 @@ export function PhaseBView({ selectedScriptId, onSelectScript, onOpenArena }: Ph
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 shrink-0">
         <div className="space-y-1">
           <p className="text-xs text-[#A89F94]">
-            Fase B · {ALL_GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Siap tempel tanpa stub kosong
+            Fase B–C · {ALL_GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Core gameplay dan HUD Android
           </p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F3EFE8]">
-            Core Gameplay Scripts
+            Core Gameplay & Android HUD Scripts
           </h1>
         </div>
         <button
