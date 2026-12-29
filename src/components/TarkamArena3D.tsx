@@ -3337,8 +3337,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
             teamPressLine.visible = false;
             throughTargetRing.visible = false;
-            throwRecvTarget = ev.receiver;
-            throwRecvTimer = 0.95;
+            throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
+            throwRecvTimer = ev.kind === 'PENALTY' ? 0 : 0.95;
 
             if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' ? ev.taker : ev.receiver);
             outEvent = null;
