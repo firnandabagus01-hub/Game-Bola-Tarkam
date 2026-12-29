@@ -3918,6 +3918,8 @@ export function TarkamArena3D() {
                 ball.lockTimer = 0.34;
                 if (p.role === 'KEEPER') {
                   p.gkCatchTimer = 0.62;
+                  // Secure the catch before the keeper looks for a distribution pass.
+                  p.aiKickCd = Math.max(p.aiKickCd, 0.78);
                   p.gkDiveTimer = 0;
                   p.gkDiveDir = 0;
                   showActionToast('DITANGKAP!', '#74E3B0', 0.85);
