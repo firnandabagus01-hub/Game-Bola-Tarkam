@@ -5350,7 +5350,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     if (inputRef.current.charging) {
       if (flagsRef.current.phase === 'PLAYING' && !flagsRef.current.paused) {
         inputRef.current.pendingKick = true;
-        inputRef.current.shotMode = direction === 'up' ? 'chip' : direction === 'down' ? 'driven' : 'normal';
+        inputRef.current.shotMode = 'normal';
         inputRef.current.kickRatio = Math.min(1, inputRef.current.chargeTime / SHOT_MAX_CHARGE);
       }
       inputRef.current.charging = false;
@@ -5970,7 +5970,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               {/* TEROBOS (upper-left arc) */}
               <button
                 type="button"
-                title="Umpan terobosan (Q / U)"
+                title="Tap untuk umpan terobosan; geser untuk mengarahkan"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -5990,11 +5990,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     }
                   }
                   throughGestureRef.current = null;
-                  if (direction === 'left' || direction === 'right') inputRef.current.pendingPass = true;
-                  else {
-                    inputRef.current.pendingThrough = true;
-                    if (direction === 'up' || direction === 'down') inputRef.current.pendingThroughLob = true;
-                  }
+                  inputRef.current.pendingThrough = true;
                 }}
                 onPointerCancel={() => { throughGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
@@ -6042,7 +6038,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               {/* OPER (bottom-middle arc) */}
               <button
                 type="button"
-                title="OPER: tap = umpan terarah • ↑ lambung • ↓ one-two • ← crossing rendah • → arah umpan"
+                title="Tap untuk umpan pendek; geser ke arah rekan"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -6063,23 +6059,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   }
                   passGestureRef.current = null;
                   inputRef.current.pendingPass = true;
-                  if (direction === 'up') inputRef.current.pendingPassLob = true;
-                  if (direction === 'down') inputRef.current.pendingOneTwo = true;
-                  if (direction === 'left') inputRef.current.pendingLowCross = true;
                 }}
                 onPointerCancel={() => { passGestureRef.current = null; }}
                 className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 border-[#55C78E]/95 bg-[#112A1F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
               >
                 <Footprints className="w-5 h-5 text-[#74E3B0]" />
                 <span className="text-[10px] font-bold tracking-wide leading-none mt-0.5">OPER</span>
-                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">↑ LAMBUNG · ↓ 1-2</span>
-                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">← CROSS · → ARAH</span>
+                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">GESER = ARAH UMPAN</span>
               </button>
 
               {/* TEMBAK (primary large bottom-right, hold-to-charge) */}
               <button
                 type="button"
-                title="Tap/tahan: tembak normal • ↑ cungkil • ↓ mendatar • ←/→ arahkan"
+                title="Tahan untuk mengisi tenaga; geser untuk mengarahkan tembakan"
                 onPointerDown={startShotCharge}
                 onPointerUp={releaseShotCharge}
                 onPointerCancel={cancelShotCharge}
@@ -6094,8 +6086,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 <span ref={shotLabelRef} className="relative text-[11px] font-extrabold tracking-wide leading-none mt-1">
                   TEMBAK
                 </span>
-                <span className="relative text-[6px] font-semibold opacity-85 whitespace-nowrap">↑ CUNGKIL · ↓ DATAR</span>
-                <span className="relative text-[6px] font-semibold opacity-75">← / → ARAH</span>
+                <span className="relative text-[6px] font-semibold opacity-85 whitespace-nowrap">TAHAN = TENAGA</span>
+                <span className="relative text-[6px] font-semibold opacity-75">GESER = ARAH</span>
               </button>
             </div>
 
@@ -6304,7 +6296,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">OPER: tap untuk umpan terarah; ↑ lambung, ↓ one-two, ← crossing rendah, → arah umpan. TEMBAK: tap/tahan untuk tembakan normal; ↑ cungkil, ↓ mendatar, ←/→ arah tembakan. TEROBOS: geser ke ruang tujuan; atas/bawah = lambung. TEKAN: tahan untuk lari + pressing; geser kiri/kanan untuk match-up. GANTI: geser untuk memilih pemain. JURUS: tap memakai jurus khas karakter; geser untuk memilih jurus lain. GESER AREA LAPANGAN untuk memutar kamera 360°.</p>
+                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan. JURUS: tap = jurus khas, geser = pilih jurus lain. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
               </div>
             )}
           </div>
