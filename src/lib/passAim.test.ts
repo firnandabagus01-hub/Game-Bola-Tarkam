@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { screenSwipeToPitchAim } from './passAim';
 
 test('screen-right swipe maps to positive pitch X', () => {
-  assert.deepEqual(screenSwipeToPitchAim(100, 0), { x: 1, z: -0 });
+  assert.deepEqual(screenSwipeToPitchAim(100, 0), { x: 1, z: 0 });
 });
 
 test('screen-left swipe maps to negative pitch X', () => {
-  assert.deepEqual(screenSwipeToPitchAim(-100, 0), { x: -1, z: -0 });
+  assert.deepEqual(screenSwipeToPitchAim(-100, 0), { x: -1, z: 0 });
 });
 
 test('screen-up swipe maps toward the far negative-Z side', () => {
