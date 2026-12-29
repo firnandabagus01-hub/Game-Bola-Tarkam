@@ -4291,9 +4291,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               } else if (
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
-                ball.lockTimer <= 0 &&
-                bd <= 0.86 &&
-                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > -0.15
+                canChallengeForPossession(
+                  bd,
+                  p.facing.x * ((ball.owner.pos.x - p.pos.x) / Math.max(0.001, bd)) +
+                    p.facing.z * ((ball.owner.pos.z - p.pos.z) / Math.max(0.001, bd)),
+                  ball.lockTimer
+                )
               ) {
                 winBallCleanly(p, ball.owner, 3);
               }
