@@ -811,10 +811,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         }
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         setSprintVisual(true);
-      } else if (e.code.startsWith('Digit')) {
+      } else if (e.code.startsWith('Digit') && !e.repeat && curPh === 'PLAYING') {
         const idx = Number(e.code.replace('Digit', '')) - 1;
         if (idx >= 0 && idx < TARKAM_SKILLS.length) {
-          setSelectedSkill(TARKAM_SKILLS[idx].id);
+          inputRef.current.pendingSkillId = TARKAM_SKILLS[idx].id;
+          inputRef.current.pendingSkill = true;
         }
       }
     };
