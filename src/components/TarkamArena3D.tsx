@@ -70,6 +70,7 @@ import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShoo
 import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
+import { advancePlayerStamina } from '../lib/stamina';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -4497,11 +4498,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
             // Stamina is shared by human and AI players: repeated sprints have a visible cost,
             // while jogging/standing lets every player recover. Endurance changes recovery rate.
-            if (sprinting) {
-              p.stamina = Math.max(0, p.stamina - dt * (0.18 / p.attributes.endurance));
-            } else {
-              p.stamina = Math.min(1, p.stamina + dt * 0.105 * p.attributes.endurance);
-            }
+            p.stamina = advancePlayerStamina(p.stamina, sprinting, dt, p.attributes.endurance);
             const fatigueMult = 0.74 + p.stamina * 0.26;
             const speedMult = (ball.owner === p ? 0.9 : 1.0) * p.attributes.pace * fatigueMult;
             const chargeMult = p.isControlled && inputRef.current.charging ? 0.68 : 1.0;
