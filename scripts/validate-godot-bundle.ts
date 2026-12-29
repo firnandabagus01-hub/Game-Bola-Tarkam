@@ -37,6 +37,9 @@ function runGodot(label: string, args: string[]): void {
   if (/SCRIPT ERROR:|Parse Error:|Failed to load script|Assertion failed|ERROR:.*(?:parse|script|load)/i.test(output)) {
     throw new Error(`${label} reported a GDScript or resource-loading error`);
   }
+  if (label === 'TouchHUD headless scene smoke test' && !output.includes('MOBILE_PROFILE_OK')) {
+    throw new Error('Godot smoke scene did not confirm the Android mobile performance profile');
+  }
 }
 
 try {
