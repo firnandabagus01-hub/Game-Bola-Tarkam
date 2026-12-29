@@ -42,9 +42,9 @@ fields, queue tickets, match results, or leaderboard rows.
 
 ## Current safety boundary
 
-The API exposes authenticated profile provisioning and queue join/cancel only.
-It does not expose a matchmaking worker or score-submission/settlement route.
-Do not enable a public scheduler trigger until it has authenticated service-to-service access and operational monitoring. Ranked matches must not be treated as playable or settleable until a
+The API exposes authenticated profile provisioning and queue join/cancel. The Admin runtime also provides a bounded matchmaking worker for trusted server-side invocation; it is not mounted as a public HTTP route. Before any scheduler invokes it, the queue matcher re-reads candidate player profiles in the same Firestore transaction and requires `rankedEligible=true` plus exact rating/region agreement with the queue ticket. Stale or ineligible tickets are skipped and remain queued for cancellation or investigation.
+
+Do not enable a public scheduler trigger. Any future scheduler must use authenticated service-to-service access and operational monitoring. Ranked matches must not be treated as playable or settleable until a
 server-authoritative gameplay verifier, disconnect handling, and trusted
 settlement worker are implemented and tested. Keep every new profile
 `rankedEligible=false` until those checks are ready.
