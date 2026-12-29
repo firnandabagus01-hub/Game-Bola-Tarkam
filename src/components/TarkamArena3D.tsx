@@ -133,6 +133,7 @@ interface PlayerEntity {
   stealLeanTimer: number;
   gkDiveTimer: number;
   gkDiveDir: number;
+  gkDiveHeight: number;
   gkCatchTimer: number;
   headJumpTimer: number;
   aiState: AIState;
@@ -1547,6 +1548,7 @@ export function TarkamArena3D() {
             stealLeanTimer: 0,
             gkDiveTimer: 0,
             gkDiveDir: 0,
+            gkDiveHeight: 0,
             gkCatchTimer: 0,
             headJumpTimer: 0,
             aiState: f.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE',
@@ -1649,6 +1651,7 @@ export function TarkamArena3D() {
           p.stealLeanTimer = 0;
           p.gkDiveTimer = 0;
           p.gkDiveDir = 0;
+          p.gkDiveHeight = 0;
           p.gkCatchTimer = 0;
           p.aiKickCd = 0;
           p.skillCd = 0;
@@ -2506,6 +2509,7 @@ export function TarkamArena3D() {
         pl.stunTimer = 0;
         pl.gkDiveTimer = 0;
         pl.gkDiveDir = 0;
+        pl.gkDiveHeight = 0;
         pl.gkCatchTimer = 0;
         pl.biteTimer = 0;
         pl.knockback.set(0, 0, 0);
@@ -3489,6 +3493,7 @@ export function TarkamArena3D() {
                 if (diffD > 1.0 && diffD < GOAL_HALF_W && timeToLine < 0.72 && Math.random() < diveProb * dt * 10) {
                   p.gkDiveTimer = 0.42;
                   p.gkDiveDir = Math.sign(predZ - p.pos.z || 1);
+                  p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
                   spawnDust(p.pos.x, 0, p.pos.z, 3);
                 }
               }
@@ -3979,9 +3984,10 @@ export function TarkamArena3D() {
               // instead of holding one rigid sideways pose for the whole save.
               const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
               const extension = Math.sin(diveT * Math.PI);
-              targetRotZ = -p.gkDiveDir * (0.24 + extension * 1.08);
-              targetRotX = -0.08 - extension * 0.28;
-              targetY = p.restY + extension * 0.22;
+              const highReach = p.gkDiveHeight;
+              targetRotZ = -p.gkDiveDir * (0.24 + extension * (1.08 - highReach * 0.22));
+              targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
+              targetY = p.restY + extension * (0.12 + highReach * 0.32);
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
               // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
@@ -4048,16 +4054,17 @@ export function TarkamArena3D() {
               // folds into the landing. The pose is time-based, not a static tilt.
               const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
               const extension = Math.sin(diveT * Math.PI);
-              const reach = 0.35 + extension * 0.75;
-              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * 0.88);
-              p.visual.bodyTilt.rotation.x = -0.12 - extension * 0.28;
-              p.visual.bodyTilt.position.y = extension * 0.2;
+              const highReach = p.gkDiveHeight;
+              const reach = 0.35 + extension * (0.75 + highReach * 0.42);
+              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * (0.88 - highReach * 0.16));
+              p.visual.bodyTilt.rotation.x = -0.12 - extension * (0.28 - highReach * 0.12);
+              p.visual.bodyTilt.position.y = extension * (0.12 + highReach * 0.32);
               p.visual.armL.rotation.z = -reach;
-              p.visual.armR.rotation.z = -reach * 0.72;
-              p.visual.armL.rotation.x = -0.28 - extension * 0.34;
-              p.visual.armR.rotation.x = -0.2 - extension * 0.28;
-              p.visual.legL.rotation.x = extension * 0.48;
-              p.visual.legR.rotation.x = -extension * 0.34;
+              p.visual.armR.rotation.z = -reach * (0.72 + highReach * 0.12);
+              p.visual.armL.rotation.x = -0.28 - extension * (0.34 + highReach * 0.18);
+              p.visual.armR.rotation.x = -0.2 - extension * (0.28 + highReach * 0.16);
+              p.visual.legL.rotation.x = extension * (0.48 - highReach * 0.12);
+              p.visual.legR.rotation.x = -extension * (0.34 - highReach * 0.08);
             } else if (p.skillId) {
               const t = Math.min(1, p.skillTime / Math.max(0.1, p.skillDuration));
               const wave = Math.sin(t * Math.PI);
