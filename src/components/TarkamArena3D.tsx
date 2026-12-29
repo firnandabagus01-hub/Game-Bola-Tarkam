@@ -613,6 +613,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     passAimZ: 0,
     pendingThrough: false,
     pendingThroughLob: false,
+    pendingThroughAccurate: false,
+    throughMode: 'ground' as 'ground' | 'lob' | 'accurate',
     pendingSwitch: false,
     pendingTackle: false,
     pendingSkill: false,
@@ -633,6 +635,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const gamepadButtonsRef = useRef<boolean[]>([]);
   const passGestureRef = useRef<{ x: number; y: number } | null>(null);
   const throughGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const throughModeLabelRef = useRef<HTMLSpanElement>(null);
   const pressGestureRef = useRef<{ x: number; y: number } | null>(null);
   const switchGestureRef = useRef<{ x: number; y: number } | null>(null);
   const skillGestureRef = useRef<{ x: number; y: number } | null>(null);
@@ -657,7 +660,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     inp.passAimZ = 0;
     inp.pendingThrough = false;
     inp.pendingThroughLob = false;
+    inp.pendingThroughAccurate = false;
     inp.pendingSwitch = false;
+    passGestureRef.current = null;
+    throughGestureRef.current = null;
+    pressGestureRef.current = null;
+    switchGestureRef.current = null;
+    skillGestureRef.current = null;
     inp.pendingTackle = false;
     inp.pendingSkill = false;
     inp.pendingSkillId = null;
@@ -1483,6 +1492,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let actionToastTimer = 0;
     let passBufferTimer = 0;
     let passBufferType: 'ground' | 'through' = 'ground';
+    let passBufferThroughLob = false;
+    let passBufferThroughAccurate = false;
     let passBufferAimX = 0;
     let passBufferAimZ = 0;
     let switchGraceTimer = 0;
@@ -2423,7 +2434,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     // Real space-targeting through ball: picks safest left/right gap away from defenders, lofts when blocked!
-    const performThroughPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false) => {
+    const performThroughPass = (p: PlayerEntity, aimX?: number, aimZ?: number, forceLob = false, accurate = false) => {
       if (p.stunTimer > 0 || curPhase !== 'PLAYING') return;
       const attackDir = p.teamId === 0 ? 1 : -1;
       const canKickLoose = !ball.owner && ball.pos.y <= 1.65 && p.pos.distanceTo(ball.pos) < 2.45;
@@ -2441,7 +2452,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // Lead the receiver along the chosen pass direction, not always toward the goal.
         // This preserves deliberate diagonal/wide through-ball gestures.
         const leadDistance = bestMate
-          ? THREE.MathUtils.clamp(3.2 + bestMate.pos.distanceTo(p.pos) * 0.12, 3.2, 6.8)
+          ? accurate
+            ? THREE.MathUtils.clamp(1.25 + bestMate.pos.distanceTo(p.pos) * 0.045, 1.8, 3.2)
+            : THREE.MathUtils.clamp(3.2 + bestMate.pos.distanceTo(p.pos) * 0.12, 3.2, 6.8)
           : 9.0;
         let leadX = bestMate
           ? bestMate.pos.x + dirX * leadDistance + bestMate.vel.x * 0.38
@@ -2451,7 +2464,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           : p.pos.z + dirZ * leadDistance;
 
         // Evaluate center, left-shifted, and right-shifted lanes and pick maximum defender clearance!
-        if (bestMate) {
+        if (bestMate && !accurate) {
           const offsets = [0, 2.2, -2.2];
           let bestClear = -1;
           let chosenZ = leadZ;
@@ -2480,10 +2493,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         else toSpace.set(dirX, 0, dirZ);
 
         const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, tx, tz);
-        const loftThrough = forceLob || dist > 15.5 || blocked;
+        const loftThrough = forceLob || (!accurate && (dist > 15.5 || blocked));
         const thruSpd = loftThrough
           ? THREE.MathUtils.clamp(dist * 0.88 + 4.8, 11.2, 21.2)
-          : THREE.MathUtils.clamp(5.2 + dist * 1.08, 9.8, 21.4);
+          : accurate
+            ? THREE.MathUtils.clamp(7.0 + dist * 1.12, 10.5, 22.0)
+            : THREE.MathUtils.clamp(5.2 + dist * 1.08, 9.8, 21.4);
         const lift = loftThrough ? THREE.MathUtils.clamp(2.8 + dist * 0.13, 3.4, 5.5) : 0.2;
         const flightT = loftThrough
           ? THREE.MathUtils.clamp(dist / Math.max(7.2, thruSpd * 0.82), 0.22, 1.15)
@@ -3509,21 +3524,25 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
             if (inputRef.current.pendingThrough) {
               inputRef.current.pendingThrough = false;
-              const throughAsLob = inputRef.current.pendingThroughLob;
+              const throughAsLob = inputRef.current.pendingThroughLob || inputRef.current.throughMode === 'lob';
+              const throughAsAccurate = inputRef.current.pendingThroughAccurate || inputRef.current.throughMode === 'accurate';
               const gestureAimX = inputRef.current.passAimX;
               const gestureAimZ = inputRef.current.passAimZ;
               inputRef.current.passAimX = 0;
               inputRef.current.passAimZ = 0;
               inputRef.current.pendingThroughLob = false;
+              inputRef.current.pendingThroughAccurate = false;
               const dBall = activePlayer.pos.distanceTo(ball.pos);
               if (ball.owner === activePlayer || (!ball.owner && ball.pos.y <= 1.65 && dBall < 2.45)) {
                 passBufferTimer = 0;
                 const aimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
                 const aimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
-                performThroughPass(activePlayer, aimX, aimZ, throughAsLob);
+                performThroughPass(activePlayer, aimX, aimZ, throughAsLob, throughAsAccurate);
               } else if (!ball.owner && dBall < 4.6) {
                 passBufferTimer = 0.22;
                 passBufferType = 'through';
+                passBufferThroughLob = throughAsLob;
+                passBufferThroughAccurate = throughAsAccurate;
                 passBufferAimX = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimX : earlyInX;
                 passBufferAimZ = Math.hypot(gestureAimX, gestureAimZ) > 0.2 ? gestureAimZ : earlyInY;
               } else if (switchGraceTimer <= 0) {
@@ -3540,8 +3559,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const bx = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInX : passBufferAimX;
               const bz = Math.hypot(earlyInX, earlyInY) > 0.2 ? earlyInY : passBufferAimZ;
               passBufferTimer = 0;
-              if (bType === 'through') performThroughPass(activePlayer, bx, bz);
+              if (bType === 'through') performThroughPass(activePlayer, bx, bz, passBufferThroughLob, passBufferThroughAccurate);
               else performPass(activePlayer, bx, bz);
+              passBufferThroughLob = false;
+              passBufferThroughAccurate = false;
             }
             if (inputRef.current.pendingSwitch) {
               inputRef.current.pendingSwitch = false;
@@ -3738,6 +3759,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           p.skillCd = Math.max(0, p.skillCd - dt);
           p.tackleCd = Math.max(0, p.tackleCd - dt);
           p.stealRecovery = Math.max(0, p.stealRecovery - dt);
+
+          // Freeze the kickoff formation during the countdown. Previously the AI
+          // movement loop still ran in KICKOFF and immediately moved players away
+          // from the positions assigned by prepareKickoff().
+          if (curPhase === 'KICKOFF') {
+            p.vel.set(0, 0, 0);
+            p.knockback.set(0, 0, 0);
+            p.rootObj.position.copy(p.pos);
+            p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
+            p.stunGroup.visible = false;
+            updateLabelSprite(p);
+            continue;
+          }
 
           if (p.stunTimer > 0) {
             p.stunTimer -= dt;
@@ -6024,7 +6058,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               {/* TEROBOS (upper-left arc) */}
               <button
                 type="button"
-                title="Tap untuk umpan terobosan; geser untuk mengarahkan"
+                title="Pilih DATAR, LAMBUNG, atau AKURAT; geser hanya untuk menentukan arah"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
                   e.currentTarget.setPointerCapture(e.pointerId);
@@ -6043,14 +6077,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     }
                   }
                   throughGestureRef.current = null;
+                  inputRef.current.pendingThroughLob = inputRef.current.throughMode === 'lob';
+                  inputRef.current.pendingThroughAccurate = inputRef.current.throughMode === 'accurate';
                   inputRef.current.pendingThrough = true;
                 }}
-                onPointerCancel={() => { throughGestureRef.current = null; }}
+                onPointerCancel={() => { throughGestureRef.current = null; inputRef.current.passAimX = 0; inputRef.current.passAimZ = 0; }}
+                onLostPointerCapture={() => { throughGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
               >
                 <Send className="w-4 h-4 text-[#8FE0B9]" />
                 <span className="text-[8.5px] font-bold tracking-wide leading-none mt-0.5">TEROBOS</span>
+                <span ref={throughModeLabelRef} className="text-[6px] font-bold text-[#8FE0B9]">DATAR</span>
               </button>
+              <div className="absolute top-[116px] left-[8px] flex gap-1 pointer-events-auto">
+                {(['ground', 'lob', 'accurate'] as const).map((mode) => (
+                  <button key={mode} type="button" onClick={() => {
+                    inputRef.current.throughMode = mode;
+                    if (throughModeLabelRef.current) throughModeLabelRef.current.textContent = mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT';
+                  }} className="rounded-md border border-[#66D9B8]/65 bg-[#102924]/95 px-1.5 py-1 text-[7px] font-black text-white active:bg-[#1D6646]">
+                    {mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT'}
+                  </button>
+                ))}
+              </div>
 
               {/* JURUS (top-right arc) */}
               <button
@@ -6077,6 +6125,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   inputRef.current.pendingSkill = true;
                 }}
                 onPointerCancel={() => { skillGestureRef.current = null; }}
+                onLostPointerCapture={() => { skillGestureRef.current = null; }}
                 className="absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
               >
                 <div
@@ -6112,7 +6161,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   passGestureRef.current = null;
                   inputRef.current.pendingPass = true;
                 }}
-                onPointerCancel={() => { passGestureRef.current = null; }}
+                onPointerCancel={() => { passGestureRef.current = null; inputRef.current.passAimX = 0; inputRef.current.passAimZ = 0; }}
+                onLostPointerCapture={() => { passGestureRef.current = null; }}
                 className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 border-[#55C78E]/95 bg-[#112A1F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
               >
                 <Footprints className="w-5 h-5 text-[#74E3B0]" />
@@ -6170,6 +6220,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   inputRef.current.pendingSwitch = true;
                 }}
                 onPointerCancel={() => { switchGestureRef.current = null; }}
+                onLostPointerCapture={() => { switchGestureRef.current = null; }}
                 className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#89B7E5]/90 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
               >
                 <ArrowRightLeft className="w-4 h-4 text-[#89B7E5]" />
@@ -6195,6 +6246,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   inputRef.current.teamPressBtn = false;
                   setTeamPressVisual(false);
                 }}
+                onLostPointerCapture={() => { inputRef.current.teamPressBtn = false; setTeamPressVisual(false); }}
                 className="absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
                 style={{
                   borderColor: 'rgba(110,197,160,0.9)',
@@ -6245,6 +6297,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   setSprintVisual(false);
                   setPressVisual(false);
                 }}
+                onLostPointerCapture={() => { pressGestureRef.current = null; inputRef.current.pressBtn = false; inputRef.current.sprintBtn = false; setSprintVisual(false); setPressVisual(false); }}
                 className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
                 style={{
                   borderColor: 'rgba(242,193,78,0.95)',
@@ -6280,6 +6333,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   inputRef.current.pendingSkill = true;
                 }}
                 onPointerCancel={() => { skillGestureRef.current = null; }}
+                onLostPointerCapture={() => { skillGestureRef.current = null; }}
                 className="absolute top-[52px] right-[76px] w-[52px] h-[52px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/88 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
               >
                 <div ref={defenseSkillCdFillRef} className="absolute inset-0 origin-bottom bg-black/70" style={{ transform: 'scaleY(0)' }} />
@@ -6291,10 +6345,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               <button
                 type="button"
                 title="Slide tackle (K)"
-                onPointerDown={() => {
+                onPointerDown={(e) => {
                   tarkamAudio.unlock();
+                  e.currentTarget.setPointerCapture(e.pointerId);
                   inputRef.current.pendingTackle = true;
                 }}
+                onPointerUp={() => { inputRef.current.pendingTackle = false; }}
+                onPointerCancel={() => { inputRef.current.pendingTackle = false; }}
+                onLostPointerCapture={() => { inputRef.current.pendingTackle = false; }}
                 className="absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform cursor-pointer overflow-hidden"
               >
                 <div
