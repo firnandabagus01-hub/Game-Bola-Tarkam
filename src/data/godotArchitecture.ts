@@ -183,6 +183,36 @@ export const RES_FOLDER_TREE: ResNode = {
             },
           ],
         },
+        {
+          name: 'visual/',
+          path: 'res://scripts/visual/',
+          type: 'folder',
+          description: 'Driver AnimationTree untuk klip karakter glTF/GLB dan transisi locomotion.',
+          children: [
+            {
+              name: 'PlayerAnimationDriver.gd',
+              path: 'res://scripts/visual/PlayerAnimationDriver.gd',
+              type: 'script',
+              description: 'BlendSpace1D Idle/Jog/Sprint dan OneShot Kick/Skill dari AnimationPlayer model.',
+              linkedScriptId: 'player_animation_driver',
+            },
+          ],
+        },
+        {
+          name: 'audio/',
+          path: 'res://scripts/audio/',
+          type: 'folder',
+          description: 'Pool AudioStreamPlayer3D untuk SFX pertandingan yang dapat dipakai ulang.',
+          children: [
+            {
+              name: 'MatchAudioPool.gd',
+              path: 'res://scripts/audio/MatchAudioPool.gd',
+              type: 'script',
+              description: 'Pool SFX peluit, tendangan, pantulan bola, jurus, dan sorakan gol.',
+              linkedScriptId: 'match_audio_pool',
+            },
+          ],
+        },
       ],
     },
     {
@@ -621,11 +651,11 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase D',
     title: 'Visual, Animasi & Audio Tarkam',
     status: 'berikutnya',
-    summary: 'Pipeline karakter low-poly Mixamo/glTF, AnimationTree sederhana, GPUParticles3D debu/jurus dengan object pooling, serta AudioStreamPlayer pool.',
+    summary: 'Driver AnimationTree dan pool AudioStreamPlayer3D sudah tersedia serta terhubung ke event pemain/pertandingan. SkillRing tetap memakai GPUParticles3D yang sudah ada; model glTF dan file SFX asli masih perlu dipasang sebelum validasi visual/audio perangkat.',
     deliverables: [
-      'Setup AnimationTree BlendSpace1D (Idle/Jog/Sprint/Kick)',
-      'Shader cincin jurus & efek debu merah unshaded',
-      'Audio pool SFX peluit, tendangan, sorakan gol',
+      'PlayerAnimationDriver.gd: BlendSpace1D Idle/Jog/Sprint + OneShot Kick/Skill',
+      'MatchAudioPool.gd: pool SFX peluit, tendangan, pantulan, jurus, dan sorakan gol',
+      'Integrasi event kick/skill/goal dan panduan pemasangan model glTF serta stream audio',
     ],
   },
   {
