@@ -3597,7 +3597,7 @@ export function TarkamArena3D() {
                 if (timeToLine > 0 && timeToLine < 1.6) {
                   const planarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
                   const dragRate = ball.pos.y <= 0.48
-                    ? 1.28
+                    ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z)
                     : THREE.MathUtils.clamp(0.02 * planarSpeed, 0.18, 0.72);
                   const lateralTravel = (1 - Math.exp(-dragRate * timeToLine)) / dragRate;
                   const projectedZ = ball.pos.z + ball.vel.z * lateralTravel;
