@@ -61,7 +61,8 @@ export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpen
      const complete=played>=d.career.schedule.length;
      const seasonHistory=complete?[{season:d.career.season,points:seasonPoints,wins:seasonWins,draws:seasonDraws,losses:seasonLosses},...d.career.seasonHistory].slice(0,10):d.career.seasonHistory;
      const nextSeason=d.career.season+(complete?1:0);
-     const nextSchedule=complete?clubs.filter(c=>c!==d.career.name).slice((nextSeason-1)%2,(nextSeason-1)%2+6):d.career.schedule;
+     const careerName=d.career.name;
+     const nextSchedule=complete?clubs.filter(c=>c!==careerName).slice((nextSeason-1)%2,(nextSeason-1)%2+6):d.career.schedule;
      return {...next,career:{...d.career,played:d.career.played+1,wins:d.career.wins+(won?1:0),draws:d.career.draws+(drawn?1:0),losses:d.career.losses+(lost?1:0),goalsFor:d.career.goalsFor+scored,goalsAgainst:d.career.goalsAgainst+conceded,season:nextSeason,seasonMatches:complete?0:played,seasonPoints:complete?0:seasonPoints,seasonWins:complete?0:seasonWins,seasonDraws:complete?0:seasonDraws,seasonLosses:complete?0:seasonLosses,schedule:nextSchedule,scheduleIndex:complete?0:played,seasonHistory}};
    }
    if(mode==='training'){ const value=activeTraining==='passing'?matchResult.stats.passes:activeTraining==='shooting'?matchResult.stats.shots:matchResult.stats.dribbleMeters; const target=activeTraining==='passing'?5:activeTraining==='shooting'?3:10; const passed=value>=target; const record:TrainingRecord={drill:activeTraining,passed,value,playedAt:matchResult.playedAt}; return {...next,sessions:{...d.sessions,[activeTraining]:d.sessions[activeTraining]+1},trainingResults:[record,...(d.trainingResults??[])].slice(0,30)}; }
