@@ -1784,6 +1784,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       passRecvTarget = null;
       passRecvTimer = 0;
       passLockTarget = null;
+
+
       teamPressLine.visible = false;
       throughTargetRing.visible = false;
       passLockRing.visible = false;
@@ -1798,6 +1800,56 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const defaultStriker = players.find((p) => p.teamId === 0 && p.role === 'STRIKER') ?? players[0];
       assignControlled(defaultStriker);
     };
+
+    // Set a real kickoff shape: one player owns the ball at the centre,
+    // one teammate offers the first pass, and opponents stay outside the centre circle.
+    const prepareKickoff = (kickoffTeam: 0 | 1) => {
+      const teamPlayers = players.filter((p) => p.teamId === kickoffTeam);
+      const taker = teamPlayers.find((p) => p.role === 'STRIKER')
+        ?? teamPlayers.find((p) => p.role !== 'KEEPER')
+        ?? teamPlayers[0];
+      if (!taker) return;
+      const attackDir = kickoffTeam === 0 ? 1 : -1;
+      const receiver = teamPlayers.find((p) => p !== taker && p.role !== 'KEEPER')
+        ?? teamPlayers.find((p) => p !== taker);
+      taker.pos.set(-attackDir * 0.72, 0, 0);
+      taker.vel.set(0, 0, 0);
+      taker.facing.set(attackDir, 0, 0);
+      taker.homeAnchor.copy(taker.pos);
+      if (receiver) {
+        receiver.pos.set(attackDir * 2.35, 0, 0.85);
+        receiver.vel.set(0, 0, 0);
+        receiver.facing.set(attackDir, 0, 0);
+        receiver.homeAnchor.copy(receiver.pos);
+      }
+      for (const opponent of players) {
+        if (opponent.teamId === kickoffTeam) continue;
+        const dx = opponent.pos.x;
+        const dz = opponent.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 5.2) {
+          const inv = d > 0.01 ? 1 / d : 1;
+          opponent.pos.x = dx * inv * 5.2;
+          opponent.pos.z = dz * inv * 5.2;
+          opponent.vel.set(0, 0, 0);
+          opponent.homeAnchor.copy(opponent.pos);
+        }
+      }
+      for (const p of players) {
+        p.rootObj.position.copy(p.pos);
+        p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
+      }
+      ball.pos.set(0, BALL_RADIUS, 0);
+      ball.vel.set(0, 0, 0);
+      ball.spin.set(0, 0, 0);
+      ball.owner = taker;
+      ball.lastOwner = taker;
+      ball.lastTeamTouch = kickoffTeam;
+      ball.passer = null;
+      ball.lockTimer = 0;
+      if (kickoffTeam === 0) assignControlled(taker);
+    };
+
 
     let currentHalf: 1 | 2 = 1;
     let halfDuration = flagsRef.current.matchDuration / 2;
@@ -1825,6 +1877,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       setStats({ ...matchStats });
       setPaused(false);
       resetPositions();
+      prepareKickoff(0);
       curPhase = 'KICKOFF';
       stateTimer = 2.4;
       lastCountdownNum = 4;
@@ -3108,7 +3161,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         } else if (curPhase === 'GOAL') {
           stateTimer -= dt;
           if (stateTimer <= 0) {
+            const nextKickoffTeam: 0 | 1 = lastGoalTeam === 0 ? 1 : 0;
             resetPositions();
+            prepareKickoff(nextKickoffTeam);
             curPhase = 'KICKOFF';
             stateTimer = 1.6;
             lastCountdownNum = 4;
@@ -3123,6 +3178,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             currentHalf = 2;
             setMatchHalf(2);
             resetPositions();
+            prepareKickoff(1);
             curPhase = 'KICKOFF';
             stateTimer = 1.8;
             lastCountdownNum = 4;
@@ -3518,19 +3574,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   // A slide into an opponent who still controls the ball is a foul;
                   // winning the ball from the carrier remains a clean tackle.
                   if (ball.owner === target && ball.owner.teamId !== p.teamId) {
-                    const foulX = target.pos.x;
-                    const foulZ = target.pos.z;
-                    p.slideTimer = 0;
-                    p.knockback.set(0, 0, 0);
-                    triggerOutRestart(
-                      'FREE_KICK',
-                      'PELANGGARAN · TENDANGAN BEBAS',
-                      `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
-                      foulX,
-                      foulZ,
-                      target.teamId
-                    );
-                    break;
+                    // Only a clearly reckless rear challenge is a foul. A normal
+                    // shoulder/body contest or a front/side ball-winning slide is playable.
+                    const fromTargetX = p.pos.x - target.pos.x;
+                    const fromTargetZ = p.pos.z - target.pos.z;
+                    const behindChallenge =
+                      fromTargetX * target.facing.x + fromTargetZ * target.facing.z < -0.28;
+                    const recklessContact = behindChallenge && target.vel.length() > 1.1;
+                    if (recklessContact) {
+                      const foulX = target.pos.x;
+                      const foulZ = target.pos.z;
+                      p.slideTimer = 0;
+                      p.knockback.set(0, 0, 0);
+                      triggerOutRestart(
+                        'FREE_KICK',
+                        'PELANGGARAN · TENDANGAN BEBAS',
+                        `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
+                        foulX,
+                        foulZ,
+                        target.teamId
+                      );
+                      break;
+                    }
                   }
                   target.stunTimer = 0.88;
                   target.stealRecovery = 0.9;
@@ -4186,7 +4251,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               !(ball.lockTimer > 0 && ball.lastOwner === p)
             ) {
               const bd = Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
-              const trapDist = isIntendedRecv ? DRIBBLE_MAGNET_DIST + 0.44 : DRIBBLE_MAGNET_DIST;
+              const trapDist = isIntendedRecv ? Math.min(1.02, DRIBBLE_MAGNET_DIST * 0.72) : Math.min(0.76, DRIBBLE_MAGNET_DIST * 0.54);
               if (!ball.owner && bd <= trapDist) {
                 ball.owner = p;
                 ball.lastOwner = p;
@@ -4213,7 +4278,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
                 ball.lockTimer <= 0 &&
-                bd <= 1.12
+                bd <= 0.86 &&
+                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > -0.15
               ) {
                 winBallCleanly(p, ball.owner, 3);
               }
