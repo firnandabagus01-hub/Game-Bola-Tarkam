@@ -169,6 +169,7 @@ export class FirestoreRankedRepository {
     const matchRef = this.firestore.collection('rankedMatches').doc(matchId);
     const settlementRef = this.firestore.collection('rankedSettlements').doc(matchId);
     const players = this.firestore.collection('players');
+    const queue = this.firestore.collection('rankedQueue');
     const leaderboard = this.firestore.collection('leaderboard');
 
     return this.firestore.runTransaction(async (transaction) => {
@@ -195,12 +196,21 @@ export class FirestoreRankedRepository {
 
       const playerARef = players.doc(playerAId);
       const playerBRef = players.doc(playerBId);
+      const queueARef = queue.doc(playerAId);
+      const queueBRef = queue.doc(playerBId);
       const leaderboardARef = leaderboard.doc(playerAId);
       const leaderboardBRef = leaderboard.doc(playerBId);
+      const queueA = await transaction.get(queueARef);
+      const queueB = await transaction.get(queueBRef);
       const profileA = await transaction.get(playerARef);
       const profileB = await transaction.get(playerBRef);
       const rowA = await transaction.get(leaderboardARef);
       const rowB = await transaction.get(leaderboardBRef);
+      if (
+        !queueA.exists || !queueB.exists ||
+        queueA.data()?.status !== 'matched' || queueB.data()?.status !== 'matched' ||
+        queueA.data()?.matchId !== matchId || queueB.data()?.matchId !== matchId
+      ) throw new Error('Ranked match queue claims are missing or inconsistent.');
       if (!profileA.exists || !profileB.exists) throw new Error('Ranked player profile is missing.');
 
       const profileAData = profileA.data();
@@ -235,6 +245,9 @@ export class FirestoreRankedRepository {
       const drawn = settlement.outcome === 'draw';
 
       transaction.set(settlementRef, settlement as unknown as Record<string, unknown>);
+      // Release both players from the matched queue state so they can queue again.
+      transaction.delete(queueARef);
+      transaction.delete(queueBRef);
       transaction.set(matchRef, {
         status: 'completed', settlementId: matchId, outcome: settlement.outcome,
         score: settlement.score, completedAt,
