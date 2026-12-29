@@ -72,6 +72,7 @@ import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPos
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
 import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
+import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -95,8 +96,6 @@ const SHOT_MAX_SPEED = 29.5;
 const SHOT_MAX_CHARGE = 0.8;
 const SKILL_COOLDOWN = 5.0;
 const SKILL_RADIUS = 3.25;
-const SKILL_KNOCKBACK = 10.5;
-const SKILL_STUN_SEC = 1.3;
 const TACKLE_COOLDOWN = 1.6;
 const TACKLE_LUNGE_SPEED = 10.8;
 const TACKLE_REACH = 2.25;
@@ -2626,6 +2625,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const performTarkamSkill = (caster: PlayerEntity, forcedId?: TarkamSkillId) => {
       if (caster.skillCd > 0 || caster.stunTimer > 0 || caster.skillId) return;
       const spec = TARKAM_SKILLS.find((s) => s.id === (forcedId ?? getCharacterSignatureSkill(caster.kidName, caster.role))) ?? TARKAM_SKILLS[0];
+      if (spec.id === 'bicycle_kick' && !canPerformBicycleKick(ball.pos.y, caster.pos.distanceTo(ball.pos))) {
+        showActionToast('SALTO BUTUH BOLA LAMBUNG', '#F2C14E', 0.9);
+        return;
+      }
       caster.skillCd = spec.cooldown;
       caster.skillId = spec.id;
       caster.skillTime = 0;
@@ -2667,21 +2670,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const relX = nearest.pos.x - caster.pos.x;
           const relZ = nearest.pos.z - caster.pos.z;
           const sideSign = rightX * relX + rightZ * relZ >= 0 ? 1 : -1;
-          nearest.biteTimer = spec.id === 'body_feint' ? 0.55 : 0.42;
+          nearest.biteTimer = spec.id === 'body_feint' ? 0.34 : 0.28;
           const fakeX = spec.id === 'roulette' ? -caster.facing.x : spec.id === 'nutmeg' ? caster.facing.x : rightX * sideSign;
           const fakeZ = spec.id === 'roulette' ? -caster.facing.z : spec.id === 'nutmeg' ? caster.facing.z : rightZ * sideSign;
+          const feintDistance = spec.id === 'nutmeg' ? 1.45 : spec.id === 'roulette' ? 1.25 : 1.35;
           nearest.biteTarget.set(
-            caster.pos.x + fakeX * 2.4 + caster.facing.x * 0.5,
+            caster.pos.x + fakeX * feintDistance + caster.facing.x * 0.25,
             0,
-            caster.pos.z + fakeZ * 2.4 + caster.facing.z * 0.5
+            caster.pos.z + fakeZ * feintDistance + caster.facing.z * 0.25
           );
-          if (nearest.rigged) {
-            playRiggedAnim(nearest.rigged, 'hit', 1.15, 0.08);
-          }
-          if (spec.id === 'nutmeg') {
-            nearest.stunTimer = 0.65;
-            nearest.stunGroup.visible = true;
-          }
         }
       }
     };
@@ -2713,28 +2710,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         } else if (sid === 'nutmeg') {
           kickBall(f, 13.5, 0.35, caster, false, false);
         } else if (sid === 'roulette') {
-          caster.pos.addScaledVector(f, 0.85);
+          caster.knockback.set(f.x * 6.4, 0, f.z * 6.4);
           spawnDust(caster.pos.x, 0, caster.pos.z, 4);
         } else {
           // step_over / body_feint / elastico: dorong bola dikit + burst melewati lawan
-          caster.knockback.set(f.x * 6.8, 0, f.z * 6.8);
+          caster.knockback.set(f.x * 4.2, 0, f.z * 4.2);
           spawnDust(caster.pos.x, 0, caster.pos.z, 4);
-        }
-      }
-      // Tetap beri gelombang knockback tipis agar feel tarkam seru saat dikepung
-      if (sid === 'roulette' || sid === 'power_shot' || sid === 'bicycle_kick') {
-        for (const target of players) {
-          if (target.teamId === caster.teamId) continue;
-          const dx = target.pos.x - caster.pos.x;
-          const dz = target.pos.z - caster.pos.z;
-          const dist = Math.hypot(dx, dz);
-          if (dist <= SKILL_RADIUS * 0.9) {
-            const inv = dist > 0.01 ? 1 / dist : 1;
-            target.stunTimer = Math.max(target.stunTimer, 0.9);
-            target.knockback.set(dx * inv * 7.5, 0, dz * inv * 7.5);
-            target.aiState = 'STUNNED';
-            target.stunGroup.visible = true;
-          }
         }
       }
     };
