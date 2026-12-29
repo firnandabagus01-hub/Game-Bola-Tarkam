@@ -1,0 +1,51 @@
+name: Prepare Firebase Admin dependency lockfile
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Existing repository branch to add firebase-admin to
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  update-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate target branch
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          case "$TARGET_BRANCH" in
+            feat/tarkam-firebase-admin-*) ;;
+            *) echo "Target branch must start with feat/tarkam-firebase-admin-"; exit 1 ;;
+          esac
+
+      - name: Check out target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          persist-credentials: true
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Add Firebase Admin SDK and update bun.lock
+        run: bun add firebase-admin@latest
+
+      - name: Commit lockfile update
+        run: |
+          if git diff --quiet; then
+            echo "No dependency changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json bun.lock
+          git commit -m "Add Firebase Admin SDK dependency"
+          git push origin "HEAD:${{ inputs.target_branch }}"
