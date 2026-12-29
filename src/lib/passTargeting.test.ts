@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPassAimMinDot, isPassTargetInAimCone } from './passTargeting';
+import { getPassAimMinDot, isPassTargetInAimCone, isAvailableToReceive } from './passTargeting';
 
 test('normal passes require a deliberate forward passing lane', () => {
   assert.equal(getPassAimMinDot(), 0.52);
