@@ -1,5 +1,8 @@
 import { FileCode2, Play } from 'lucide-react';
 import { GODOT_SCRIPTS } from '../data/godotScripts';
+import { GODOT_PHASE_C_SCRIPTS } from '../data/godotPhaseC';
+
+const ALL_GODOT_SCRIPTS = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS];
 import { GdCodeViewer } from './GdCodeViewer';
 
 interface PhaseBViewProps {
@@ -10,7 +13,7 @@ interface PhaseBViewProps {
 
 export function PhaseBView({ selectedScriptId, onSelectScript, onOpenArena }: PhaseBViewProps) {
   const activeScript =
-    GODOT_SCRIPTS.find((s) => s.id === selectedScriptId) ?? GODOT_SCRIPTS[0];
+    ALL_GODOT_SCRIPTS.find((s) => s.id === selectedScriptId) ?? ALL_GODOT_SCRIPTS[0];
 
   return (
     <div className="max-w-[1380px] mx-auto px-6 py-6 flex flex-col gap-6 lg:h-[calc(100vh-65px)]">
@@ -18,10 +21,10 @@ export function PhaseBView({ selectedScriptId, onSelectScript, onOpenArena }: Ph
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 shrink-0">
         <div className="space-y-1">
           <p className="text-xs text-[#A89F94]">
-            Fase B · {GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Siap tempel tanpa stub kosong
+            Fase B–C · {ALL_GODOT_SCRIPTS.length} berkas GDScript 4.3+ · Core gameplay dan HUD Android
           </p>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#F3EFE8]">
-            Core Gameplay Scripts
+            Core Gameplay & Android HUD Scripts
           </h1>
         </div>
         <button
@@ -39,7 +42,7 @@ export function PhaseBView({ selectedScriptId, onSelectScript, onOpenArena }: Ph
         {/* Script list */}
         <aside className="lg:col-span-4 xl:col-span-3 flex flex-col gap-3 min-h-0">
           <div className="rounded-lg border border-[#2D2925] bg-[#161412] overflow-y-auto tarkam-scroll divide-y divide-[#24201C]">
-            {GODOT_SCRIPTS.map((script) => {
+            {ALL_GODOT_SCRIPTS.map((script) => {
               const selected = script.id === activeScript.id;
               return (
                 <button

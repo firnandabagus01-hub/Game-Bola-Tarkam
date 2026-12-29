@@ -715,7 +715,7 @@ func _register_goal(scoring_team: int, goal_group: StringName) -> void:
     role: 'Node pengatur di Main.tscn',
     nodeType: 'Node',
     summary: 'Mengatur spawn 3v3 atau 5v5, skor, timer 60–120 detik, reset kickoff, switch pemain aktif pintar, jeda/rematch, serta meneruskan seluruh event TouchHUD.',
-    dependencies: ['GameConstants', 'PlayerController', 'BallController', 'CameraFollow'],
+    dependencies: ['GameConstants', 'PlayerController', 'BallController', 'CameraFollow', 'MatchContracts'],
     code: `class_name MatchController
 extends Node
 
@@ -744,6 +744,7 @@ signal match_ended(winner_team: int) # -1 = Seri
 @export var goal_team_0: Area3D
 @export var goal_team_1: Area3D
 @export var camera_follow: CameraFollow
+@export var touch_hud: Node
 
 var _score: PackedInt32Array = PackedInt32Array([0, 0])
 var _time_left: float = 90.0
@@ -761,6 +762,8 @@ func _ready() -> void:
 \tball_ref.owner_changed.connect(_on_ball_owner_changed)
 \tif camera_follow != null:
 \t\tball_ref.ball_kicked.connect(camera_follow.on_ball_kicked)
+\tif touch_hud != null:
+\t\tMatchContracts.bind_touch_hud(touch_hud, self)
 
 \t_spawn_teams()
 \tstart_new_match()
@@ -1296,7 +1299,7 @@ static func verify_scene_groups(tree: SceneTree) -> PackedStringArray:
   },
 ];
 
-export const SETUP_README_MD = `# Bola Tarkam 3D Arcade — Paket Fase A & B (Godot 4.3+)
+export const SETUP_README_MD = `# Bola Tarkam 3D Arcade — Paket Fase A, B & C (Godot 4.3+)
 
 ## Langkah Pemasangan Cepat
 1. Salin folder \`scripts/\` ke akar \`res://\` proyek Godot 4 kamu.
@@ -1311,5 +1314,7 @@ export const SETUP_README_MD = `# Bola Tarkam 3D Arcade — Paket Fase A & B (Go
    - Layer 6: \`WallBounds\`
 5. Susun scene \`Pitch.tscn\`, \`Player.tscn\`, \`Ball.tscn\`, \`SkillRing.tscn\`, dan \`Main.tscn\` sesuai tab **Fase A** pada Bola Tarkam 3D Studio.
 6. Pasang \`GoalTeam0\` (gawang kiri) & \`GoalTeam1\` (gawang kanan) sebagai \`Area3D\` dengan Collision Layer 4 dan Mask 3.
-7. Lanjutkan ke **Fase C** untuk menyambungkan \`TouchHUD.tscn\` melalui \`MatchContracts.bind_touch_hud(hud, match_ctrl)\`.
+7. Salin folder \`ui/\` dari paket Fase C ke \`res://ui/\` (termasuk \`TouchHUD.gd\`, \`TouchHUD.tscn\`, dan crest SVG).
+8. Instance \`TouchHUD.tscn\` sebagai child scene \`Main.tscn\`, lalu drag node tersebut ke properti \`touch_hud\` pada MatchController.
+9. Jalankan di Android landscape. HUD mengirim joystick, oper/ganti, charge tembak, jurus, pause, dan rematch melalui \`MatchContracts.bind_touch_hud()\`.
 `;
