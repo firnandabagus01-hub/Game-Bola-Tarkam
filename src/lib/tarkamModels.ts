@@ -95,6 +95,20 @@ export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
   ],
 };
 
+/** Skill-tiered hair: ordinary players keep natural black hair; 80+ ratings
+ * unlock subtle dark-brown variation while retaining their individual style. */
+export const ROSTER_SKILL_RATINGS: Record<string, number> = {
+  Budi: 76, Udin: 78, Rizky: 92, Dika: 82, Bagas: 89,
+  Joko: 77, Asep: 86, Tono: 88, Farhan: 94, Gilang: 81,
+};
+
+export function getSkillBasedAppearance(appearance: KidAppearance, rating: number): KidAppearance {
+  if (!Number.isFinite(rating) || rating < 80) return { ...appearance, hairColor: 0x171311, hairStyle: 'poni' };
+  const palette = [0x302018, 0x3b2419, 0x4a2b1d, 0x261a16];
+  const hash = Array.from(appearance.name).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
+  return { ...appearance, hairColor: palette[hash % palette.length] ?? 0x302018 };
+}
+
 function addKidHair(
   headGroup: THREE.Group,
   style: HairStyle,

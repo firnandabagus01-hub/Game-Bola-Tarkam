@@ -12,3 +12,11 @@ test('diagonal swipes are normalized', () => {
   assert.ok(aim.x > 0 && aim.z < 0);
 });
 test('near-zero swipe produces no aim', () => assert.deepEqual(screenSwipeToPitchAim(0, 0), { x: 0, z: 0 }));
+
+import { getThroughGestureMode } from './passAim';
+
+test('tap selects a ground through pass', () => assert.equal(getThroughGestureMode(0, 100), 'ground'));
+test('a directional swipe selects an accurate ground lead pass', () => assert.equal(getThroughGestureMode(64, 180), 'accurate'));
+test('hold then swipe selects a lofted through pass', () => assert.equal(getThroughGestureMode(64, 420), 'lob'));
+test('a long hold without a swipe remains a ground pass', () => assert.equal(getThroughGestureMode(12, 500), 'ground'));
+test('invalid gesture measurements safely fall back to ground', () => assert.equal(getThroughGestureMode(Number.NaN, 500), 'ground'));
