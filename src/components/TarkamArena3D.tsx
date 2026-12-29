@@ -51,6 +51,19 @@ import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
 import { isPassTargetInAimCone } from '../lib/passTargeting';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
+import {
+  advancePossessionChallenge,
+  getFreeKickMarkingPosition,
+  getFreeKickReceiverPosition,
+  getFreeKickSupportPosition,
+  getFreeKickTakerPosition,
+  getFreeKickWallPositions,
+  getKickoffReceiverPosition,
+  getKickoffTakerPosition,
+  isRecklessSlideFoul,
+  moveKickoffOpponentOutsideCircle,
+  POSSESSION_CHALLENGE_TIME,
+} from '../lib/matchRestartRules';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -1490,6 +1503,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       released: boolean;
     } | null = null;
     let outGraceTimer = 0;
+    let restartContactGraceTimer = 0;
+    const possessionChallengeProgress = new Map<number, number>();
     let throwRecvTarget: PlayerEntity | null = null;
     let throwRecvTimer = 0;
     let passRecvTarget: PlayerEntity | null = null;
@@ -1830,6 +1845,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       }
       outEvent = null;
       outGraceTimer = 0;
+      restartContactGraceTimer = 0;
+      possessionChallengeProgress.clear();
       throwRecvTarget = null;
       throwRecvTimer = 0;
       passRecvTarget = null;
@@ -1852,45 +1869,44 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       assignControlled(defaultStriker);
     };
 
-    // Set a real kickoff shape: one player owns the ball at the centre,
-    // one teammate offers the first pass, and opponents stay outside the centre circle.
+    // A deterministic restart shape prevents both teams from chasing a loose centre ball.
     const prepareKickoff = (kickoffTeam: 0 | 1) => {
       const teamPlayers = players.filter((p) => p.teamId === kickoffTeam);
       const taker = teamPlayers.find((p) => p.role === 'STRIKER')
         ?? teamPlayers.find((p) => p.role !== 'KEEPER')
         ?? teamPlayers[0];
       if (!taker) return;
-      const attackDir = kickoffTeam === 0 ? 1 : -1;
       const receiver = teamPlayers.find((p) => p !== taker && p.role !== 'KEEPER')
         ?? teamPlayers.find((p) => p !== taker);
-      taker.pos.set(-attackDir * 0.72, 0, 0);
-      taker.vel.set(0, 0, 0);
-      taker.facing.set(attackDir, 0, 0);
-      taker.homeAnchor.copy(taker.pos);
+      const takerPoint = getKickoffTakerPosition(kickoffTeam);
+      const receiverPoint = getKickoffReceiverPosition(kickoffTeam);
+      taker.pos.set(takerPoint.x, 0, takerPoint.z);
+      taker.facing.set(kickoffTeam === 0 ? 1 : -1, 0, 0);
       if (receiver) {
-        receiver.pos.set(attackDir * 2.35, 0, 0.85);
-        receiver.vel.set(0, 0, 0);
-        receiver.facing.set(attackDir, 0, 0);
-        receiver.homeAnchor.copy(receiver.pos);
+        receiver.pos.set(receiverPoint.x, 0, receiverPoint.z);
+        receiver.facing.set(kickoffTeam === 0 ? 1 : -1, 0, 0);
+      }
+      let supportLane = 0;
+      for (const mate of teamPlayers) {
+        if (mate === taker || mate === receiver) continue;
+        if (Math.hypot(mate.pos.x, mate.pos.z) < 5.0) {
+          const side = supportLane % 2 === 0 ? 1 : -1;
+          mate.pos.set((kickoffTeam === 0 ? 1 : -1) * (5.3 + Math.floor(supportLane / 2) * 1.6), 0, side * (3.0 + Math.floor(supportLane / 2) * 1.2));
+          supportLane++;
+        }
       }
       for (const opponent of players) {
         if (opponent.teamId === kickoffTeam) continue;
-        const dx = opponent.pos.x;
-        const dz = opponent.pos.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 5.2) {
-          // A player exactly at the centre needs a deterministic outward direction;
-          // multiplying a zero vector by a fallback scalar would leave them on the ball.
-          const fallbackX = kickoffTeam === 0 ? -1 : 1;
-          const unitX = d > 0.01 ? dx / d : fallbackX;
-          const unitZ = d > 0.01 ? dz / d : 0;
-          opponent.pos.x = unitX * 5.2;
-          opponent.pos.z = unitZ * 5.2;
-          opponent.vel.set(0, 0, 0);
-          opponent.homeAnchor.copy(opponent.pos);
-        }
+        const outside = moveKickoffOpponentOutsideCircle(opponent.pos.x, opponent.pos.z, kickoffTeam);
+        opponent.pos.set(outside.x, 0, outside.z);
       }
       for (const p of players) {
+        p.vel.set(0, 0, 0);
+        p.knockback.set(0, 0, 0);
+        p.homeAnchor.copy(p.pos);
+        p.oneTwoReturnAnchor.copy(p.pos);
+        p.aiState = p.role === 'KEEPER' ? 'GK_TRACK' : 'WAIT_RESTART';
+        if (p !== taker && p !== receiver) p.facing.set(-p.pos.x, 0, -p.pos.z).normalize();
         p.rootObj.position.copy(p.pos);
         p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
       }
@@ -1902,6 +1918,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       ball.lastTeamTouch = kickoffTeam;
       ball.passer = null;
       ball.lockTimer = 0;
+      possessionChallengeProgress.clear();
       if (kickoffTeam === 0) assignControlled(taker);
     };
 
@@ -2485,8 +2502,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     const winBallCleanly = (winner: PlayerEntity, loser: PlayerEntity | null, dustCount = 3) => {
+      possessionChallengeProgress.clear();
+      winner.stealRecovery = Math.max(winner.stealRecovery, 0.18);
       if (loser) {
-        loser.stealRecovery = 0.38;
+        loser.stealRecovery = 0.48;
         const dx = loser.pos.x - winner.pos.x;
         const dz = loser.pos.z - winner.pos.z;
         const d = Math.hypot(dx, dz) || 1;
@@ -2507,6 +2526,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         matchStats.tackles++;
         if (!winner.isControlled) assignControlled(winner);
       }
+    };
+
+    const tryWinBallByContact = (challenger: PlayerEntity, carrier: PlayerEntity, dt: number): boolean => {
+      const dx = carrier.pos.x - challenger.pos.x;
+      const dz = carrier.pos.z - challenger.pos.z;
+      const distance = Math.hypot(dx, dz);
+      const facingDot = distance > 0.001 ? challenger.facing.x * (dx / distance) + challenger.facing.z * (dz / distance) : 1;
+      const eligible = challenger.stunTimer <= 0 && challenger.stealRecovery <= 0 &&
+        canChallengeForPossession(distance, facingDot, ball.lockTimer);
+      const progress = advancePossessionChallenge(possessionChallengeProgress.get(challenger.id) ?? 0, dt, eligible);
+      if (progress >= POSSESSION_CHALLENGE_TIME) {
+        possessionChallengeProgress.delete(challenger.id);
+        winBallCleanly(challenger, carrier, 3);
+        return true;
+      }
+      if (progress > 0) possessionChallengeProgress.set(challenger.id, progress);
+      else possessionChallengeProgress.delete(challenger.id);
+      return false;
     };
 
     const performSlideTackle = (caster: PlayerEntity) => {
@@ -2709,6 +2746,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       team: 0 | 1
     ) => {
       curPhase = 'OUT_EVENT';
+      restartContactGraceTimer = 0;
+      possessionChallengeProgress.clear();
       clearPendingActions();
       ball.owner = null;
       ball.vel.set(0, 0, 0);
@@ -2792,18 +2831,40 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           playRiggedAnim(taker.rigged, 'interact', 0.85, 0.08, true);
         }
       } else if (outKind === 'FREE_KICK') {
-        const spotX = THREE.MathUtils.clamp(rx, -PITCH_HALF_L + 2.0, PITCH_HALF_L - 2.0);
-        const spotZ = THREE.MathUtils.clamp(rz, -PITCH_HALF_W + 2.0, PITCH_HALF_W - 2.0);
-        const attackDir = team === 0 ? 1 : -1;
-        taker.pos.set(spotX - attackDir * 0.9, 0, spotZ);
-        taker.facing.set(attackDir, 0, 0);
-        ball.pos.set(spotX, BALL_RADIUS, spotZ);
-        receiver.pos.set(
-          THREE.MathUtils.clamp(spotX + attackDir * 5.0, -PITCH_HALF_L + 1.5, PITCH_HALF_L - 1.5),
-          0,
-          THREE.MathUtils.clamp(spotZ + (Math.abs(spotZ) < 2 ? 3.0 : -Math.sign(spotZ) * 3.0), -PITCH_HALF_W + 1.5, PITCH_HALF_W - 1.5)
+        const spot = {
+          x: THREE.MathUtils.clamp(rx, -PITCH_HALF_L + 2.0, PITCH_HALF_L - 2.0),
+          z: THREE.MathUtils.clamp(rz, -PITCH_HALF_W + 2.0, PITCH_HALF_W - 2.0),
+        };
+        const goalVector = _vA.set((team === 0 ? PITCH_HALF_L : -PITCH_HALF_L) - spot.x, 0, -spot.z);
+        if (goalVector.lengthSq() < 0.001) goalVector.set(team === 0 ? 1 : -1, 0, 0);
+        goalVector.normalize();
+        const goalDirection = { x: goalVector.x, z: goalVector.z };
+        const takerPoint = getFreeKickTakerPosition(spot, goalDirection, PITCH_HALF_L, PITCH_HALF_W);
+        const receiverPoint = getFreeKickReceiverPosition(spot, goalDirection, PITCH_HALF_L, PITCH_HALF_W);
+        taker.pos.set(takerPoint.x, 0, takerPoint.z);
+        taker.facing.set(goalDirection.x, 0, goalDirection.z);
+        ball.pos.set(spot.x, BALL_RADIUS, spot.z);
+        receiver.pos.set(receiverPoint.x, 0, receiverPoint.z);
+        receiver.facing.set(spot.x - receiver.pos.x, 0, spot.z - receiver.pos.z).normalize();
+
+        // Reposition the defending side into a visible 9.15 m wall and spread the rest as markers.
+        const defenders = players.filter((p) => p.teamId !== team).sort(
+          (a, b) => a.pos.distanceTo(ball.pos) - b.pos.distanceTo(ball.pos)
         );
-        receiver.facing.set(-attackDir, 0, 0);
+        const wallPositions = getFreeKickWallPositions(spot, goalDirection, Math.min(3, defenders.length), PITCH_HALF_L, PITCH_HALF_W);
+        defenders.forEach((defender, index) => {
+          const point = index < wallPositions.length
+            ? wallPositions[index]
+            : getFreeKickMarkingPosition(spot, goalDirection, index - wallPositions.length, PITCH_HALF_L, PITCH_HALF_W);
+          defender.pos.set(point.x, 0, point.z);
+          defender.facing.set(spot.x - point.x, 0, spot.z - point.z).normalize();
+        });
+        const supportMates = teamPlayers.filter((p) => p !== taker && p !== receiver);
+        supportMates.forEach((mate, index) => {
+          const point = getFreeKickSupportPosition(spot, goalDirection, index, PITCH_HALF_L, PITCH_HALF_W);
+          mate.pos.set(point.x, 0, point.z);
+          mate.facing.set(spot.x - point.x, 0, spot.z - point.z).normalize();
+        });
       } else if (outKind === 'CORNER') {
         const sideX = Math.sign(rx || 1);
         const sideZ = Math.sign(rz || 1);
@@ -2821,6 +2882,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         receiver.facing.set(taker.pos.x - receiver.pos.x, 0, taker.pos.z - receiver.pos.z).normalize();
       }
 
+      // Freeze every restart participant at a deterministic, non-overlapping setup.
+      for (const pl of players) {
+        pl.vel.set(0, 0, 0);
+        pl.knockback.set(0, 0, 0);
+        pl.homeAnchor.copy(pl.pos);
+        pl.aiState = pl.role === 'KEEPER' ? 'GK_TRACK' : 'WAIT_RESTART';
+      }
       // Have all other players look toward the ball during the restart
       for (const pl of players) {
         if (pl === taker || pl === receiver) continue;
@@ -3096,6 +3164,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           }
         }
 
+        restartContactGraceTimer = Math.max(0, restartContactGraceTimer - dt);
         if (curPhase === 'KICKOFF') {
           stateTimer -= dt;
           const count = Math.ceil(Math.max(0, stateTimer));
@@ -3104,6 +3173,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             setBannerSub(String(count));
           }
           if (stateTimer <= 0) {
+            for (const player of players) player.aiState = player.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
+            restartContactGraceTimer = 0.7;
             curPhase = 'PLAYING';
             setPhase('PLAYING');
             setBannerText('');
@@ -3197,6 +3268,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             if (ev.team === 0) assignControlled(ev.receiver);
             outEvent = null;
             outGraceTimer = 0.5;
+            restartContactGraceTimer = 0.55;
+            possessionChallengeProgress.clear();
             clearPendingActions();
             curPhase = 'PLAYING';
             setPhase('PLAYING');
@@ -3618,14 +3691,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (target.pos.distanceTo(p.pos) <= TACKLE_REACH * 0.92) {
                   // A slide into an opponent who still controls the ball is a foul;
                   // winning the ball from the carrier remains a clean tackle.
-                  if (ball.owner === target && ball.owner.teamId !== p.teamId) {
-                    // Only a clearly reckless rear challenge is a foul. A normal
-                    // shoulder/body contest or a front/side ball-winning slide is playable.
+                  if (restartContactGraceTimer <= 0) {
                     const fromTargetX = p.pos.x - target.pos.x;
                     const fromTargetZ = p.pos.z - target.pos.z;
-                    const behindChallenge =
-                      fromTargetX * target.facing.x + fromTargetZ * target.facing.z < -0.28;
-                    const recklessContact = behindChallenge && target.vel.length() > 1.1;
+                    const behindDot = Math.hypot(fromTargetX, fromTargetZ) > 0.001
+                      ? (fromTargetX * target.facing.x + fromTargetZ * target.facing.z) / Math.hypot(fromTargetX, fromTargetZ)
+                      : 1;
+                    const recklessContact = isRecklessSlideFoul(
+                      behindDot,
+                      p.knockback.length(),
+                      ball.owner === target,
+                      target.pos.distanceTo(ball.pos)
+                    );
                     if (recklessContact) {
                       const foulX = target.pos.x;
                       const foulZ = target.pos.z;
@@ -3731,16 +3808,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
               // Clean standing poke-steal saat TEKAN aktif ditahan di dekat pembawa bola lawan
               if (
-                activePressing &&
-                ball.owner &&
-                ball.owner.teamId !== 0 &&
-                ball.lockTimer <= 0 &&
-                p.stealRecovery <= 0 &&
-                p.pos.distanceTo(ball.owner.pos) <= 1.22 &&
-                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > 0.25
-              ) {
-                winBallCleanly(p, ball.owner, 4);
-              }
+
             } else if (p === secondPresser) {
               // PRES 2: rekan AI terdekat membantu double-team pembawa bola
               p.aiState = 'CHASE_BALL';
@@ -3752,16 +3820,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 dirZ = dz / d;
                 sprinting = true;
               }
-              if (
-                ball.owner &&
-                ball.owner.teamId !== 0 &&
-                ball.lockTimer <= 0 &&
-                p.stealRecovery <= 0 &&
-                p.pos.distanceTo(ball.owner.pos) <= 1.22 &&
-                p.facing.x * (ball.owner.pos.x - p.pos.x) + p.facing.z * (ball.owner.pos.z - p.pos.z) > 0.25
-              ) {
-                winBallCleanly(p, ball.owner, 4);
-              }
+
             } else if (p.role === 'KEEPER') {
               p.gkCatchTimer = Math.max(0, p.gkCatchTimer - dt);
               // Recover faster when a parried ball drops nearby: the keeper
@@ -4330,15 +4389,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               } else if (
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
-                canChallengeForPossession(
-                  bd,
-                  p.facing.x * ((ball.owner.pos.x - p.pos.x) / Math.max(0.001, bd)) +
-                    p.facing.z * ((ball.owner.pos.z - p.pos.z) / Math.max(0.001, bd)),
-                  ball.lockTimer
-                )
+                restartContactGraceTimer <= 0 &&
+                tryWinBallByContact(p, ball.owner, dt)
               ) {
-                winBallCleanly(p, ball.owner, 3);
-              }
             }
           } else {
             p.vel.multiplyScalar(Math.exp(-9 * dt));
