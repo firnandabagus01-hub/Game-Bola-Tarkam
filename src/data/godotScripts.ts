@@ -759,8 +759,26 @@ var _active_player: PlayerController = null
 var _last_touch_input: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
+\t# Resolve exported scene references defensively for packed-scene instances.
+\tif players_container == null:
+\t\tplayers_container = get_node_or_null("../Players") as Node3D
+\tif ball_ref == null:
+\t\tball_ref = get_node_or_null("../Ball") as BallController
+\tif goal_team_0 == null:
+\t\tgoal_team_0 = get_node_or_null("../Pitch/GoalTeam0") as Area3D
+\tif goal_team_1 == null:
+\t\tgoal_team_1 = get_node_or_null("../Pitch/GoalTeam1") as Area3D
+\tif camera_follow == null:
+\t\tcamera_follow = get_node_or_null("../CameraFollow") as CameraFollow
+\tif touch_hud == null:
+\t\ttouch_hud = get_node_or_null("../TouchHUD")
+\tif audio_pool == null:
+\t\taudio_pool = get_node_or_null("../AudioPool")
+
 \tassert(player_scene != null, "Assign player_scene (Player.tscn) pada MatchController.")
+\tassert(players_container != null, "Node Players tidak ditemukan pada Main.tscn.")
 \tassert(ball_ref != null, "Assign ball_ref (Ball.tscn) pada MatchController.")
+\tassert(goal_team_0 != null and goal_team_1 != null, "GoalTeam0/GoalTeam1 tidak ditemukan pada Pitch.tscn.")
 \tball_ref.bind_goal_areas(goal_team_0, goal_team_1)
 \tball_ref.goal_scored.connect(_on_ball_goal_scored)
 \tball_ref.owner_changed.connect(_on_ball_owner_changed)
