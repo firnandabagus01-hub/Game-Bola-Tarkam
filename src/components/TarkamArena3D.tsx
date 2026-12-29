@@ -2848,7 +2848,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         receiver.facing.set(spot.x - receiver.pos.x, 0, spot.z - receiver.pos.z).normalize();
 
         // Reposition the defending side into a visible 9.15 m wall and spread the rest as markers.
-        const defenders = players.filter((p) => p.teamId !== team).sort(
+        const defendingKeeper = players.find((p) => p.teamId !== team && p.role === 'KEEPER');
+        if (defendingKeeper) {
+          const ownGoalX = team === 0 ? -PITCH_HALF_L + 1.15 : PITCH_HALF_L - 1.15;
+          defendingKeeper.pos.set(ownGoalX, 0, THREE.MathUtils.clamp(spot.z * 0.2, -GOAL_HALF_W * 0.55, GOAL_HALF_W * 0.55));
+          defendingKeeper.facing.set(spot.x - defendingKeeper.pos.x, 0, spot.z - defendingKeeper.pos.z).normalize();
+        }
+        const defenders = players.filter((p) => p.teamId !== team && p.role !== 'KEEPER').sort(
           (a, b) => a.pos.distanceTo(ball.pos) - b.pos.distanceTo(ball.pos)
         );
         const wallPositions = getFreeKickWallPositions(spot, goalDirection, Math.min(3, defenders.length), PITCH_HALF_L, PITCH_HALF_W);
@@ -3689,8 +3695,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               for (const target of players) {
                 if (target.teamId === p.teamId || target.stunTimer > 0) continue;
                 if (target.pos.distanceTo(p.pos) <= TACKLE_REACH * 0.92) {
-                  // A slide into an opponent who still controls the ball is a foul;
-                  // winning the ball from the carrier remains a clean tackle.
+                  // Only a fast rearward slide that catches a player contesting the ball is a foul;
+                  // ordinary body contact and front/side ball-winning challenges remain playable.
                   if (restartContactGraceTimer <= 0) {
                     const fromTargetX = p.pos.x - target.pos.x;
                     const fromTargetZ = p.pos.z - target.pos.z;
@@ -3805,9 +3811,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 sprinting = wantSprintBtn && inLen > 0.2 && p.stamina > 0.05;
               }
               p.aiState = 'CHASE_BALL';
-
-              // Clean standing poke-steal saat TEKAN aktif ditahan di dekat pembawa bola lawan
-              if (
 
             } else if (p === secondPresser) {
               // PRES 2: rekan AI terdekat membantu double-team pembawa bola
