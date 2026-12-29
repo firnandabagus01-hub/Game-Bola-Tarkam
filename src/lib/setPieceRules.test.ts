@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCornerRestartSetup, resolvePenaltyAttempt } from './setPieceRules';
+import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, resolvePenaltyAttempt } from './setPieceRules';
 
 test('corner setup keeps the ball at the corner and places taker inside the touchlines', () => {
   for (const team of [0, 1] as const) for (const side of [-1, 1] as const) {
@@ -26,9 +26,9 @@ test('penalty is scored only when the keeper chooses the wrong side and the shot
   assert.equal(resolvePenaltyAttempt(0, 1, 0.5), true);
   assert.equal(resolvePenaltyAttempt(1, 1, 0.5), false);
   assert.equal(resolvePenaltyAttempt(2, 0, 0.01), false);
+  assert.equal(resolvePenaltyAttempt(2.5, 0, 0.5), false);
+  assert.equal(resolvePenaltyAttempt(2, 0, 1.5), false);
 });
-
-import { getPenaltySpot, isPenaltyAreaFoul } from './setPieceRules';
 
 test('only fouls inside the correct attacking penalty area award a penalty', () => {
   assert.equal(isPenaltyAreaFoul(0, 24, 4, 31), true);
