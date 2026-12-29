@@ -239,7 +239,7 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
   }
 }
 
-export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }\n\nexport function TarkamArena3D({ onMatchComplete }: { onMatchComplete?: (result: ArenaMatchResult) => void } = {}) {
+export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }\n\nexport function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string] } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
@@ -519,7 +519,7 @@ export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; 
     if (shotLabelRef.current) shotLabelRef.current.textContent = pct > 0 ? `${pct}%` : 'TEMBAK';
   };
 
-  const teamInfo = TEAM_PRESETS[teamPreset];
+  const teamInfo = teamNames ? { names: teamNames, codes: ['HOME', 'AWAY'] as [string, string] } : TEAM_PRESETS[teamPreset];
 
   const flagsRef = useRef({
     phase: 'MENU' as MatchPhase,
@@ -3097,7 +3097,7 @@ export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; 
             clearPendingActions();
             setPhase('ENDED');
             setStats({ ...matchStats });
-            const names = TEAM_PRESETS[flagsRef.current.teamPreset].names;
+            const names = teamInfo.names;
             setBannerText(flagsRef.current.timeOfDay === 'maghrib' ? 'WAKTU MAGHRIB!' : 'PELUIT PANJANG!');
             setBannerSub(
               curScore[0] > curScore[1]
