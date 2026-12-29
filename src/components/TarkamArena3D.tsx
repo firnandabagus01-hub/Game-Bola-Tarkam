@@ -2150,7 +2150,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
-        if (forThrough && m.role === 'KEEPER') continue;
+        // Keepers use their own goal-line tracking AI and cannot honor a field-player receive run.
+        if (m.role === 'KEEPER') continue;
         // Score the teammate's likely receiving position, not a stale snapshot of their feet.
         const leadT = forThrough ? 0.38 : 0.3;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
