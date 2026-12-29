@@ -81,7 +81,7 @@ const PRESS_STEAL_REACH = 1.52;
 
 type Role = 'KEEPER' | 'DEFENDER' | 'MIDFIELDER' | 'WINGER' | 'STRIKER';
 type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
-type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'ENDED';
+type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'PENALTIES' | 'ENDED';
 type TimeOfDay = 'maghrib' | 'sore' | 'siang';
 type TeamPreset = 'kampung' | 'rt';
 type CamPreset = 'total' | 'broadcast' | 'isometric' | 'pro';
@@ -203,6 +203,7 @@ interface MatchStats {
   shots: number;
   passes: number;
   tackles: number;
+  dribbleMeters: number;
   lastScorer: string;
 }
 
@@ -240,12 +241,19 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
   }
 }
 
-export function TarkamArena3D() {
+export interface ArenaMatchResult { score: [number, number]; penalties?: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
+
+export type TrainingDrill = 'passing' | 'shooting' | 'dribbling';
+export type CareerPlayerConfig = { name:string; role:string; rating:number };
+
+export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad, derbyMode, knockoutMode }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[]; derbyMode?: boolean; knockoutMode?: boolean } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
   const [phase, setPhase] = useState<MatchPhase>('MENU');
   const [score, setScore] = useState<[number, number]>([0, 0]);
+  const [penaltyScore, setPenaltyScore] = useState<[number, number]>([0, 0]);
+  const [penaltyTurn, setPenaltyTurn] = useState(0);
   const [bannerText, setBannerText] = useState('');
   const [bannerSub, setBannerSub] = useState('');
   const [paused, setPaused] = useState(false);
@@ -359,7 +367,35 @@ export function TarkamArena3D() {
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
-  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, lastScorer: '' });
+  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' });
+  const teamInfo = teamNames ? { names: teamNames, codes: ['HOME', 'AWAY'] as [string, string] } : TEAM_PRESETS[teamPreset];
+  const matchReportedRef = useRef(false);
+  useEffect(() => {
+    if (phase === 'MENU' || phase === 'KICKOFF') matchReportedRef.current = false;
+    if (phase === 'ENDED' && !matchReportedRef.current) {
+      matchReportedRef.current = true;
+      onMatchComplete?.({ score: [...score] as [number, number], ...(knockoutMode && score[0] === score[1] ? { penalties: [...penaltyScore] as [number, number] } : {}), stats: { ...stats }, teamNames: [...teamInfo.names] as [string, string], playedAt: new Date().toISOString() });
+    }
+  }, [phase, score, penaltyScore, knockoutMode, stats, teamInfo.names, onMatchComplete]);
+
+  const resolvePenalty = (direction:number) => {
+    if (phase !== 'PENALTIES') return;
+    const team = penaltyTurn % 2 === 0 ? 0 : 1;
+    const scored = team === 0
+      ? Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12
+      : Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12;
+    const nextScore: [number,number] = [...penaltyScore];
+    if (scored) nextScore[team] += 1;
+    const nextTurn = penaltyTurn + 1;
+    setPenaltyScore(nextScore);
+    setPenaltyTurn(nextTurn);
+    const attemptsEach = Math.floor(nextTurn / 2);
+    if (nextTurn % 2 === 0 && attemptsEach >= 5 && nextScore[0] !== nextScore[1]) {
+      setPhase('ENDED');
+      setBannerText('ADU PENALTI SELESAI');
+      setBannerSub(nextScore[0] > nextScore[1] ? `${teamInfo.names[0]} MENANG ADU PENALTI` : `${teamInfo.names[1]} MENANG ADU PENALTI`);
+    }
+  };
 
   // Direct DOM refs for 60fps stutter-free gauges, joystick, possession clusters, commentator & mini-radar (zero React reconciliation!)
   const staminaFillRef = useRef<HTMLDivElement>(null);
@@ -520,7 +556,6 @@ export function TarkamArena3D() {
     if (shotLabelRef.current) shotLabelRef.current.textContent = pct > 0 ? `${pct}%` : 'TEMBAK';
   };
 
-  const teamInfo = TEAM_PRESETS[teamPreset];
 
   const flagsRef = useRef({
     phase: 'MENU' as MatchPhase,
@@ -530,7 +565,7 @@ export function TarkamArena3D() {
     timeOfDay: 'maghrib' as TimeOfDay,
     teamPreset: 'kampung' as TeamPreset,
     camPreset: 'broadcast' as CamPreset,
-    matchDuration: 240 as 180 | 240 | 300,
+    matchDuration: 240 as 90 | 180 | 240 | 300,
     format: '5v5' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
     selectedSkill: 'rainbow_flick' as TarkamSkillId,
@@ -628,12 +663,12 @@ export function TarkamArena3D() {
     flagsRef.current.timeOfDay = timeOfDay;
     flagsRef.current.teamPreset = teamPreset;
     flagsRef.current.camPreset = camPreset;
-    flagsRef.current.matchDuration = matchDuration;
+    flagsRef.current.matchDuration = trainingDrill ? 90 : matchDuration;
     flagsRef.current.format = format;
     flagsRef.current.difficulty = difficulty;
     flagsRef.current.selectedSkill = selectedSkill;
     flagsRef.current.controlMode = controlMode;
-  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, format, difficulty, selectedSkill, controlMode]);
+  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, trainingDrill, format, difficulty, selectedSkill, controlMode]);
 
   useEffect(() => {
     if (paused || phase === 'MENU' || phase === 'ENDED') {
@@ -1394,7 +1429,9 @@ export function TarkamArena3D() {
     let lastHudSync = 0;
     let lastDisplayedSec = -1;
     let lastCountdownNum = 4;
-    let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, lastScorer: '' };
+    let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
+    let lastDribblePosition = new THREE.Vector3();
+    let lastTrainingStatsSync = 0;
     let outEvent: {
       kind: OutEventKind;
       x: number;
@@ -1522,7 +1559,10 @@ export function TarkamArena3D() {
         const roster = TEAM_ROSTERS[teamId];
         for (let i = 0; i < forms.length; i++) {
           const f = forms[i];
-          const app = roster[i % roster.length];
+          const careerRole = ({ KEEPER: 'Kiper', DEFENDER: 'Bek', MIDFIELDER: 'Gelandang', WINGER: 'Sayap', STRIKER: 'Penyerang' } as const)[f.role];
+          const careerMember = teamId === 0 ? (careerSquad?.find(member => member.role === careerRole) ?? careerSquad?.[i]) : undefined;
+          const app = careerMember ? { ...roster[i % roster.length], name: careerMember.name, number: String(i + 1) } : roster[i % roster.length];
+          const attributeScale = careerMember ? THREE.MathUtils.clamp(careerMember.rating / 70, 0.75, 1.35) : 1;
           const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
 
           let visual: PlayerVisualRefs | undefined;
@@ -1593,7 +1633,13 @@ export function TarkamArena3D() {
             biteTimer: 0,
             biteTarget: new THREE.Vector3(),
             stamina: 1,
-            attributes: { ...ROLE_ATTRIBUTES[f.role] },
+            attributes: {
+              pace: ROLE_ATTRIBUTES[f.role].pace * attributeScale,
+              endurance: ROLE_ATTRIBUTES[f.role].endurance * attributeScale,
+              passing: ROLE_ATTRIBUTES[f.role].passing * attributeScale,
+              tackling: ROLE_ATTRIBUTES[f.role].tackling * attributeScale,
+              finishing: ROLE_ATTRIBUTES[f.role].finishing * attributeScale,
+            },
             isControlled: false,
             animPhase: Math.random() * 6,
             visual,
@@ -1761,12 +1807,15 @@ export function TarkamArena3D() {
         rebuildSquads(flagsRef.current.format, flagsRef.current.teamPreset);
       }
       curScore = [0, 0];
+      setPenaltyScore([0, 0]);
+      setPenaltyTurn(0);
       lastGoalTeam = -1;
       lastGoalScorer = null;
       currentHalf = 1;
       halfDuration = Math.max(20, Math.round(flagsRef.current.matchDuration / 2));
       curTimeLeft = flagsRef.current.matchDuration;
-      matchStats = { shots: 0, passes: 0, tackles: 0, lastScorer: '' };
+      matchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
+      lastDribblePosition.set(0, 0, 0);
       setMatchHalf(1);
       setScore([0, 0]);
       lastDisplayedSec = Math.ceil(curTimeLeft);
@@ -1780,8 +1829,8 @@ export function TarkamArena3D() {
       stateTimer = 2.4;
       lastCountdownNum = 4;
       setPhase('KICKOFF');
-      setBannerText('BABAK 1 · KICKOFF');
-      setBannerSub('3');
+      setBannerText(derbyMode ? 'DERBY KAMPUNG' : 'BABAK 1 · KICKOFF');
+      setBannerSub(derbyMode ? 'GENGSI KAMPUNG DIPERTARUHKAN' : '3');
       tarkamCommentator.reset();
       hideCommentary();
       lastAppliedPossessionRef.current = null;
@@ -2039,7 +2088,7 @@ export function TarkamArena3D() {
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const attackDir = p.teamId === 0 ? 1 : -1;
-      const minConeCos = forThrough ? 0.18 : 0.34;
+      const minConeCos = forThrough ? 0.18 : 0.12;
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
         if (forThrough && m.role === 'KEEPER') continue;
@@ -2146,6 +2195,9 @@ export function TarkamArena3D() {
         // not an assisted pass redirected toward an infield teammate.
         const sendOutForThrowIn =
           hasAim && Math.abs(p.pos.z) >= PITCH_HALF_W - 8.0 && dirZ * p.pos.z > 0.35;
+        // A deliberate stick/gesture direction is authoritative. Never replace it
+        // with an unrelated "open" teammate when no safe receiver exists in that lane.
+        // With no directional input, prefer the safest open teammate as before.
         const bestMate = sendOutForThrowIn
           ? null
           : hasAim
@@ -2207,7 +2259,7 @@ export function TarkamArena3D() {
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.72);
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(1.25, tunedFlightT + 0.9);
+          passRecvTimer = Math.max(1.7, tunedFlightT + 1.15);
           if (oneTwo) {
             p.oneTwoReturnAnchor.copy(p.homeAnchor);
             p.homeAnchor.set(
@@ -2306,7 +2358,7 @@ export function TarkamArena3D() {
         p.aiKickCd = Math.max(p.aiKickCd, 0.78);
         if (bestMate) {
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(1.2, flightT + 0.75);
+          passRecvTimer = Math.max(1.7, flightT + 1.15);
         }
         if (p.teamId === 0) {
           matchStats.passes++;
@@ -3081,7 +3133,7 @@ export function TarkamArena3D() {
           }
         } else if (curPhase === 'PLAYING') {
           curTimeLeft = Math.max(0, curTimeLeft - dt);
-          if (currentHalf === 1 && curTimeLeft <= halfDuration) {
+          if (!trainingDrill && currentHalf === 1 && curTimeLeft <= halfDuration) {
             curPhase = 'HALFTIME';
             stateTimer = 2.0;
             ball.owner = null;
@@ -3093,25 +3145,42 @@ export function TarkamArena3D() {
             tarkamAudio.playWhistle(false);
             emitCommentary('halftime');
           } else if (curTimeLeft <= 0) {
-            curPhase = 'ENDED';
             ball.owner = null;
             clearPendingActions();
-            setPhase('ENDED');
             setStats({ ...matchStats });
-            const names = TEAM_PRESETS[flagsRef.current.teamPreset].names;
-            setBannerText(flagsRef.current.timeOfDay === 'maghrib' ? 'WAKTU MAGHRIB!' : 'PELUIT PANJANG!');
-            setBannerSub(
-              curScore[0] > curScore[1]
-                ? `${names[0]} MENANG`
-                : curScore[1] > curScore[0]
-                  ? `${names[1]} MENANG`
-                  : 'PERTANDINGAN SERI'
-            );
-            tarkamAudio.playWhistle(true);
-            emitCommentary('fulltime');
+            const names = teamInfo.names;
+            if (knockoutMode && curScore[0] === curScore[1]) {
+              curPhase = 'PENALTIES';
+              setPenaltyScore([0, 0]);
+              setPenaltyTurn(0);
+              setPhase('PENALTIES');
+              setBannerText('ADU PENALTI');
+              setBannerSub('Tentukan arah tendangan dan tebakan kiper!');
+              tarkamAudio.playWhistle(true);
+            } else {
+              curPhase = 'ENDED';
+              setPhase('ENDED');
+              setBannerText(flagsRef.current.timeOfDay === 'maghrib' ? 'WAKTU MAGHRIB!' : 'PELUIT PANJANG!');
+              setBannerSub(
+                curScore[0] > curScore[1]
+                  ? `${names[0]} MENANG`
+                  : curScore[1] > curScore[0]
+                    ? `${names[1]} MENANG`
+                    : 'PERTANDINGAN SERI'
+              );
+              tarkamAudio.playWhistle(true);
+              emitCommentary('fulltime');
+            }
           }
 
-          // Always ensure user controls whichever teammate currently holds the ball!
+          const movementKeys = inputRef.current.keys;
+          const keyboardMoving = movementKeys.has('KeyW') || movementKeys.has('KeyA') || movementKeys.has('KeyS') || movementKeys.has('KeyD') || movementKeys.has('ArrowUp') || movementKeys.has('ArrowDown') || movementKeys.has('ArrowLeft') || movementKeys.has('ArrowRight');
+          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving)) {
+        matchStats.dribbleMeters += activePlayer.pos.distanceTo(lastDribblePosition);
+      }
+      if (activePlayer) lastDribblePosition.copy(activePlayer.pos);
+
+      // Always ensure user controls whichever teammate currently holds the ball!
           if (ball.owner && ball.owner.teamId === 0 && !ball.owner.isControlled && ball.owner.stunTimer <= 0) {
             assignControlled(ball.owner);
             switchGraceTimer = 0.25;
@@ -3132,6 +3201,8 @@ export function TarkamArena3D() {
             const earlyLen = hasEarlyAim ? Math.hypot(earlyInX, earlyInY) : 1;
             const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
             const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
+            // Keep the preview consistent with the actual kick: an aimed pass
+            // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
               ? findBestPassMate(activePlayer, pDirX, pDirZ, false)
               : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false));
@@ -3822,7 +3893,7 @@ export function TarkamArena3D() {
                   kickBall(toM, aiSpd, rawD > 13 ? 0.45 : 0.18, p, false, false);
                   ball.passer = p;
                   passRecvTarget = mate;
-                  passRecvTimer = Math.max(1.1, fT + 0.75);
+                  passRecvTimer = Math.max(1.7, fT + 1.15);
 
                   p.aiKickCd = isEnemy ? 1.35 : 0.85;
                   tarkamAudio.playPass();
@@ -3943,7 +4014,17 @@ export function TarkamArena3D() {
               // Give the attack a few distinct forward outlets instead of making
               // every teammate converge on the ball carrier.
               if (teamAttacking && ball.owner) {
-                if (p.role === 'STRIKER') {
+                if (isDefender) {
+                  // Centre-backs and full-backs provide a safe recycle outlet instead
+                  // of running beyond the carrier and leaving the counter-attack lane open.
+                  const coverTarget = ball.owner.pos.x - attackDir * 3.8;
+                  tx = THREE.MathUtils.lerp(tx, coverTarget, 0.58);
+                  tz = THREE.MathUtils.lerp(
+                    tz,
+                    ball.owner.pos.z * 0.35 + p.homeAnchor.z * 0.65,
+                    0.18
+                  );
+                } else if (p.role === 'STRIKER') {
                   const runTarget = ball.owner.pos.x + attackDir * 7.0;
                   tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
                 } else if (isWinger) {
@@ -4873,6 +4954,10 @@ export function TarkamArena3D() {
       // Direct DOM clock sync (zero React re-renders every second!)
       if (nowMs - lastHudSync > 120) {
         lastHudSync = nowMs;
+        if (trainingDrill && nowMs - lastTrainingStatsSync > 650) {
+          lastTrainingStatsSync = nowMs;
+          setStats({ ...matchStats });
+        }
         const ceilSec = Math.ceil(curTimeLeft);
         if (ceilSec !== lastDisplayedSec) {
           lastDisplayedSec = ceilSec;
@@ -5094,12 +5179,12 @@ export function TarkamArena3D() {
                 ))}
                 <button
                   type="button"
-                  onClick={() =>
-                    setMatchDuration((d) => (d === 180 ? 240 : d === 240 ? 300 : 180))
-                  }
+                  onClick={() => {
+                    if (!trainingDrill) setMatchDuration((d) => (d === 180 ? 240 : d === 240 ? 300 : 180));
+                  }}
                   className="py-2 rounded-md border border-[#332C26] bg-[#1D1916] font-mono font-semibold text-[#F3EFE8] hover:border-[#F2C14E]/60 cursor-pointer tabular-nums"
                 >
-                  {matchDuration} dtk
+                  {trainingDrill ? '90 dtk' : `${matchDuration} dtk`}
                 </button>
               </div>
 
@@ -5197,10 +5282,34 @@ export function TarkamArena3D() {
 
             <p className="text-center text-[11px] text-[#A89F94]">
               {modelsReady
-                ? `Aturan: Kickoff · Gol · Lemparan · Corner · Tendangan Gawang · ${timeOfDay === 'maghrib' ? 'Selesai Maghrib' : `${matchDuration} dtk`}`
+                ? trainingDrill ? 'Latihan singkat · 90 detik · tanpa jeda babak' : `Aturan: Kickoff · Gol · Lemparan · Corner · Tendangan Gawang · ${timeOfDay === 'maghrib' ? 'Selesai Maghrib' : `${matchDuration} dtk`}`
                 : 'Memuat karakter 3D...'}
             </p>
           </div>
+        </div>
+      )}
+
+      {phase === 'PENALTIES' && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#F2C14E]/60 bg-[#171310] p-5 text-center shadow-2xl">
+            <p className="text-xs font-black uppercase tracking-[.25em] text-[#F2C14E]">ADU PENALTI · SUDDEN DEATH JIKA SERI</p>
+            <h2 className="mt-2 text-2xl font-black">Pilih Arah</h2>
+            <p className="mt-2 text-sm text-[#D6C9B9]">{penaltyTurn%2===0?teamInfo.names[0]+' mengambil tendangan':'Tebak arah tendangan '+teamInfo.names[1]}</p>
+            <p className="mt-3 font-mono text-3xl font-black text-white">{penaltyScore[0]} – {penaltyScore[1]}</p>
+            <p className="mt-1 text-xs text-[#A89F94]">Tendangan ke-{Math.floor(penaltyTurn/2)+1} untuk masing-masing tim</p>
+            <div className="mt-5 grid grid-cols-3 gap-2">
+              {(['KIRI','TENGAH','KANAN'] as const).map((label,index)=><button key={label} onClick={()=>resolvePenalty(index)} className="rounded-lg border border-[#725044] bg-[#2A2119] px-3 py-4 text-sm font-black text-white hover:border-[#F2C14E]">{label}</button>)}
+            </div>
+            <p className="mt-3 text-[11px] text-[#A89F94]">Lima penendang per tim. Jika skor tetap sama, adu penalti berlanjut satu pasang tendangan.</p>
+          </div>
+        </div>
+      )}
+
+      {phase !== 'MENU' && trainingDrill && (
+        <div className="pointer-events-none absolute left-3 top-16 z-20 max-w-[220px] rounded-lg border border-[#F2C14E]/70 bg-[#161311]/90 px-3 py-2 text-left shadow-lg sm:left-5 sm:top-20 sm:max-w-[270px]">
+          <p className="text-[9px] font-black uppercase tracking-widest text-[#F2C14E]">LATIHAN {trainingDrill === 'passing' ? 'OPERAN' : trainingDrill === 'shooting' ? 'TENDANGAN' : 'DRIBBLING'}</p>
+          <p className="mt-1 text-xs font-bold text-white">{trainingDrill === 'passing' ? `Operan berhasil: ${stats.passes} / 5` : trainingDrill === 'shooting' ? `Tembakan: ${stats.shots} / 3` : `Jarak menggiring: ${stats.dribbleMeters.toFixed(1)} / 10 m`}</p>
+          <p className="mt-1 text-[9px] text-[#CFC8BE]">{trainingDrill === 'passing' ? 'Cari rekan setim dan lakukan operan terarah.' : trainingDrill === 'shooting' ? 'Arahkan bidikan ke gawang dan lakukan tembakan.' : 'Kuasai bola, gerakkan joystick, dan bawa bola setidaknya 10 meter.'}</p>
         </div>
       )}
 
@@ -5223,7 +5332,7 @@ export function TarkamArena3D() {
                 ref={clockTextRef}
                 className="font-mono text-base font-semibold tabular-nums text-[#F3EFE8] leading-none"
               >
-                {formatTimer(matchDuration)}
+                {formatTimer(trainingDrill ? 90 : matchDuration)}
               </span>
             </div>
             <div className="flex items-center gap-2.5 px-3.5 py-2">
