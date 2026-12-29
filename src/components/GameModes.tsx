@@ -28,7 +28,7 @@ function nextFixture(clubs:string[],results:ArenaMatchResult[]):{teams:[string,s
  }
  return entrants.length===1?{teams:[entrants[0],entrants[0]],replaceIndex:null,champion:entrants[0]}:null;
 }
-function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null'); return v?{...initial,...v,tournamentResults:v.tournamentResults??[],matchHistory:v.matchHistory??[],career:v.career?{...initial.career,...v.career}:null,sessions:{...initial.sessions,...v.sessions}}:initial; } catch { return initial; } }
+function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null'); return v?{...initial,...v,tournamentResults:v.tournamentResults??[],matchHistory:v.matchHistory??[],career:v.career?{...v.career,draws:v.career.draws??0,losses:v.career.losses??0,goalsFor:v.career.goalsFor??0,goalsAgainst:v.career.goalsAgainst??0}:null,sessions:{...initial.sessions,...v.sessions}}:initial; } catch { return initial; } }
 
 export function GameModes({onOpenArena,matchResult,onConsumeMatchResult}:{onOpenArena:(teams?:[string,string])=>void;matchResult:ArenaMatchResult|null;onConsumeMatchResult:()=>void}) {
  const [mode,setMode]=useState<Mode>('quick');
