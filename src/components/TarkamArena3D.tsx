@@ -2850,7 +2850,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // Reposition the defending side into a visible 9.15 m wall and spread the rest as markers.
         const defendingKeeper = players.find((p) => p.teamId !== team && p.role === 'KEEPER');
         if (defendingKeeper) {
-          const ownGoalX = team === 0 ? -PITCH_HALF_L + 1.15 : PITCH_HALF_L - 1.15;
+          const ownGoalX = team === 0 ? PITCH_HALF_L - 1.15 : -PITCH_HALF_L + 1.15;
           defendingKeeper.pos.set(ownGoalX, 0, THREE.MathUtils.clamp(spot.z * 0.2, -GOAL_HALF_W * 0.55, GOAL_HALF_W * 0.55));
           defendingKeeper.facing.set(spot.x - defendingKeeper.pos.x, 0, spot.z - defendingKeeper.pos.z).normalize();
         }
