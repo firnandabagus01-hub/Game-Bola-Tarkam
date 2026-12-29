@@ -269,7 +269,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const [camPreset, setCamPreset] = useState<CamPreset>('broadcast');
   const [matchDuration, setMatchDuration] = useState<180 | 240 | 300>(240);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(1);
-  const [selectedSkill, setSelectedSkill] = useState<TarkamSkillId>('rainbow_flick');
   const [matchHalf, setMatchHalf] = useState<1 | 2>(1);
   const [showAiLabels, setShowAiLabels] = useState(true);
   const [showGoalBoxes, setShowGoalBoxes] = useState(false);
@@ -574,7 +573,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     matchDuration: 240 as 90 | 180 | 240 | 300,
     format: '5v5' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
-    selectedSkill: 'rainbow_flick' as TarkamSkillId,
     controlMode: 'three' as 'three' | 'four',
   });
 
@@ -672,9 +670,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     flagsRef.current.matchDuration = trainingDrill ? 90 : matchDuration;
     flagsRef.current.format = format;
     flagsRef.current.difficulty = difficulty;
-    flagsRef.current.selectedSkill = selectedSkill;
     flagsRef.current.controlMode = controlMode;
-  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, trainingDrill, format, difficulty, selectedSkill, controlMode]);
+  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, trainingDrill, format, difficulty, controlMode]);
 
   useEffect(() => {
     if (paused || phase === 'MENU' || phase === 'ENDED') {
@@ -5503,20 +5500,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             </div>
           </div>
 
-          {/* Top-left compact active skill selector (9 skills from TARKAM SORE) */}
-          <div className="absolute top-3.5 left-4 z-20 hidden sm:flex items-center gap-2">
-            <select
-              value={selectedSkill}
-              onChange={(e) => setSelectedSkill(e.target.value as TarkamSkillId)}
-              className="px-2.5 py-1.5 text-[11px] font-mono rounded-lg border border-[#3B332C] bg-[#161311]/92 text-[#F2C14E] cursor-pointer"
-              aria-label="Pilih jurus/skill"
-            >
-              {TARKAM_SKILLS.map((sk, idx) => (
-                <option key={sk.id} value={sk.id}>
-                  [{idx + 1}] {sk.name}
-                </option>
-              ))}
-            </select>
+          {/* Character-specific skill is selected automatically from the controlled player. */}
+          <div className="absolute top-3.5 left-4 z-20 hidden sm:flex items-center gap-2 rounded-lg border border-[#3B332C] bg-[#161311]/92 px-2.5 py-1.5 text-[10px] font-bold tracking-wide text-[#F2C14E]">
+            JURUS KHAS KARAKTER · TAP / GESER TOMBOL JURUS
           </div>
 
           <div className="absolute top-3.5 right-4 z-20 flex items-center gap-2">
