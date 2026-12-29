@@ -245,7 +245,7 @@ export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; 
 export type TrainingDrill = 'passing' | 'shooting' | 'dribbling';
 export type CareerPlayerConfig = { name:string; role:string; rating:number };
 
-export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[] } = {}) {
+export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, careerSquad, derbyMode }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill; careerSquad?: CareerPlayerConfig[]; derbyMode?: boolean } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
@@ -1805,8 +1805,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       stateTimer = 2.4;
       lastCountdownNum = 4;
       setPhase('KICKOFF');
-      setBannerText('BABAK 1 · KICKOFF');
-      setBannerSub('3');
+      setBannerText(derbyMode ? 'DERBY KAMPUNG' : 'BABAK 1 · KICKOFF');
+      setBannerSub(derbyMode ? 'GENGSI KAMPUNG DIPERTARUHKAN' : '3');
       tarkamCommentator.reset();
       hideCommentary();
       lastAppliedPossessionRef.current = null;
