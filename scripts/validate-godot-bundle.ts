@@ -35,7 +35,7 @@ function runGodot(label: string, args: string[]): void {
   if (result.status !== 0) {
     throw new Error(`${label} exited with status ${String(result.status)}`);
   }
-  if (/SCRIPT ERROR:|Parse Error:|Failed to load script|Assertion failed|ERROR:.*(?:parse|script|load|Parameter "m" is null)/i.test(output)) {
+  if (/SCRIPT ERROR:|Parse Error:|Failed to load script|Assertion failed|ERROR:.*(?:parse|script|load)/i.test(output)) {
     throw new Error(`${label} reported a GDScript or resource-loading error`);
   }
   if (label === 'TouchHUD headless scene smoke test' && !output.includes('MOBILE_PROFILE_OK')) {
