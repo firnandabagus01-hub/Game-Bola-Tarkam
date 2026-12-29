@@ -1785,6 +1785,22 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       passRecvTimer = 0;
       passLockTarget = null;
 
+
+      teamPressLine.visible = false;
+      throughTargetRing.visible = false;
+      passLockRing.visible = false;
+      lastGoalScorer = null;
+      lastGoalTeam = -1;
+      goalShake0 = 0;
+      goalShake1 = 0;
+      goal0.backNet.position.x = -1.65;
+      goal1.backNet.position.x = -1.65;
+      tarkamAudio.cancelGoalWhistle();
+      clearPendingActions();
+      const defaultStriker = players.find((p) => p.teamId === 0 && p.role === 'STRIKER') ?? players[0];
+      assignControlled(defaultStriker);
+    };
+
     // Set a real kickoff shape: one player owns the ball at the centre,
     // one teammate offers the first pass, and opponents stay outside the centre circle.
     const prepareKickoff = (kickoffTeam: 0 | 1) => {
@@ -1834,20 +1850,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (kickoffTeam === 0) assignControlled(taker);
     };
 
-      teamPressLine.visible = false;
-      throughTargetRing.visible = false;
-      passLockRing.visible = false;
-      lastGoalScorer = null;
-      lastGoalTeam = -1;
-      goalShake0 = 0;
-      goalShake1 = 0;
-      goal0.backNet.position.x = -1.65;
-      goal1.backNet.position.x = -1.65;
-      tarkamAudio.cancelGoalWhistle();
-      clearPendingActions();
-      const defaultStriker = players.find((p) => p.teamId === 0 && p.role === 'STRIKER') ?? players[0];
-      assignControlled(defaultStriker);
-    };
 
     let currentHalf: 1 | 2 = 1;
     let halfDuration = flagsRef.current.matchDuration / 2;
