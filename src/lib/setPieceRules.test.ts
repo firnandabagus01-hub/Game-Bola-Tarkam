@@ -1,0 +1,29 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getCornerRestartSetup, resolvePenaltyAttempt } from './setPieceRules';
+
+test('corner setup keeps the ball at the corner and places taker inside the touchlines', () => {
+  for (const team of [0, 1] as const) for (const side of [-1, 1] as const) {
+    const setup = getCornerRestartSetup(team, side, 31, 20, 3, 4);
+    assert.ok(Math.abs(setup.ball.x) <= 31 && Math.abs(setup.ball.z) <= 20);
+    assert.ok(Math.abs(setup.taker.x) < 31 && Math.abs(setup.taker.z) < 20);
+    assert.ok(Math.hypot(setup.taker.x - setup.ball.x, setup.taker.z - setup.ball.z) < 1);
+    assert.equal(setup.attackingSupport.length, 3);
+    assert.equal(setup.defendingOutfield.length, 4);
+    assert.ok(Math.abs(setup.goalkeeper.x) < 31);
+  }
+});
+
+test('corner support and defensive markers use distinct lanes', () => {
+  const setup = getCornerRestartSetup(0, 1, 31, 20, 3, 4);
+  const positions = [setup.receiver, ...setup.attackingSupport, ...setup.defendingOutfield, setup.goalkeeper];
+  for (let i = 0; i < positions.length; i++) for (let j = i + 1; j < positions.length; j++) {
+    assert.ok(Math.hypot(positions[i].x - positions[j].x, positions[i].z - positions[j].z) > 0.7);
+  }
+});
+
+test('penalty is scored only when the keeper chooses the wrong side and the shot is not missed', () => {
+  assert.equal(resolvePenaltyAttempt(0, 1, 0.5), true);
+  assert.equal(resolvePenaltyAttempt(1, 1, 0.5), false);
+  assert.equal(resolvePenaltyAttempt(2, 0, 0.01), false);
+});
