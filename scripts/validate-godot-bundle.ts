@@ -61,18 +61,26 @@ try {
     '\t\tanimation_driver.call("set_locomotion", 4.5, false)',
     '\t\tanimation_driver.call("play_kick")',
     '\t\tanimation_driver.call("play_skill")',
+    '\tvar audio_pool := get_node_or_null("AudioPool")',
+    '\tif audio_pool != null:',
+    '\t\taudio_pool.call("play_whistle", Vector3.ZERO)',
+    '\t\taudio_pool.call("play_kick", Vector3.ZERO, 0.5)',
+    '\t\taudio_pool.call("play_bounce", Vector3.ZERO, 8.0)',
+    '\t\taudio_pool.call("play_skill", Vector3.ZERO)',
+    '\t\taudio_pool.call("play_goal", Vector3.ZERO)',
     '',
   ].join('\n');
   writeProjectFile('validation/ScriptRegistry.gd', registry);
 
   writeProjectFile(
     'validation/TouchHudSmoke.tscn',
-    `[gd_scene load_steps=5 format=3]
+    `[gd_scene load_steps=6 format=3]
 
 [ext_resource type="PackedScene" path="res://ui/TouchHUD.tscn" id="1_touch_hud"]
 [ext_resource type="Script" path="res://validation/ScriptRegistry.gd" id="2_registry"]
 [ext_resource type="PackedScene" path="res://scenes/PlayerVisual.tscn" id="3_player_visual"]
 [ext_resource type="Script" path="res://scripts/visual/PlayerAnimationDriver.gd" id="4_animation_driver"]
+[ext_resource type="Script" path="res://scripts/audio/MatchAudioPool.gd" id="5_audio_pool"]
 
 [node name="ValidationRoot" type="Node"]
 script = ExtResource("2_registry")
@@ -84,6 +92,9 @@ script = ExtResource("2_registry")
 [node name="AnimationDriver" type="Node" parent="."]
 script = ExtResource("4_animation_driver")
 animation_player_path = NodePath("../PlayerVisual/AnimationPlayer")
+
+[node name="AudioPool" type="Node" parent="."]
+script = ExtResource("5_audio_pool")
 `
   );
 
