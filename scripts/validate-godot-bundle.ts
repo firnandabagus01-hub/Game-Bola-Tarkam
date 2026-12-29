@@ -4,10 +4,10 @@ import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { GODOT_SCRIPTS } from '../src/data/godotScripts';
 import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from '../src/data/godotPhaseC';
-import { GODOT_PHASE_D_SCRIPTS } from '../src/data/godotPhaseD';
+import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_SCRIPTS } from '../src/data/godotPhaseD';
 
 const scripts = [...GODOT_SCRIPTS, ...GODOT_PHASE_C_SCRIPTS, ...GODOT_PHASE_D_SCRIPTS];
-const resources = GODOT_PHASE_C_FILES;
+const resources = [...GODOT_PHASE_C_FILES, ...GODOT_PHASE_D_FILES];
 const projectDir = mkdtempSync(join(tmpdir(), 'tarkam-godot-validation-'));
 
 function writeProjectFile(relativePath: string, content: string): void {
