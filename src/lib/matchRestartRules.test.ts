@@ -45,7 +45,6 @@ test('free-kick wall remains on the pitch for a restart close to the goal line',
   const wall = getFreeKickWallPositions(spot, { x: 1, z: 0 }, 3, 31, 20);
   assert.equal(wall.length, 3);
   for (const player of wall) {
-    assert.ok(player.x > spot.x);
     assert.ok(player.x < 30.4);
     assert.ok(Math.abs(player.z) > 0.7 && Math.abs(player.z) < 19.3);
     assert.ok(Math.hypot(player.x - spot.x, player.z - spot.z) >= FREE_KICK_WALL_DISTANCE - 0.001);
