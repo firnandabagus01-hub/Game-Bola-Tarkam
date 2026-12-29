@@ -64,6 +64,7 @@ import {
   moveKickoffOpponentOutsideCircle,
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
+import { getCornerRestartSetup, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -270,6 +271,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const [score, setScore] = useState<[number, number]>([0, 0]);
   const [penaltyScore, setPenaltyScore] = useState<[number, number]>([0, 0]);
   const [penaltyTurn, setPenaltyTurn] = useState(0);
+  const [penaltyShotDirection, setPenaltyShotDirection] = useState<number | null>(null);
   const [bannerText, setBannerText] = useState('');
   const [bannerSub, setBannerSub] = useState('');
   const [paused, setPaused] = useState(false);
@@ -393,17 +395,20 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     }
   }, [phase, score, penaltyScore, knockoutMode, stats, teamInfo.names, onMatchComplete]);
 
-  const resolvePenalty = (direction:number) => {
+  const resolvePenalty = (direction: number) => {
     if (phase !== 'PENALTIES') return;
-    const team = penaltyTurn % 2 === 0 ? 0 : 1;
-    const scored = team === 0
-      ? Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12
-      : Math.floor(Math.random() * 3) !== direction && Math.random() > 0.12;
-    const nextScore: [number,number] = [...penaltyScore];
-    if (scored) nextScore[team] += 1;
+    if (penaltyShotDirection === null) {
+      setPenaltyShotDirection(direction);
+      return;
+    }
+    const shootingTeam = penaltyTurn % 2 === 0 ? 0 : 1;
+    const scored = resolvePenaltyAttempt(penaltyShotDirection, direction, Math.random());
+    const nextScore: [number, number] = [...penaltyScore];
+    if (scored) nextScore[shootingTeam] += 1;
     const nextTurn = penaltyTurn + 1;
     setPenaltyScore(nextScore);
     setPenaltyTurn(nextTurn);
+    setPenaltyShotDirection(null);
     const attemptsEach = Math.floor(nextTurn / 2);
     if (nextTurn % 2 === 0 && attemptsEach >= 5 && nextScore[0] !== nextScore[1]) {
       setPhase('ENDED');
@@ -2873,13 +2878,40 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           mate.facing.set(spot.x - point.x, 0, spot.z - point.z).normalize();
         });
       } else if (outKind === 'CORNER') {
-        const sideX = Math.sign(rx || 1);
-        const sideZ = Math.sign(rz || 1);
-        taker.pos.set(sideX * (PITCH_HALF_L - 0.55), 0, sideZ * (PITCH_HALF_W - 0.55));
-        taker.facing.set(-sideX, 0, -sideZ * 0.65).normalize();
-        ball.pos.set(sideX * (PITCH_HALF_L - 0.9), BALL_RADIUS, sideZ * (PITCH_HALF_W - 0.9));
-        receiver.pos.set(sideX * (PITCH_HALF_L - 6.8), 0, 0);
+        const sideZ: -1 | 1 = rz < 0 ? -1 : 1;
+        const setup = getCornerRestartSetup(
+          team,
+          sideZ,
+          PITCH_HALF_L,
+          PITCH_HALF_W,
+          Math.max(0, teamPlayers.length - 2),
+          players.filter((p) => p.teamId !== team && p.role !== 'KEEPER').length,
+        );
+        taker.pos.set(setup.taker.x, 0, setup.taker.z);
+        taker.facing.set(- (team === 0 ? 1 : -1), 0, -sideZ * 0.45).normalize();
+        ball.pos.set(setup.ball.x, BALL_RADIUS, setup.ball.z);
+        receiver.pos.set(setup.receiver.x, 0, setup.receiver.z);
         receiver.facing.set(taker.pos.x - receiver.pos.x, 0, taker.pos.z - receiver.pos.z).normalize();
+
+        const support = teamPlayers.filter((p) => p !== taker && p !== receiver);
+        support.forEach((mate, index) => {
+          const point = setup.attackingSupport[index];
+          if (!point) return;
+          mate.pos.set(point.x, 0, point.z);
+          mate.facing.set(ball.pos.x - point.x, 0, ball.pos.z - point.z).normalize();
+        });
+        const defendingKeeper = players.find((p) => p.teamId !== team && p.role === 'KEEPER');
+        if (defendingKeeper) {
+          defendingKeeper.pos.set(setup.goalkeeper.x, 0, setup.goalkeeper.z);
+          defendingKeeper.facing.set(ball.pos.x - defendingKeeper.pos.x, 0, ball.pos.z - defendingKeeper.pos.z).normalize();
+        }
+        const defenders = players.filter((p) => p.teamId !== team && p.role !== 'KEEPER');
+        defenders.forEach((defender, index) => {
+          const point = setup.defendingOutfield[index];
+          if (!point) return;
+          defender.pos.set(point.x, 0, point.z);
+          defender.facing.set(ball.pos.x - point.x, 0, ball.pos.z - point.z).normalize();
+        });
       } else {
         const sideX = Math.sign(rx || -1);
         taker.pos.set(sideX * (PITCH_HALF_L - 2.6), 0, 0);
@@ -3334,6 +3366,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               curPhase = 'PENALTIES';
               setPenaltyScore([0, 0]);
               setPenaltyTurn(0);
+              setPenaltyShotDirection(null);
               setPhase('PENALTIES');
               setBannerText('ADU PENALTI');
               setBannerSub('Tentukan arah tendangan dan tebakan kiper!');
@@ -5509,15 +5542,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       {phase === 'PENALTIES' && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-md rounded-2xl border border-[#F2C14E]/60 bg-[#171310] p-5 text-center shadow-2xl">
-            <p className="text-xs font-black uppercase tracking-[.25em] text-[#F2C14E]">ADU PENALTI · SUDDEN DEATH JIKA SERI</p>
-            <h2 className="mt-2 text-2xl font-black">Pilih Arah</h2>
-            <p className="mt-2 text-sm text-[#D6C9B9]">{penaltyTurn%2===0?teamInfo.names[0]+' mengambil tendangan':'Tebak arah tendangan '+teamInfo.names[1]}</p>
+            <p className="text-xs font-black uppercase tracking-[.25em] text-[#F2C14E]">ADU PENALTI · 5 TENDANGAN, LALU SUDDEN DEATH</p>
+            <h2 className="mt-2 text-2xl font-black">{penaltyShotDirection === null ? 'Pilih arah tendangan' : 'Kiper lawan menebak arah'}</h2>
+            <p className="mt-2 text-sm text-[#D6C9B9]">{penaltyShotDirection === null
+              ? `${teamInfo.names[penaltyTurn % 2 === 0 ? 0 : 1]} mengambil tendangan`
+              : `${teamInfo.names[penaltyTurn % 2 === 0 ? 1 : 0]} memilih arah tangkapan`}</p>
             <p className="mt-3 font-mono text-3xl font-black text-white">{penaltyScore[0]} – {penaltyScore[1]}</p>
-            <p className="mt-1 text-xs text-[#A89F94]">Tendangan ke-{Math.floor(penaltyTurn/2)+1} untuk masing-masing tim</p>
+            <p className="mt-1 text-xs text-[#A89F94]">Tendangan ke-{Math.floor(penaltyTurn / 2) + 1} untuk masing-masing tim</p>
             <div className="mt-5 grid grid-cols-3 gap-2">
               {(['KIRI','TENGAH','KANAN'] as const).map((label,index)=><button key={label} onClick={()=>resolvePenalty(index)} className="rounded-lg border border-[#725044] bg-[#2A2119] px-3 py-4 text-sm font-black text-white hover:border-[#F2C14E]">{label}</button>)}
             </div>
-            <p className="mt-3 text-[11px] text-[#A89F94]">Lima penendang per tim. Jika skor tetap sama, adu penalti berlanjut satu pasang tendangan.</p>
+            <p className="mt-3 text-[11px] text-[#A89F94]">{penaltyShotDirection === null
+              ? 'Langkah 1: penendang menentukan arah.'
+              : 'Langkah 2: kiper menentukan arah tebakannya. Arah yang sama berarti tendangan ditepis.'}</p>
           </div>
         </div>
       )}
