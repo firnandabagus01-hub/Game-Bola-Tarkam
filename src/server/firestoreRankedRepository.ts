@@ -1,4 +1,5 @@
 import { findRankedMatchPair, type RankedMatchPair, type RankedQueueEntry } from '../lib/rankedMatchmaking';
+import { settleVerifiedRankedMatch, type RankedMatchSettlement } from '../lib/rankedSettlement';
 import type {
   RankedPlayerProfile,
   RankedQueueTicket,
@@ -37,7 +38,11 @@ export interface RankedFirestoreCollection {
 export interface RankedFirestoreTransaction {
   get(reference: RankedFirestoreDocumentReference): Promise<RankedFirestoreDocumentSnapshot>;
   get(query: RankedFirestoreQuery): Promise<RankedFirestoreQuerySnapshot>;
-  set(reference: RankedFirestoreDocumentReference, data: Record<string, unknown>): RankedFirestoreTransaction;
+  set(
+    reference: RankedFirestoreDocumentReference,
+    data: Record<string, unknown>,
+    options?: { merge?: boolean },
+  ): RankedFirestoreTransaction;
   delete(reference: RankedFirestoreDocumentReference): RankedFirestoreTransaction;
 }
 
@@ -144,6 +149,117 @@ export class FirestoreRankedRepository {
       if (!current.exists || current.data()?.status !== 'queued') return false;
       transaction.delete(reference);
       return true;
+    });
+  }
+
+  /**
+   * Atomically settles a trusted, server-verified match. Only call after a
+   * gameplay verifier has independently established the final score.
+   */
+  async settleMatch(
+    matchId: string,
+    goalsA: number,
+    goalsB: number,
+    completedAt: number,
+  ): Promise<RankedMatchSettlement> {
+    if (typeof matchId !== 'string' || matchId.trim().length < 8 || matchId.length > 128) {
+      throw new TypeError('A valid ranked match ID is required.');
+    }
+
+    const matchRef = this.firestore.collection('rankedMatches').doc(matchId);
+    const settlementRef = this.firestore.collection('rankedSettlements').doc(matchId);
+    const players = this.firestore.collection('players');
+    const leaderboard = this.firestore.collection('leaderboard');
+
+    return this.firestore.runTransaction(async (transaction) => {
+      const matchSnapshot = await transaction.get(matchRef);
+      const existingSettlement = await transaction.get(settlementRef);
+      if (existingSettlement.exists) {
+        const saved = existingSettlement.data();
+        if (saved?.settlementId !== matchId) throw new Error('Stored settlement identity is inconsistent.');
+        return saved as unknown as RankedMatchSettlement;
+      }
+      if (!matchSnapshot.exists) throw new Error('Ranked match does not exist.');
+
+      const match = matchSnapshot.data();
+      if (!match || (match.status !== 'created' && match.status !== 'in_progress')) {
+        throw new Error('Ranked match is not eligible for settlement.');
+      }
+      const playerAId = match.playerAId;
+      const playerBId = match.playerBId;
+      if (
+        typeof playerAId !== 'string' || !playerAId.trim() ||
+        typeof playerBId !== 'string' || !playerBId.trim() ||
+        playerAId === playerBId
+      ) throw new Error('Ranked match participants are invalid.');
+
+      const playerARef = players.doc(playerAId);
+      const playerBRef = players.doc(playerBId);
+      const leaderboardARef = leaderboard.doc(playerAId);
+      const leaderboardBRef = leaderboard.doc(playerBId);
+      const profileA = await transaction.get(playerARef);
+      const profileB = await transaction.get(playerBRef);
+      const rowA = await transaction.get(leaderboardARef);
+      const rowB = await transaction.get(leaderboardBRef);
+      if (!profileA.exists || !profileB.exists) throw new Error('Ranked player profile is missing.');
+
+      const profileAData = profileA.data();
+      const profileBData = profileB.data();
+      const ratingA = match.ratingA;
+      const ratingB = match.ratingB;
+      if (
+        !profileAData || !profileBData ||
+        !Number.isInteger(ratingA) || !Number.isInteger(ratingB) ||
+        profileAData.rating !== ratingA || profileBData.rating !== ratingB
+      ) throw new Error('Ranked rating snapshots no longer match trusted player profiles.');
+
+      const startedAt = Number.isSafeInteger(match.startedAt) ? match.startedAt : match.createdAt;
+      const settlement = settleVerifiedRankedMatch({
+        matchId, playerAId, playerBId,
+        ratingA: ratingA as number, ratingB: ratingB as number,
+        goalsA, goalsB, startedAt: startedAt as number, completedAt,
+      });
+
+      const count = (value: unknown) =>
+        Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : 0;
+      const winsA = count(rowA.data()?.wins);
+      const winsB = count(rowB.data()?.wins);
+      const drawsA = count(rowA.data()?.draws);
+      const drawsB = count(rowB.data()?.draws);
+      const lossesA = count(rowA.data()?.losses);
+      const lossesB = count(rowB.data()?.losses);
+      const diffA = Number.isSafeInteger(rowA.data()?.goalDifference) ? Number(rowA.data()?.goalDifference) : 0;
+      const diffB = Number.isSafeInteger(rowB.data()?.goalDifference) ? Number(rowB.data()?.goalDifference) : 0;
+      const aWon = settlement.outcome === 'team-a-win';
+      const bWon = settlement.outcome === 'team-b-win';
+      const drawn = settlement.outcome === 'draw';
+
+      transaction.set(settlementRef, settlement as unknown as Record<string, unknown>);
+      transaction.set(matchRef, {
+        status: 'completed', settlementId: matchId, outcome: settlement.outcome,
+        score: settlement.score, completedAt,
+      }, { merge: true });
+      transaction.set(playerARef, {
+        rating: settlement.playerA.ratingAfter, division: settlement.playerA.divisionAfter,
+        rankedUpdatedAt: completedAt,
+      }, { merge: true });
+      transaction.set(playerBRef, {
+        rating: settlement.playerB.ratingAfter, division: settlement.playerB.divisionAfter,
+        rankedUpdatedAt: completedAt,
+      }, { merge: true });
+      transaction.set(leaderboardARef, {
+        playerId: playerAId, rating: settlement.playerA.ratingAfter,
+        division: settlement.playerA.divisionAfter, wins: winsA + (aWon ? 1 : 0),
+        draws: drawsA + (drawn ? 1 : 0), losses: lossesA + (bWon ? 1 : 0),
+        goalDifference: diffA + goalsA - goalsB, updatedAt: completedAt,
+      }, { merge: true });
+      transaction.set(leaderboardBRef, {
+        playerId: playerBId, rating: settlement.playerB.ratingAfter,
+        division: settlement.playerB.divisionAfter, wins: winsB + (bWon ? 1 : 0),
+        draws: drawsB + (drawn ? 1 : 0), losses: lossesB + (aWon ? 1 : 0),
+        goalDifference: diffB + goalsB - goalsA, updatedAt: completedAt,
+      }, { merge: true });
+      return settlement;
     });
   }
 
