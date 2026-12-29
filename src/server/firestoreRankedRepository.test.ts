@@ -67,8 +67,9 @@ class MemoryTransaction implements RankedFirestoreTransaction {
     target: RankedFirestoreDocumentReference | RankedFirestoreQuery,
   ): Promise<RankedFirestoreDocumentSnapshot | RankedFirestoreQuerySnapshot> {
     if (target instanceof MemoryQuery) return target.snapshot();
-    const values = this.collections.get((target as { collectionName?: string }).collectionName ?? '') ?? new Map();
-    return new MemorySnapshot(target.id, values.get(target.id));
+    const reference = target as RankedFirestoreDocumentReference & { collectionName?: string };
+    const values = this.collections.get(reference.collectionName ?? '') ?? new Map();
+    return new MemorySnapshot(reference.id, values.get(reference.id));
   }
   set(reference: RankedFirestoreDocumentReference, data: Stored) {
     const collectionName = (reference as { collectionName?: string }).collectionName ?? '';
