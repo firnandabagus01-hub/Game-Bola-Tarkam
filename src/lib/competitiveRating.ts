@@ -44,9 +44,10 @@ export function calculateCompetitiveRatingChange(
   const actualA = outcome === 'team-a-win' ? 1 : outcome === 'draw' ? 0.5 : 0;
   const changeA = Math.round(kFactor * (actualA - expectedA));
 
+  const normalizedChange = changeA === 0 ? 0 : changeA;
   return {
-    teamA: changeA,
-    teamB: -changeA,
+    teamA: normalizedChange,
+    teamB: normalizedChange === 0 ? 0 : -normalizedChange,
     expectedA,
     expectedB,
   };
