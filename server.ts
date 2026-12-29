@@ -125,6 +125,19 @@ async function startServer(): Promise<void> {
     const { createDefaultFirebaseAdminRankedRuntime } = await import('./src/server/firebaseAdminBootstrap');
     const rankedRuntime = createDefaultFirebaseAdminRankedRuntime(configuredProjectId);
     app.use('/api/ranked', rankedRuntime.router);
+
+    // The scheduled matchmaking trigger is separately opt-in and protected
+    // by a dedicated service token. It is never part of the player API.
+    if (process.env.RANKED_MATCHMAKING_WORKER_ENABLED === 'true') {
+      const workerToken = process.env.RANKED_WORKER_TOKEN;
+      if (!workerToken || workerToken.length < 32) {
+        throw new Error('RANKED_MATCHMAKING_WORKER_ENABLED requires a 32+ character RANKED_WORKER_TOKEN.');
+      }
+      const { createRankedWorkerRouter } = await import('./src/server/rankedWorkerRoutes');
+      app.use('/internal/ranked', createRankedWorkerRouter(workerToken, rankedRuntime.matchmakingWorker));
+      console.log('[ranked] Private scheduled matchmaking trigger enabled.');
+    }
+
     console.log('[ranked] Firebase Admin queue routes enabled for tarkam-sore.');
   }
 
