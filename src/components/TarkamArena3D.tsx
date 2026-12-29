@@ -3501,6 +3501,8 @@ export function TarkamArena3D() {
                 const diffD = Math.abs(predZ - p.pos.z);
                 const diveProb = p.teamId === 1 ? (flagsRef.current.difficulty === 1 ? 0.35 : flagsRef.current.difficulty === 2 ? 0.6 : 0.85) : 0.88;
                 if (diffD > 1.0 && diffD < GOAL_HALF_W && timeToLine < 0.72 && Math.random() < diveProb * dt * 10) {
+                  // A new incoming shot takes priority over the get-up animation.
+                  p.gkRecoveryTimer = 0;
                   p.gkDiveTimer = 0.42;
                   p.gkDiveDir = Math.sign(predZ - p.pos.z || 1);
                   p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
