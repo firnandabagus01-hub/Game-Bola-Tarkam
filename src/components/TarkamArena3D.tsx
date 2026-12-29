@@ -20,6 +20,8 @@ import {
 import {
   TARKAM_SKILLS,
   TEAM_ROSTERS,
+  ROSTER_SKILL_RATINGS,
+  getSkillBasedAppearance,
   buildBambooClump,
   buildBananaPlant,
   buildKampungUtilityLine,
@@ -48,7 +50,7 @@ import {
   updateLabelSpriteInPlace,
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
-import { screenSwipeToPitchAim } from '../lib/passAim';
+import { getThroughGestureMode, screenSwipeToPitchAim } from '../lib/passAim';
 import { isPassTargetInAimCone } from '../lib/passTargeting';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import {
@@ -634,7 +636,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const joyPointerId = useRef<number | null>(null);
   const gamepadButtonsRef = useRef<boolean[]>([]);
   const passGestureRef = useRef<{ x: number; y: number } | null>(null);
-  const throughGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const throughGestureRef = useRef<{ x: number; y: number; startedAt: number } | null>(null);
   const throughModeLabelRef = useRef<HTMLSpanElement>(null);
   const pressGestureRef = useRef<{ x: number; y: number } | null>(null);
   const switchGestureRef = useRef<{ x: number; y: number } | null>(null);
@@ -1642,7 +1644,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const f = forms[i];
           const careerRole = ({ KEEPER: 'Kiper', DEFENDER: 'Bek', MIDFIELDER: 'Gelandang', WINGER: 'Sayap', STRIKER: 'Penyerang' } as const)[f.role];
           const careerMember = teamId === 0 ? (careerSquad?.find(member => member.role === careerRole) ?? careerSquad?.[i]) : undefined;
-          const app = careerMember ? { ...roster[i % roster.length], name: careerMember.name, number: String(i + 1) } : roster[i % roster.length];
+          const rosterAppearance = roster[i % roster.length];
+          const baseAppearance = careerMember ? { ...rosterAppearance, name: careerMember.name, number: String(i + 1) } : rosterAppearance;
+          const skillRating = careerMember?.rating ?? ROSTER_SKILL_RATINGS[baseAppearance.name] ?? 70;
+          const app = getSkillBasedAppearance(baseAppearance, skillRating);
           const attributeScale = careerMember ? THREE.MathUtils.clamp(careerMember.rating / 70, 0.75, 1.35) : 1;
           const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
 
@@ -6058,11 +6063,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               {/* TEROBOS (upper-left arc) */}
               <button
                 type="button"
-                title="Pilih DATAR, LAMBUNG, atau AKURAT; geser hanya untuk menentukan arah"
+                title="Ketuk = umpan datar; swipe = umpan akurat; tahan 0,32 detik lalu swipe = umpan lambung"
                 onPointerDown={(e) => {
                   tarkamAudio.unlock();
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  throughGestureRef.current = { x: e.clientX, y: e.clientY };
+                  throughGestureRef.current = { x: e.clientX, y: e.clientY, startedAt: Date.now() };
                 }}
                 onPointerUp={(e) => {
                   const start = throughGestureRef.current;
@@ -6070,15 +6075,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const dx = e.clientX - start.x;
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
+                    const mode = getThroughGestureMode(length, Date.now() - start.startedAt);
                     if (length >= 28) {
                       const aim = screenSwipeToPitchAim(dx, dy);
                       inputRef.current.passAimX = aim.x;
                       inputRef.current.passAimZ = aim.z;
                     }
+                    inputRef.current.pendingThroughLob = mode === 'lob';
+                    inputRef.current.pendingThroughAccurate = mode === 'accurate';
+                    if (throughModeLabelRef.current) throughModeLabelRef.current.textContent = mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT';
                   }
                   throughGestureRef.current = null;
-                  inputRef.current.pendingThroughLob = inputRef.current.throughMode === 'lob';
-                  inputRef.current.pendingThroughAccurate = inputRef.current.throughMode === 'accurate';
                   inputRef.current.pendingThrough = true;
                 }}
                 onPointerCancel={() => { throughGestureRef.current = null; inputRef.current.passAimX = 0; inputRef.current.passAimZ = 0; }}
@@ -6087,18 +6094,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               >
                 <Send className="w-4 h-4 text-[#8FE0B9]" />
                 <span className="text-[8.5px] font-bold tracking-wide leading-none mt-0.5">TEROBOS</span>
-                <span ref={throughModeLabelRef} className="text-[6px] font-bold text-[#8FE0B9]">DATAR</span>
+                <span ref={throughModeLabelRef} className="text-[6px] font-bold text-[#8FE0B9]">TAP / SWIPE</span>
               </button>
-              <div className="absolute top-[116px] left-[8px] flex gap-1 pointer-events-auto">
-                {(['ground', 'lob', 'accurate'] as const).map((mode) => (
-                  <button key={mode} type="button" onClick={() => {
-                    inputRef.current.throughMode = mode;
-                    if (throughModeLabelRef.current) throughModeLabelRef.current.textContent = mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT';
-                  }} className="rounded-md border border-[#66D9B8]/65 bg-[#102924]/95 px-1.5 py-1 text-[7px] font-black text-white active:bg-[#1D6646]">
-                    {mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT'}
-                  </button>
-                ))}
-              </div>
 
               {/* JURUS (top-right arc) */}
               <button
