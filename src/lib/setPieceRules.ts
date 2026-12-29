@@ -82,3 +82,16 @@ export function isPenaltyAreaFoul(
 export function getPenaltySpot(attackingTeam: 0 | 1, pitchHalfLength: number): RestartPoint {
   return { x: (attackingTeam === 0 ? 1 : -1) * (pitchHalfLength - 11), z: 0 };
 }
+
+/** Stop a shootout as soon as the trailing side cannot catch up; sudden death ends only after a complete pair. */
+export function isPenaltyShootoutDecided(score: readonly [number, number], shotsTaken: number): boolean {
+  if (!score.every((value) => Number.isInteger(value) && value >= 0) ||
+    !Number.isInteger(shotsTaken) || shotsTaken < 0) return false;
+  const [home, away] = score;
+  if (shotsTaken < 10) {
+    const homeRemaining = 5 - Math.ceil(shotsTaken / 2);
+    const awayRemaining = 5 - Math.floor(shotsTaken / 2);
+    return home > away + awayRemaining || away > home + homeRemaining;
+  }
+  return shotsTaken % 2 === 0 && home !== away;
+}
