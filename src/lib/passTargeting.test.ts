@@ -18,3 +18,11 @@ test('invalid alignment values never select a pass receiver', () => {
   assert.equal(isPassTargetInAimCone(Number.NaN), false);
   assert.equal(isPassTargetInAimCone(Number.POSITIVE_INFINITY), false);
 });
+
+
+test('a pass receiver must be free to move and not locked in a slide', () => {
+  assert.equal(isAvailableToReceive(0, 0), true);
+  assert.equal(isAvailableToReceive(0.2, 0), false);
+  assert.equal(isAvailableToReceive(0, 0.3), false);
+  assert.equal(isAvailableToReceive(Number.NaN, 0), false);
+});
