@@ -110,6 +110,13 @@ export const RES_FOLDER_TREE: ResNode = {
           description: 'Area3D efek jurus ring/gelombang kejut dengan CollisionShape3D silinder dan mesh cincin ground.',
           linkedScriptId: 'skill_ring',
         },
+        {
+          name: 'PlayerVisual.tscn',
+          path: 'res://scenes/PlayerVisual.tscn',
+          type: 'scene',
+          description: 'Karakter kampung low-poly prosedural dengan jersey Manggis/Salak dan klip animasi bawaan.',
+          linkedScriptId: 'procedural_tarkam_player',
+        },
       ],
     },
     {
@@ -651,9 +658,10 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase D',
     title: 'Visual, Animasi & Audio Tarkam',
     status: 'berikutnya',
-    summary: 'Driver AnimationTree dan pool AudioStreamPlayer3D sudah tersedia serta terhubung ke event pemain/pertandingan. SkillRing tetap memakai GPUParticles3D yang sudah ada; model glTF dan file SFX asli masih perlu dipasang sebelum validasi visual/audio perangkat.',
+    summary: 'Karakter low-poly prosedural dengan klip animasi, driver AnimationTree, dan pool AudioStreamPlayer3D sudah tersedia serta terhubung ke event pemain/pertandingan. SkillRing tetap memakai GPUParticles3D yang sudah ada; file SFX asli masih perlu dipasang sebelum validasi audio perangkat.',
     deliverables: [
-      'PlayerAnimationDriver.gd: BlendSpace1D Idle/Jog/Sprint + OneShot Kick/Skill',
+      'PlayerVisual.tscn + ProceduralTarkamPlayer.gd: karakter low-poly dan klip Idle/Jog/Sprint/Kick/Skill',
+      'PlayerAnimationDriver.gd: BlendSpace1D + OneShot Kick/Skill',
       'MatchAudioPool.gd: pool SFX peluit, tendangan, pantulan, jurus, dan sorakan gol',
       'Integrasi event kick/skill/goal dan panduan pemasangan model glTF serta stream audio',
     ],
