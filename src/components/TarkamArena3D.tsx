@@ -47,6 +47,7 @@ import {
   updateLabelSpriteInPlace,
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
+import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -63,15 +64,6 @@ const GOAL_HALF_W = 4.2;
 const GOAL_HEIGHT = 2.8;
 const BALL_RADIUS = 0.19;
 
-// Match the rolling-ball drag to the same deterministic uneven-pitch profile
-// used by the physics step, so receiver and goalkeeper predictions stay aligned.
-const getSurfaceGroundDrag = (x: number, z: number): number => {
-  const surfaceWave = (
-    Math.sin(x * 0.73 + z * 0.31) *
-    Math.cos(z * 0.61 - x * 0.17) + 1
-  ) * 0.5;
-  return 1.18 + surfaceWave * 0.20;
-};
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
 const SHOT_MIN_SPEED = 16.0;
@@ -1892,18 +1884,19 @@ export function TarkamArena3D() {
         (1 - Math.exp(-GROUND_BALL_DRAG * targetTravelTime));
       return THREE.MathUtils.clamp(calibrated, 1.8, 30.5);
     };
-    const getGroundPassFlightTime = (distance: number, initialSpeed: number): number => {
-      const reachableDistance = Math.min(
-        Math.max(0, distance),
-        (initialSpeed / GROUND_BALL_DRAG) * 0.985
-      );
-      return THREE.MathUtils.clamp(
-        -Math.log(Math.max(0.015, 1 - (GROUND_BALL_DRAG * reachableDistance) / initialSpeed)) /
-          GROUND_BALL_DRAG,
-        0.06,
-        1.8
-      );
-    };
+    const getGroundPassFlightTime = (
+      distance: number,
+      initialSpeed: number,
+      dirX: number,
+      dirZ: number
+    ): number => predictGroundBallFlightTime(
+      ball.pos.x,
+      ball.pos.z,
+      dirX,
+      dirZ,
+      initialSpeed,
+      distance
+    );
 
     // Helper: check if an opposing defender blocks the straight passing lane between A and B
     const isLaneBlocked = (teamId: 0 | 1, ax: number, az: number, bx: number, bz: number): boolean => {
@@ -2171,7 +2164,7 @@ export function TarkamArena3D() {
           const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
           const flightT = loftPass
             ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25)
-            : getGroundPassFlightTime(rawDist, passSpd);
+            : getGroundPassFlightTime(rawDist, passSpd, (bestMate.pos.x - ball.pos.x) / Math.max(0.1, rawDist), (bestMate.pos.z - ball.pos.z) / Math.max(0.1, rawDist));
           // Lead the receiver farther when they are already moving into space.
           // This targets the teammate's likely arrival point rather than their current feet.
           const leadFactor = loftPass ? 0.52 : 0.46;
@@ -2201,7 +2194,7 @@ export function TarkamArena3D() {
             : getGroundPassSpeed(targetDist);
           const tunedFlightT = loftPass
             ? THREE.MathUtils.clamp(targetDist / Math.max(7.0, tunedPassSpd * 0.78), 0.18, 1.25)
-            : getGroundPassFlightTime(targetDist, tunedPassSpd);
+            : getGroundPassFlightTime(targetDist, tunedPassSpd, toMate.x, toMate.z);
           const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.12;
           kickBall(toMate, tunedPassSpd, lift, p, false, false);
           spawnThroughRing(leadX, leadZ);
@@ -3666,7 +3659,7 @@ export function TarkamArena3D() {
                 if (openMate) {
                   const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
                   const kSpd = getGroundPassSpeed(rawD);
-                  const flightT = getGroundPassFlightTime(rawD, kSpd);
+                  const flightT = getGroundPassFlightTime(rawD, kSpd, (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD), (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD));
                   const leadX = openMate.vel.x * (flightT * 0.42);
                   const leadZ = openMate.vel.z * (flightT * 0.42);
                   const leadLen = Math.hypot(leadX, leadZ);
@@ -3802,7 +3795,7 @@ export function TarkamArena3D() {
                 if (mate) {
                   const rawD = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
                   const aiSpd = getGroundPassSpeed(rawD);
-                  const fT = getGroundPassFlightTime(rawD, aiSpd);
+                  const fT = getGroundPassFlightTime(rawD, aiSpd, (mate.pos.x - ball.pos.x) / Math.max(0.1, rawD), (mate.pos.z - ball.pos.z) / Math.max(0.1, rawD));
                   const toM = _vA.set(
                     mate.pos.x + mate.vel.x * (fT * 0.42) - ball.pos.x,
                     0,
@@ -3837,14 +3830,18 @@ export function TarkamArena3D() {
                 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const groundIntercept = ball.pos.y <= 0.48
+                ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
+                : null;
               const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
               const targetX = THREE.MathUtils.clamp(
-                ball.pos.x + ball.vel.x * travelTime,
+                groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime),
                 -PITCH_HALF_L + 1.0,
                 PITCH_HALF_L - 1.0
               );
               const targetZ = THREE.MathUtils.clamp(
-                ball.pos.z + ball.vel.z * travelTime,
+                groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime),
                 -PITCH_HALF_W + 1.0,
                 PITCH_HALF_W - 1.0
               );
