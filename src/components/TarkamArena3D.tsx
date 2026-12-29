@@ -3452,6 +3452,7 @@ export function TarkamArena3D() {
                 sprinting = true;
                 if (
                   !ball.owner &&
+                  ball.lockTimer <= 0 &&
                   ball.pos.y < GOAL_HEIGHT + 0.25 &&
                   Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.9 &&
                   Math.abs(ball.vel.x) > 3.5
@@ -3953,9 +3954,13 @@ export function TarkamArena3D() {
               targetRotX = (jt < 0.45 ? -0.22 : 0.32) * arc;
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.gkDiveTimer > 0) {
-              // Dramatic acrobatic goalkeeper dive pose!
-              targetRotZ = -p.gkDiveDir * 1.18;
-              targetY = p.restY + 0.16;
+              // Ease through a readable push-off, full extension, and landing
+              // instead of holding one rigid sideways pose for the whole save.
+              const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
+              const extension = Math.sin(diveT * Math.PI);
+              targetRotZ = -p.gkDiveDir * (0.24 + extension * 1.08);
+              targetRotX = -0.08 - extension * 0.28;
+              targetY = p.restY + extension * 0.22;
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
               // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
@@ -4005,7 +4010,22 @@ export function TarkamArena3D() {
             rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, targetY, poseAlpha);
             rig.mixer.update(dt);
           } else if (p.visual && p.stunTimer <= 0 && p.slideTimer <= 0) {
-            if (p.skillId) {
+            if (p.gkDiveTimer > 0) {
+              // A keeper reaches with both arms, extends the leading leg, then
+              // folds into the landing. The pose is time-based, not a static tilt.
+              const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
+              const extension = Math.sin(diveT * Math.PI);
+              const reach = 0.35 + extension * 0.75;
+              p.visual.bodyTilt.rotation.z = -p.gkDiveDir * (0.22 + extension * 0.88);
+              p.visual.bodyTilt.rotation.x = -0.12 - extension * 0.28;
+              p.visual.bodyTilt.position.y = extension * 0.2;
+              p.visual.armL.rotation.z = -reach;
+              p.visual.armR.rotation.z = -reach * 0.72;
+              p.visual.armL.rotation.x = -0.28 - extension * 0.34;
+              p.visual.armR.rotation.x = -0.2 - extension * 0.28;
+              p.visual.legL.rotation.x = extension * 0.48;
+              p.visual.legR.rotation.x = -extension * 0.34;
+            } else if (p.skillId) {
               const t = Math.min(1, p.skillTime / Math.max(0.1, p.skillDuration));
               const wave = Math.sin(t * Math.PI);
               if (p.skillId === 'roulette') {
