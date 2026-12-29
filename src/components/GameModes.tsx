@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react';
+
+type Mode = 'quick' | 'tournament' | 'career' | 'derby' | 'training';
+const clubs = ['PS Manggis','Putra Salak','Bambu United','Sawo FC','Melati Putih','Jati Perkasa','Kenanga Muda','Randu Raya'];
+const key = 'bola-tarkam-mode-data-v1';
+const modes: {id:Mode;name:string;desc:string;icon:string}[] = [
+ {id:'quick',name:'Main Cepat',desc:'Langsung bertanding dengan pengaturan Arena 3D.',icon:'⚽'},
+ {id:'tournament',name:'Turnamen Tarkam',desc:'Kompetisi sistem gugur dari babak awal sampai final.',icon:'🏆'},
+ {id:'career',name:'Karier Tim Kampung',desc:'Bangun tim, kumpulkan hasil, dan kejar gelar juara.',icon:'🌱'},
+ {id:'derby',name:'Derby Kampung',desc:'Pertandingan rivalitas antara dua desa.',icon:'🔥'},
+ {id:'training',name:'Latihan',desc:'Asah operan, tendangan, dan menggiring bola.',icon:'🎯'}
+];
+type Data = { tournament:string[]; career:{name:string;village:string;played:number;wins:number}|null; sessions:{passing:number;shooting:number;dribbling:number} };
+const initial:Data={tournament:[],career:null,sessions:{passing:0,shooting:0,dribbling:0}};
+function load():Data { try { const v=JSON.parse(localStorage.getItem(key)||'null'); return v?{...initial,...v,sessions:{...initial.sessions,...v.sessions}}:initial; } catch { return initial; } }
+
+export function GameModes({onOpenArena}:{onOpenArena:()=>void}) {
+ const [mode,setMode]=useState<Mode>('quick');
+ const [data,setData]=useState<Data>(initial);
+ const [teamCount,setTeamCount]=useState(8);
+ const [teamName,setTeamName]=useState('Bintang Kampung');
+ const [village,setVillage]=useState('Kampung Manggis');
+ const [home,setHome]=useState(clubs[0]);
+ const [away,setAway]=useState(clubs[1]);
+ const [message,setMessage]=useState('');
+ useEffect(()=>{setData(load());},[]);
+ useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(data));}catch{}},[data]);
+ const startTournament=()=>{setData((d)=>({...d,tournament:clubs.slice(0,teamCount)}));setMessage('Daftar peserta dan bagan awal tersimpan. Integrasi hasil pertandingan dan perpindahan babak masih perlu diselesaikan.');};
+ const createCareer=()=>{setData((d)=>({...d,career:{name:teamName.trim()||'Bintang Kampung',village,played:0,wins:0}}));setMessage('Profil karier berhasil disimpan di perangkat ini.');};
+ const session=(id:'passing'|'shooting'|'dribbling')=>setData((d)=>({...d,sessions:{...d.sessions,[id]:d.sessions[id]+1}}));
+ return <section className="min-h-[calc(100vh-64px)] bg-[#11100F] px-4 py-7 text-[#F3EFE8] sm:px-8"><div className="mx-auto max-w-6xl">
+  <p className="text-xs font-bold uppercase tracking-[.25em] text-[#D98A57]">Bola Tarkam 3D</p><h1 className="mt-2 font-display text-3xl font-bold">Pilih Mode Permainan</h1>
+  <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{modes.map((m)=><button key={m.id} onClick={()=>{setMode(m.id);setMessage('');}} className={'rounded-xl border p-4 text-left '+(mode===m.id?'border-[#D95333] bg-[#2B1C17]':'border-[#39332D] bg-[#1A1714]')}><span className="text-3xl">{m.icon}</span><b className="mt-3 block">{m.name}</b><span className="mt-1 block text-xs text-[#B9AEA1]">{m.desc}</span></button>)}</div>
+  <div className="mt-6 rounded-2xl border border-[#39332D] bg-[#191613] p-5 sm:p-7">
+  {mode==='quick'&&<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-2xl font-bold">Main Cepat</h2><p className="mt-1 text-sm text-[#B9AEA1]">Gunakan format, durasi, kesulitan, dan kontrol yang telah tersedia.</p></div><button onClick={onOpenArena} className="rounded-lg bg-[#D95333] px-6 py-3 font-bold">MASUK ARENA</button></div>}
+  {mode==='tournament'&&<><h2 className="text-2xl font-bold">Turnamen Tarkam</h2><p className="mt-1 text-sm text-[#B9AEA1]">Pilih peserta untuk kompetisi sistem gugur.</p><div className="mt-4 flex flex-wrap items-end gap-3"><label className="text-xs">Jumlah tim<select value={teamCount} onChange={e=>setTeamCount(Number(e.target.value))} className="mt-1 block rounded bg-[#29231D] p-2"><option value={4}>4 tim</option><option value={8}>8 tim</option></select></label><button onClick={startTournament} className="rounded bg-[#D95333] px-5 py-2.5 text-sm font-bold">BUAT BAGAN</button></div>{data.tournament.length>0&&<div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{data.tournament.map((c,i)=><div key={c} className="rounded border border-[#514335] bg-[#211C17] p-3"><small className="text-[#D98A57]">PESERTA {i+1}</small><p className="font-bold">{c}</p></div>)}</div>}<p className="mt-3 text-xs text-[#D9A77C]">Status: peserta tersimpan; jadwal, hasil otomatis, dan progres babak belum terhubung ke hasil pertandingan.</p></>}
+  {mode==='career'&&<><h2 className="text-2xl font-bold">Karier Tim Kampung</h2>{data.career?<div className="mt-4 rounded border border-[#514335] p-4"><b className="text-xl">{data.career.name}</b><p className="text-sm text-[#A89F94]">{data.career.village}</p><p className="mt-3 text-sm">Musim 1 · Main {data.career.played} · Menang {data.career.wins}</p><p className="mt-3 text-xs text-[#D9A77C]">Catatan hasil dan pengembangan pemain belum terhubung ke simulasi pertandingan.</p><button onClick={()=>setData(d=>({...d,career:null}))} className="mt-3 border border-[#725044] px-3 py-2 text-xs">RESET KARIER</button></div>:<div className="mt-4 grid max-w-xl gap-3 sm:grid-cols-2"><label className="text-xs">Nama tim<input value={teamName} onChange={e=>setTeamName(e.target.value)} className="mt-1 w-full rounded bg-[#29231D] p-2 text-sm"/></label><label className="text-xs">Asal kampung<select value={village} onChange={e=>setVillage(e.target.value)} className="mt-1 w-full rounded bg-[#29231D] p-2 text-sm">{clubs.map(c=><option key={c}>Kampung {c.replace('PS ','').replace('Putra ','')}</option>)}</select></label><button onClick={createCareer} className="rounded bg-[#D95333] px-5 py-2.5 text-sm font-bold sm:col-span-2">MULAI KARIER</button></div>}</>}
+  {mode==='derby'&&<><h2 className="text-2xl font-bold">Derby Kampung</h2><p className="mt-1 text-sm text-[#B9AEA1]">Pilih dua tim yang akan bertemu.</p><div className="mt-4 grid max-w-2xl gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end"><label className="text-xs">Tuan rumah<select value={home} onChange={e=>setHome(e.target.value)} className="mt-1 w-full rounded bg-[#29231D] p-3">{clubs.filter(c=>c!==away).map(c=><option key={c}>{c}</option>)}</select></label><b className="text-center text-xl text-[#D95333]">VS</b><label className="text-xs">Tim tamu<select value={away} onChange={e=>setAway(e.target.value)} className="mt-1 w-full rounded bg-[#29231D] p-3">{clubs.filter(c=>c!==home).map(c=><option key={c}>{c}</option>)}</select></label></div><p className="mt-4 rounded border border-[#514335] p-4 font-bold">{home} <span className="text-[#D95333]">vs</span> {away}</p><p className="mt-2 text-xs text-[#D9A77C]">Pilihan rival sudah tersedia; identitas derby dan statistik rivalitas perlu diteruskan ke konfigurasi pertandingan.</p></>}
+  {mode==='training'&&<><h2 className="text-2xl font-bold">Latihan</h2><p className="mt-1 text-sm text-[#B9AEA1]">Pilih kemampuan yang ingin diasah.</p><div className="mt-5 grid gap-3 sm:grid-cols-3">{([{id:'passing',name:'Operan',desc:'Arah dan ketepatan umpan.'},{id:'shooting',name:'Tendangan',desc:'Bidikan dan kekuatan tembakan.'},{id:'dribbling',name:'Menggiring Bola',desc:'Kontrol dan perubahan arah.'}] as const).map(d=><article key={d.id} className="rounded border border-[#514335] bg-[#211C17] p-4"><b>{d.name}</b><p className="mt-1 text-xs text-[#A89F94]">{d.desc}</p><p className="mt-3 text-xs text-[#D9A77C]">Sesi tercatat: {data.sessions[d.id]}</p><button onClick={()=>session(d.id)} className="mt-3 w-full border border-[#725044] px-3 py-2 text-xs font-bold">CATAT SESI</button></article>)}</div><p className="mt-3 text-xs text-[#D9A77C]">Ini pencatatan sesi awal, belum tantangan latihan interaktif di dalam lapangan.</p></>}
+  </div>{message&&<p role="status" className="mt-4 rounded border border-[#6D523D] bg-[#241C15] p-3 text-sm text-[#E8C19A]">{message}</p>}
+ </div></section>;
+}
