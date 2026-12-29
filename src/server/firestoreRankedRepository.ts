@@ -289,16 +289,42 @@ export class FirestoreRankedRepository {
 
     return this.firestore.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(query);
-      const entries = snapshot.docs
+      const queuedEntries = snapshot.docs
         .map((document) => asQueueEntry(document.id, document.data()))
         .filter((entry): entry is RankedQueueTicket => entry !== null);
-      const pair = findRankedMatchPair(entries, now);
+
+      // Re-read every candidate's trusted player profile inside the same
+      // transaction. Queue data is only a matchmaking index, never the
+      // authority for eligibility, rating, or region.
+      const eligibleEntries: RankedQueueTicket[] = [];
+      for (const entry of queuedEntries) {
+        const profileSnapshot = await transaction.get(
+          this.firestore.collection('players').doc(entry.playerId),
+        );
+        const profile = profileSnapshot.data();
+        if (
+          !profileSnapshot.exists ||
+          profile?.rankedEligible !== true ||
+          !Number.isInteger(profile.rating) ||
+          Number(profile.rating) < 100 ||
+          Number(profile.rating) > 3000 ||
+          typeof profile.region !== 'string' ||
+          !profile.region.trim() ||
+          profile.rating !== entry.rating ||
+          profile.region !== entry.region
+        ) {
+          continue;
+        }
+        eligibleEntries.push(entry);
+      }
+
+      const pair = findRankedMatchPair(eligibleEntries, now);
       if (!pair) return null;
 
       const playerARef = queue.doc(pair.playerA.playerId);
       const playerBRef = queue.doc(pair.playerB.playerId);
-      // Both queue documents have already been read by the query. All writes
-      // and the match record are committed atomically by Firestore.
+      // Queue query and both profile reads participate in this transaction.
+      // Claims and match creation commit atomically with the eligibility check.
       transaction.set(playerARef, {
         ...pair.playerA,
         status: 'matched',
