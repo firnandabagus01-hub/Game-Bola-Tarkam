@@ -105,7 +105,7 @@ export class FirestoreRankedRepository {
   };
 
   async loadProfile(uid: string): Promise<RankedPlayerProfile | null> {
-    const snapshot = await this.firestore.collection('players').doc(uid);
+    const snapshot = this.firestore.collection('players').doc(uid);
     // Profiles are read in a transaction to keep the port limited to Admin
     // operations and to ensure a consistent document snapshot.
     return this.firestore.runTransaction(async (transaction) => {
