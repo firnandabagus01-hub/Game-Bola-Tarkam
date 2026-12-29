@@ -836,7 +836,10 @@ export function TarkamArena3D() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.75 : 2.0));
+    const maxPixelRatio = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.75 : 2.0);
+    const minPixelRatio = Math.min(1, maxPixelRatio);
+    let currentPixelRatio = maxPixelRatio;
+    renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
     renderer.shadowMap.enabled = false;
     renderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -2770,12 +2773,45 @@ export function TarkamArena3D() {
 
     let smoothedDt = 1 / 60;
     let radarAccum = 0;
+    let previousFrameMs = 0;
+    let slowFrameStreak = 0;
+    let fastFrameStreak = 0;
     const tick = () => {
       if (disposed) return;
       const rawDt = Math.min(0.04, clock.getDelta());
       smoothedDt = rawDt > 0 ? THREE.MathUtils.lerp(smoothedDt, rawDt, 0.35) : smoothedDt;
       const dt = smoothedDt;
       const nowMs = performance.now();
+
+      // Dynamic resolution scaling protects the 60 FPS frame budget on mobile.
+      // It changes render resolution only: player rigs, animation mixers, effects,
+      // simulation timing, and animation quality remain untouched.
+      if (!isSoftwareGl && previousFrameMs > 0) {
+        const frameMs = nowMs - previousFrameMs;
+        if (frameMs > 19) {
+          slowFrameStreak++;
+          fastFrameStreak = 0;
+        } else if (frameMs < 14.5) {
+          fastFrameStreak++;
+          slowFrameStreak = 0;
+        } else {
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        }
+
+        if (slowFrameStreak >= 8 && currentPixelRatio > minPixelRatio) {
+          currentPixelRatio = Math.max(minPixelRatio, currentPixelRatio - 0.1);
+          renderer.setPixelRatio(currentPixelRatio);
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        } else if (fastFrameStreak >= 120 && currentPixelRatio < maxPixelRatio) {
+          currentPixelRatio = Math.min(maxPixelRatio, currentPixelRatio + 0.05);
+          renderer.setPixelRatio(currentPixelRatio);
+          slowFrameStreak = 0;
+          fastFrameStreak = 0;
+        }
+      }
+      previousFrameMs = nowMs;
       labelUploadsLeft = 1;
 
       // Hot-swap into real rigged 62-bone GLBs the moment they finish loading
