@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getPassAimMinDot, isPassTargetInAimCone } from './passTargeting';
+
+test('normal passes require a deliberate forward passing lane', () => {
+  assert.equal(getPassAimMinDot(), 0.52);
+  assert.equal(isPassTargetInAimCone(0.8), true);
+  assert.equal(isPassTargetInAimCone(0.51), false);
+});
+
+test('through passes allow a slightly wider lead lane without accepting sideways targets', () => {
+  assert.equal(getPassAimMinDot(true), 0.42);
+  assert.equal(isPassTargetInAimCone(0.45, true), true);
+  assert.equal(isPassTargetInAimCone(0.2, true), false);
+});
+
+test('invalid alignment values never select a pass receiver', () => {
+  assert.equal(isPassTargetInAimCone(Number.NaN), false);
+  assert.equal(isPassTargetInAimCone(Number.POSITIVE_INFINITY), false);
+});

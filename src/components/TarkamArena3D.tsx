@@ -48,6 +48,7 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { screenSwipeToPitchAim } from '../lib/passAim';
+import { isPassTargetInAimCone } from '../lib/passTargeting';
 import { canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getGroundedKeeperDiveOffset } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
@@ -2071,8 +2072,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const dist = Math.hypot(dx, dz);
           if (dist < 2.2 || dist > 20) continue;
           const align = (dx * dxA + dz * dzA) / dist;
-          // A directional header must not select a teammate behind the passer.
-          if (align < -0.05) continue;
+          // Header passes use the same directional discipline as ground passes.
+          if (!isPassTargetInAimCone(align)) continue;
           let minOppDist = 12;
           for (const opp of players) {
             if (opp.teamId === p.teamId) continue;
@@ -2146,10 +2147,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const attackDir = p.teamId === 0 ? 1 : -1;
-      const minConeCos = forThrough ? 0.18 : 0.12;
+      // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
-        if (forThrough && m.role === 'KEEPER') continue;
+        // Keepers use their own goal-line tracking AI and cannot honor a field-player receive run.
+        if (m.role === 'KEEPER') continue;
         // Score the teammate's likely receiving position, not a stale snapshot of their feet.
         const leadT = forThrough ? 0.38 : 0.3;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
@@ -2161,7 +2163,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const align = (dx * dirX + dz * dirZ) / dist;
         // Respect the intended pass cone. A teammate outside this cone must not
         // hijack a deliberate swipe and redirect the ball sideways or backwards.
-        if (align < minConeCos) continue;
+        if (!isPassTargetInAimCone(align, forThrough)) continue;
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
@@ -2172,7 +2174,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ);
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
-          const coneBonus = align >= minConeCos ? 0.9 : -0.5;
+          const coneBonus = 0.9;
           const openPenalty = laneBlocked ? -0.45 : 0.35;
           const pressureBonus = Math.min(6, minOppDist) * 0.12;
           const sc = align * 2.4 + forwardBonus + coneBonus + openPenalty + pressureBonus - dist / 34;
@@ -2182,11 +2184,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           }
         } else {
           const blockedPenalty = laneBlocked ? -0.85 : 0.42;
-          const coneBonus = align >= minConeCos ? 1.15 : -0.65;
+          const coneBonus = 1.15;
           const distBonus = dist >= 3.8 && dist <= 18.5 ? 0.55 : -dist / 36;
-          const keeperPenalty = m.role === 'KEEPER' ? -1.45 : 0;
           const pressureBonus = Math.min(6, minOppDist) * 0.1;
-          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + keeperPenalty + pressureBonus;
+          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + pressureBonus;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
