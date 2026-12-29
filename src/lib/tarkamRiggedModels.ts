@@ -273,8 +273,12 @@ export function buildRiggedPlayerModel(
   const rawH = box.max.y - box.min.y;
   const validBounds = Number.isFinite(rawH) && rawH > 0.25 && rawH < 5.0;
   const baseScale = validBounds ? targetHeight / rawH : 1;
-  const restY = validBounds ? -box.min.y * baseScale : 0;
-  modelWrap.scale.setScalar(baseScale);
+  const physiqueSeed = Array.from(appearance.name).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 11);
+  const widthScale = 0.94 + (physiqueSeed % 13) * 0.01;
+  const heightScale = 0.96 + ((physiqueSeed >>> 4) % 9) * 0.01;
+  const depthScale = 0.94 + ((physiqueSeed >>> 8) % 11) * 0.012;
+  const restY = validBounds ? -box.min.y * baseScale * heightScale : 0;
+  modelWrap.scale.set(baseScale * widthScale, baseScale * heightScale, baseScale * depthScale);
   modelWrap.position.y = restY;
   root.add(modelWrap);
 
