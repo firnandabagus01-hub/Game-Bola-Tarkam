@@ -58,7 +58,9 @@ export function resolvePenaltyAttempt(
   missChance = 0.08,
 ): boolean {
   if (![shotDirection, keeperDirection, missRoll, missChance].every(Number.isFinite)) return false;
-  if (shotDirection < 0 || shotDirection > 2 || keeperDirection < 0 || keeperDirection > 2) return false;
+  if (!Number.isInteger(shotDirection) || !Number.isInteger(keeperDirection) ||
+    shotDirection < 0 || shotDirection > 2 || keeperDirection < 0 || keeperDirection > 2 ||
+    missRoll < 0 || missRoll > 1 || missChance < 0 || missChance > 1) return false;
   return shotDirection !== keeperDirection && missRoll >= Math.max(0, Math.min(1, missChance));
 }
 
