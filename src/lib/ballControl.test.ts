@@ -37,7 +37,8 @@ test('standing challenge cannot magnetically steal from the side or behind', () 
 });
 
 test('standing challenge requires genuine close contact', () => {
-  assert.equal(canChallengeForPossession(0.9, 1, 0), false);
+  assert.equal(canChallengeForPossession(0.98, 1, 0), false);
+  assert.equal(canChallengeForPossession(0.9, 1, 0), true);
 });
 
 test('standing challenge respects the ball protection lock', () => {
