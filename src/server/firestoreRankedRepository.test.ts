@@ -71,11 +71,12 @@ class MemoryTransaction implements RankedFirestoreTransaction {
     const values = this.collections.get(reference.collectionName ?? '') ?? new Map();
     return new MemorySnapshot(reference.id, values.get(reference.id));
   }
-  set(reference: RankedFirestoreDocumentReference, data: Stored) {
+  set(reference: RankedFirestoreDocumentReference, data: Stored, options?: { merge?: boolean }) {
     const collectionName = (reference as { collectionName?: string }).collectionName ?? '';
     const values = this.collections.get(collectionName);
     if (!values) throw new Error('Unknown collection reference');
-    values.set(reference.id, { ...data });
+    const current = values.get(reference.id);
+    values.set(reference.id, options?.merge && current ? { ...current, ...data } : { ...data });
     return this;
   }
   delete(reference: RankedFirestoreDocumentReference) {
@@ -184,4 +185,70 @@ test('does not create a match if no compatible pair exists', async () => {
   });
   const repository = new FirestoreRankedRepository(db);
   assert.equal(await repository.claimPairAndCreateMatch(10_000), null);
+});
+
+test('settles a verified match atomically and updates both ratings and leaderboard rows', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedMatches', 'match-12345678', {
+    matchId: 'match-12345678', playerAId: 'a', playerBId: 'b',
+    ratingA: 1200, ratingB: 1200, mode: 'ranked-1v1', region: 'asia',
+    status: 'created', createdAt: 10_000,
+  });
+  db.seed('players', 'a', { rating: 1200, displayName: 'A' });
+  db.seed('players', 'b', { rating: 1200, displayName: 'B' });
+  db.seed('leaderboard', 'a', { wins: 2, draws: 1, losses: 0, goalDifference: 3 });
+  db.seed('leaderboard', 'b', { wins: 1, draws: 1, losses: 1, goalDifference: -1 });
+  const repository = new FirestoreRankedRepository(db);
+  const settlement = await repository.settleMatch('match-12345678', 2, 0, 20_000);
+  assert.equal(settlement.outcome, 'team-a-win');
+  assert.equal(db.read('rankedMatches', 'match-12345678')?.status, 'completed');
+  assert.equal(db.read('rankedSettlements', 'match-12345678')?.settlementId, 'match-12345678');
+  assert.equal(db.read('players', 'a')?.rating, settlement.playerA.ratingAfter);
+  assert.equal(db.read('players', 'a')?.displayName, 'A');
+  assert.equal(db.read('players', 'b')?.rating, settlement.playerB.ratingAfter);
+  assert.equal(db.read('leaderboard', 'a')?.wins, 3);
+  assert.equal(db.read('leaderboard', 'a')?.goalDifference, 5);
+  assert.equal(db.read('leaderboard', 'b')?.losses, 2);
+  assert.equal(db.read('leaderboard', 'b')?.goalDifference, -3);
+});
+
+test('returns the stored settlement on replay without applying ratings twice', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedMatches', 'match-replay-123', {
+    matchId: 'match-replay-123', playerAId: 'a', playerBId: 'b',
+    ratingA: 1200, ratingB: 1200, status: 'created', createdAt: 10_000,
+  });
+  db.seed('players', 'a', { rating: 1200 });
+  db.seed('players', 'b', { rating: 1200 });
+  const repository = new FirestoreRankedRepository(db);
+  const first = await repository.settleMatch('match-replay-123', 1, 0, 20_000);
+  const ratingAfterFirst = db.read('players', 'a')?.rating;
+  const replay = await repository.settleMatch('match-replay-123', 1, 0, 20_000);
+  assert.deepEqual(replay, first);
+  assert.equal(db.read('players', 'a')?.rating, ratingAfterFirst);
+  assert.equal(db.read('leaderboard', 'a')?.wins, 1);
+});
+
+test('refuses settlement when rating snapshots differ from current profile ratings', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedMatches', 'match-stale-123', {
+    matchId: 'match-stale-123', playerAId: 'a', playerBId: 'b',
+    ratingA: 1200, ratingB: 1200, status: 'created', createdAt: 10_000,
+  });
+  db.seed('players', 'a', { rating: 1201 });
+  db.seed('players', 'b', { rating: 1200 });
+  const repository = new FirestoreRankedRepository(db);
+  await assert.rejects(repository.settleMatch('match-stale-123', 1, 0, 20_000), /rating snapshots/);
+  assert.equal(db.read('rankedMatches', 'match-stale-123')?.status, 'created');
+  assert.equal(db.read('rankedSettlements', 'match-stale-123'), undefined);
+});
+
+test('refuses an already completed match when its settlement record is missing', async () => {
+  const db = new MemoryFirestore();
+  db.seed('rankedMatches', 'match-complete-123', {
+    matchId: 'match-complete-123', playerAId: 'a', playerBId: 'b',
+    ratingA: 1200, ratingB: 1200, status: 'completed', createdAt: 10_000,
+  });
+  const repository = new FirestoreRankedRepository(db);
+  await assert.rejects(repository.settleMatch('match-complete-123', 1, 0, 20_000), /not eligible/);
 });
