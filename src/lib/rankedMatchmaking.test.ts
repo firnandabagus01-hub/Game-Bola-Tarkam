@@ -35,11 +35,11 @@ test('uses queue age to expand the search range for both players', () => {
   assert.equal(pair?.ratingGap, 400);
 });
 
-test('never pairs a player with the same account ID', () => {
-  assert.equal(findRankedMatchPair([
+test('rejects duplicate queue entries for the same account ID', () => {
+  assert.throws(() => findRankedMatchPair([
     entry('same', 1200, 0),
     entry('same', 1200, 1),
-  ], 2_000), null);
+  ], 2_000), TypeError);
 });
 
 test('does not cross matchmaking regions', () => {
