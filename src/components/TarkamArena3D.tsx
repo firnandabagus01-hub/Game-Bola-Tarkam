@@ -2064,7 +2064,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const attackDir = p.teamId === 0 ? 1 : -1;
-      const minConeCos = forThrough ? 0.18 : 0.34;
+      const minConeCos = forThrough ? 0.18 : 0.12;
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.stunTimer > 0) continue;
         if (forThrough && m.role === 'KEEPER') continue;
@@ -2174,7 +2174,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const bestMate = sendOutForThrowIn
           ? null
           : hasAim
-            ? findBestPassMate(p, dirX, dirZ, false)
+            ? (findBestPassMate(p, dirX, dirZ, false) ?? findOpenPassTarget(p))
             : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         passRecvTarget = null;
@@ -3165,7 +3165,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const pDirX = hasEarlyAim ? earlyInX / earlyLen : activePlayer.facing.x;
             const pDirZ = hasEarlyAim ? earlyInY / earlyLen : activePlayer.facing.z;
             passLockTarget = hasEarlyAim
-              ? findBestPassMate(activePlayer, pDirX, pDirZ, false)
+              ? (findBestPassMate(activePlayer, pDirX, pDirZ, false) ?? findOpenPassTarget(activePlayer))
               : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false));
           } else if (passRecvTimer > 0 && passRecvTarget && passRecvTarget.teamId === 0 && !ball.owner) {
             passLockTarget = passRecvTarget;
