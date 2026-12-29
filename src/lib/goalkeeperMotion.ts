@@ -13,5 +13,8 @@ export function getGroundedKeeperDiveOffset(
   const safeReach = Number.isFinite(highReach) ? Math.max(0, Math.min(1, highReach)) : 0;
   const safeBase = Number.isFinite(baseDrop) ? Math.max(0, baseDrop) : 0.045;
   const safeReachDrop = Number.isFinite(reachDrop) ? Math.max(0, reachDrop) : 0.025;
-  return -safeExtension * (safeBase + safeReach * safeReachDrop);
+  const compression = safeExtension * (safeBase + safeReach * safeReachDrop);
+
+  // Return a canonical positive zero at rest (not JavaScript's -0).
+  return compression > 0 ? -compression : 0;
 }
