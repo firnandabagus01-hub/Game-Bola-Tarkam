@@ -3452,7 +3452,11 @@ export function TarkamArena3D() {
               }
             } else if (p.role === 'KEEPER') {
               p.gkCatchTimer = Math.max(0, p.gkCatchTimer - dt);
-              p.gkRecoveryTimer = Math.max(0, p.gkRecoveryTimer - dt);
+              // Recover faster when a parried ball drops nearby: the keeper
+              // should not stay grounded while a rebound is still playable.
+              const reboundDistance = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
+              const recoveryUrgency = 1 + 2.5 * (1 - THREE.MathUtils.clamp(reboundDistance / 5, 0, 1));
+              p.gkRecoveryTimer = Math.max(0, p.gkRecoveryTimer - dt * recoveryUrgency);
               p.aiState = 'GK_TRACK';
               const goalX = -attackDir * (PITCH_HALF_L - 1.25);
               let tx = goalX;
