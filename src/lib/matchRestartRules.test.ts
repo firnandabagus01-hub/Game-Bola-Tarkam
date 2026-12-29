@@ -74,9 +74,9 @@ test('possession contest builds over several contact frames rather than instanta
   let progress = 0;
   progress = advancePossessionChallenge(progress, 1 / 60, true);
   assert.ok(progress < 0.12);
-  progress = advancePossessionChallenge(progress, 1 / 60, true);
-  progress = advancePossessionChallenge(progress, 1 / 60, true);
-  progress = advancePossessionChallenge(progress, 1 / 60, true);
+  for (let frame = 0; frame < 7; frame++) {
+    progress = advancePossessionChallenge(progress, 1 / 60, true);
+  }
   assert.equal(progress, 0.12);
 });
 
