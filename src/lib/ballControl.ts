@@ -37,5 +37,5 @@ export function canChallengeForPossession(
     distance < 0 ||
     lockTimer > 0
   ) return false;
-  return distance <= 0.74 && facingCarrierDot > 0.25;
+  return distance <= 0.94 && facingCarrierDot > 0.18;
 }
