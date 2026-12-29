@@ -393,7 +393,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       setPhase('ENDED');
       setBannerText('ADU PENALTI SELESAI');
       setBannerSub(nextScore[0] > nextScore[1] ? `${teamInfo.names[0]} MENANG ADU PENALTI` : `${teamInfo.names[1]} MENANG ADU PENALTI`);
-      emitCommentary('fulltime');
     }
   };
 
