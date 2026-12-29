@@ -690,11 +690,11 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     code: 'Fase F',
     title: 'QA & Iterasi Konten Kampung',
     status: 'berikutnya',
-    summary: 'Daftar uji bug kritikal (bola nyangkut, gol ganda, switch pemain, multi-touch) dan pola data-driven menambah tim, jersey, serta turnamen.',
+    summary: 'Scene dasar Main, Pitch, Player, Ball, dan SkillRing kini dirakit dan dihubungkan. Tahap berikutnya adalah QA runtime di Android nyata, lalu iterasi dekorasi kampung, data tim, dan turnamen.',
     deliverables: [
-      'Checklist QA 16 skenario perangkat Android nyata',
-      'Resource .tres untuk tambah tim & jersey kampung baru',
-      'Skema bracket mini-turnamen 4 kampung',
+      'Scene pertandingan utama dan prefab gameplay terhubung dalam paket Godot',
+      'Checklist QA 16 skenario perangkat Android nyata (belum dijalankan)',
+      'Resource .tres tim/jersey dan skema mini-turnamen 4 kampung (pekerjaan lanjutan)',
     ],
   },
 ];
