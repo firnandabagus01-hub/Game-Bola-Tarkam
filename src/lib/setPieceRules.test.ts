@@ -46,7 +46,8 @@ test('penalty spot is placed 11 metres from the defending goal for either side',
 test('penalty shootout stops when the trailing team cannot catch up', () => {
   assert.equal(isPenaltyShootoutDecided([4, 1], 7), true);
   assert.equal(isPenaltyShootoutDecided([3, 2], 7), false);
-  assert.equal(isPenaltyShootoutDecided([5, 4], 9), true);
+  assert.equal(isPenaltyShootoutDecided([5, 4], 9), false);
+  assert.equal(isPenaltyShootoutDecided([5, 3], 9), true);
 });
 
 test('sudden death waits for both teams to take a kick in the pair', () => {
