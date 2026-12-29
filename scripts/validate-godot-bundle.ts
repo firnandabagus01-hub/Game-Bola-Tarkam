@@ -154,6 +154,75 @@ ${GODOT_PHASE_E_PROJECT_SETTINGS}
     '--script',
     'res://validation/MainSceneSmoke.gd',
   ]);
+  writeProjectFile('validation/MainGameplaySmoke.gd', `extends SceneTree
+
+func _initialize() -> void:
+\tcall_deferred("_run")
+
+func _run() -> void:
+\tvar packed := load("res://scenes/Main.tscn") as PackedScene
+\tassert(packed != null, "Main.tscn must load for gameplay smoke test")
+\tvar main := packed.instantiate()
+\troot.add_child(main)
+\tawait process_frame
+
+\tvar match_controller := main.get_node("MatchController")
+\tvar ball := main.get_node("Ball")
+\tvar players := main.get_node("Players")
+\tvar team_zero: Array[Node] = []
+\tfor player in players.get_children():
+\t\tif int(player.get("team_id")) == 0:
+\t\t\tteam_zero.append(player)
+\tassert(team_zero.size() >= 3, "Team 0 must have enough players for pass and shot tests")
+
+\tvar passer := team_zero[1] as PlayerController
+\tvar receiver := team_zero[2] as PlayerController
+\tassert(passer.get_facing_direction().dot(Vector3.RIGHT) > 0.9, "Team 0 player must face its attack direction")
+
+\tpasser.set_controlled(true)
+\tpasser.set_touch_input(Vector2(0.0, 1.0))
+\tvar input_direction: Vector3 = passer.call("_compute_player_input")
+\tassert(input_direction.dot(Vector3(0.0, 0.0, 1.0)) > 0.99, "Touch joystick must produce player movement direction")
+\tpasser.set_touch_input(Vector2.ZERO)
+
+\tball.global_position = passer.global_position
+\tassert(ball.try_attach(passer), "Player must be able to gain ball possession")
+\tmatch_controller.call("_on_player_pass_requested", passer)
+\tassert(ball.get_owner_player() == null, "A successful pass must release ball possession")
+\tassert(ball.linear_velocity.x > 0.0, "Pass must travel toward the selected forward teammate")
+\tassert(match_controller.get("_active_player") == receiver, "Pass must hand player control to the intended receiver")
+
+\tball.linear_velocity = Vector3.ZERO
+\tball.global_position = receiver.global_position
+\tassert(ball.try_attach(receiver), "Receiver must be able to control the ball")
+\treceiver.start_shoot_charge()
+\treceiver.set("_charge_time", 0.45)
+\treceiver.release_shoot_charge()
+\tassert(ball.get_owner_player() == null, "A released shot must detach the ball")
+\tassert(ball.linear_velocity.length() >= GameConstants.SHOT_MIN_SPEED, "A valid shot must apply the calibrated minimum shot speed")
+
+\tmatch_controller.set("_state", GameConstants.MatchState.PLAYING)
+\tball.call("_register_goal", 0, GameConstants.GROUP_GOAL_1)
+\tvar score: PackedInt32Array = match_controller.get("_score")
+\tassert(score[0] == 1, "Goal signal must update the scoring team's match score")
+\tassert(int(match_controller.get("_state")) == GameConstants.MatchState.GOAL_CELEBRATION, "Scoring must enter goal celebration state")
+
+\tmatch_controller.call("_reset_kickoff_positions")
+\tassert(ball.get_owner_player() == null, "Kickoff reset must clear ball possession")
+\tassert(ball.global_position.distance_to(Vector3(0.0, GameConstants.BALL_RADIUS + 0.35, 0.0)) < 0.05, "Kickoff reset must return ball to center")
+\tprint("MAIN_GAMEPLAY_OK joystick=1 possession=1 pass=1 receiver_handoff=1 shot=1 goal=1 kickoff_reset=1")
+\tmain.queue_free()
+\tawait process_frame
+\tquit()
+`);
+  runGodot('Main match gameplay smoke test', [
+    '--headless',
+    '--path',
+    projectDir,
+    '--script',
+    'res://validation/MainGameplaySmoke.gd',
+  ]);
+
   console.log('Godot scripts, mobile profile, and assembled match scene validation passed.');
 } finally {
   rmSync(projectDir, { recursive: true, force: true });
