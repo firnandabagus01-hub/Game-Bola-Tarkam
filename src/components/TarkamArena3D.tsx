@@ -47,6 +47,7 @@ import {
   updateLabelSpriteInPlace,
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
+import { screenSwipeToPitchAim } from '../lib/passAim';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -5631,8 +5632,9 @@ export function TarkamArena3D() {
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
                     if (length >= 28) {
-                      inputRef.current.passAimX = -dy / length;
-                      inputRef.current.passAimZ = dx / length;
+                      const aim = screenSwipeToPitchAim(dx, dy);
+                      inputRef.current.passAimX = aim.x;
+                      inputRef.current.passAimZ = aim.z;
                     }
                   }
                   throughGestureRef.current = null;
@@ -5704,8 +5706,9 @@ export function TarkamArena3D() {
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
                     if (length >= 28) {
-                      inputRef.current.passAimX = -dy / length;
-                      inputRef.current.passAimZ = dx / length;
+                      const aim = screenSwipeToPitchAim(dx, dy);
+                      inputRef.current.passAimX = aim.x;
+                      inputRef.current.passAimZ = aim.z;
                     }
                   }
                   passGestureRef.current = null;
