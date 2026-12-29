@@ -1974,6 +1974,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       isShot = false,
       curveAmount = 0
     ) => {
+      possessionChallengeProgress.clear();
       passRecvTarget = null;
       passRecvTimer = 0;
       const flat = _vA.set(dir.x, 0, dir.z);
@@ -4368,6 +4369,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               // Fast passes are intercepted only by the committed receiver or a player
               // who has actually turned toward and can read the incoming ball.
               if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
+                possessionChallengeProgress.clear();
                 ball.owner = p;
                 ball.lastOwner = p;
                 ball.passer = null;
