@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, resolvePenaltyAttempt } from './setPieceRules';
+import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from './setPieceRules';
 
 test('corner setup keeps the ball at the corner and places taker inside the touchlines', () => {
   for (const team of [0, 1] as const) for (const side of [-1, 1] as const) {
@@ -41,4 +41,16 @@ test('only fouls inside the correct attacking penalty area award a penalty', () 
 test('penalty spot is placed 11 metres from the defending goal for either side', () => {
   assert.deepEqual(getPenaltySpot(0, 31), { x: 20, z: 0 });
   assert.deepEqual(getPenaltySpot(1, 31), { x: -20, z: 0 });
+});
+
+test('penalty shootout stops when the trailing team cannot catch up', () => {
+  assert.equal(isPenaltyShootoutDecided([4, 1], 7), true);
+  assert.equal(isPenaltyShootoutDecided([3, 2], 7), false);
+  assert.equal(isPenaltyShootoutDecided([5, 4], 9), true);
+});
+
+test('sudden death waits for both teams to take a kick in the pair', () => {
+  assert.equal(isPenaltyShootoutDecided([6, 5], 11), false);
+  assert.equal(isPenaltyShootoutDecided([6, 5], 12), true);
+  assert.equal(isPenaltyShootoutDecided([6, 6], 12), false);
 });
