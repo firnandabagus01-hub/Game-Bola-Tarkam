@@ -2062,6 +2062,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         passRecvTimer = 0;
         ball.passer = p;
         let mate: PlayerEntity | null = null;
+        let mateTargetX = 0;
+        let mateTargetZ = 0;
         let bestSc = -Infinity;
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || m.stunTimer > 0 || m.role === 'KEEPER') continue;
@@ -2086,10 +2088,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           if (score > bestSc) {
             bestSc = score;
             mate = m;
+            mateTargetX = leadX;
+            mateTargetZ = leadZ;
           }
         }
         if (mate) {
-          const dir = _vA.set(mate.pos.x - ball.pos.x, 0, mate.pos.z - ball.pos.z);
+          // Send the ball toward the same predicted lead point used to select the
+          // receiver, not their old position at the instant of the header.
+          const dir = _vA.set(mateTargetX - ball.pos.x, 0, mateTargetZ - ball.pos.z);
           const d = dir.length();
           dir.normalize();
           const spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.0, 16.5);
