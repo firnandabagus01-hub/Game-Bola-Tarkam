@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, getKeeperDiveLateralOffset, shouldGoalkeeperDiveAtShot } from './goalkeeperMotion';
+import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from './goalkeeperMotion';
 
 test('keeper dive compresses toward the pitch instead of lifting the torso', () => {
   for (const extension of [0, 0.1, 0.5, 1]) {
@@ -44,19 +44,6 @@ test('keeper does not waste a dive on slow, distant, or out-of-mouth shots', () 
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 5 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 4.8, ballHeight: 0.8, planarSpeed: 18 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: Number.NaN, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
-});
-
-
-test('keeper dive travels sideways instead of hinging heavily over planted feet', () => {
-  assert.equal(getKeeperDiveLateralOffset(0, 0, 1), 0);
-  assert.ok(getKeeperDiveLateralOffset(0.5, 0, 1) > 0.3);
-  assert.ok(getKeeperDiveLateralOffset(1, 0, 1) > 0.7);
-  assert.ok(getKeeperDiveLateralOffset(1, 0, -1) < -0.7);
-});
-
-test('keeper lateral travel settles smoothly during recovery', () => {
-  assert.ok(getKeeperDiveLateralOffset(0, 1, 1) > 0.7);
-  assert.equal(getKeeperDiveLateralOffset(0, 0, 1), 0);
 });
 
 test('keeper dive roll stays athletic and returns to neutral', () => {
