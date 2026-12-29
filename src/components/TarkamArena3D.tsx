@@ -5379,8 +5379,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const dy = e.clientY - start.y;
       const length = Math.hypot(dx, dy);
       if (length >= 28) {
-        inputRef.current.shotAimX = -dy / length;
-        inputRef.current.shotAimZ = dx / length;
+        const aim = screenSwipeToPitchAim(dx, dy);
+        inputRef.current.shotAimX = aim.x;
+        inputRef.current.shotAimZ = aim.z;
       }
     }
     shotGestureRef.current = null;
@@ -6144,8 +6145,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
                     if (length >= 28) {
-                      inputRef.current.switchAimX = -dy / length;
-                      inputRef.current.switchAimZ = dx / length;
+                      const aim = screenSwipeToPitchAim(dx, dy);
+                      inputRef.current.switchAimX = aim.x;
+                      inputRef.current.switchAimZ = aim.z;
                     }
                   }
                   switchGestureRef.current = null;
