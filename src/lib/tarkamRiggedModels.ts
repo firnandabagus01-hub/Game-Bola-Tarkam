@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createFabricTexture } from './tarkamTextures';
+import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
 import type { KidAppearance } from './tarkamModels';
 
 export type RiggedAnimKey =
@@ -59,6 +59,7 @@ const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', '
 let cachedPromise: Promise<GLTF[]> | null = null;
 let cachedGltfs: GLTF[] | null = null;
 const fabricTexCache = new Map<string, THREE.CanvasTexture>();
+const fabricBumpCache = new Map<number, THREE.CanvasTexture>();
 
 function getSharedFabricTexture(hex: string, pattern: 0 | 1 | 2): THREE.CanvasTexture {
   const key = `${hex}_${pattern}`;
@@ -68,6 +69,15 @@ function getSharedFabricTexture(hex: string, pattern: 0 | 1 | 2): THREE.CanvasTe
     fabricTexCache.set(key, tex);
   }
   return tex;
+}
+
+function getSharedFabricBumpTexture(pattern: 0 | 1 | 2): THREE.CanvasTexture {
+  let texture = fabricBumpCache.get(pattern);
+  if (!texture) {
+    texture = createFabricBumpTexture(pattern);
+    fabricBumpCache.set(pattern, texture);
+  }
+  return texture;
 }
 
 export function getLoadedRiggedGltfs(): GLTF[] | null {
@@ -186,8 +196,11 @@ export function buildRiggedPlayerModel(
   const shortsHex = teamId === 0 ? '#271A18' : '#18281F';
   const shoeHex = isKeeper ? '#1D1D1D' : teamId === 0 ? '#EFECE6' : '#1E2421';
 
-  const jerseyTex = getSharedFabricTexture(jerseyHex, teamId === 0 ? 0 : 1);
+  const jerseyPattern = teamId === 0 ? 0 : 1;
+  const jerseyTex = getSharedFabricTexture(jerseyHex, jerseyPattern);
   const shortsTex = getSharedFabricTexture(shortsHex, 2);
+  const jerseyBump = getSharedFabricBumpTexture(jerseyPattern);
+  const shortsBump = getSharedFabricBumpTexture(2);
   const accentColor = new THREE.Color(accentHex);
   const skinColor = new THREE.Color(appearance.skinHex);
   const shoeColor = new THREE.Color(shoeHex);
@@ -221,12 +234,16 @@ export function buildRiggedPlayerModel(
         std.roughness = 0.78;
       } else {
         std.map = jerseyTex;
+        std.bumpMap = jerseyBump;
+        std.bumpScale = 0.024;
         std.color.setHex(0xffffff);
         std.roughness = 0.86;
       }
       std.metalness = 0.02;
     } else if (isLegsMesh(mName)) {
       std.map = shortsTex;
+      std.bumpMap = shortsBump;
+      std.bumpScale = 0.02;
       std.color.setHex(0xffffff);
       std.roughness = 0.9;
     } else if (isFeetMesh(mName)) {
@@ -256,8 +273,12 @@ export function buildRiggedPlayerModel(
   const rawH = box.max.y - box.min.y;
   const validBounds = Number.isFinite(rawH) && rawH > 0.25 && rawH < 5.0;
   const baseScale = validBounds ? targetHeight / rawH : 1;
-  const restY = validBounds ? -box.min.y * baseScale : 0;
-  modelWrap.scale.setScalar(baseScale);
+  const physiqueSeed = Array.from(appearance.name).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 11);
+  const widthScale = 0.94 + (physiqueSeed % 13) * 0.01;
+  const heightScale = 0.96 + ((physiqueSeed >>> 4) % 9) * 0.01;
+  const depthScale = 0.94 + ((physiqueSeed >>> 8) % 11) * 0.012;
+  const restY = validBounds ? -box.min.y * baseScale * heightScale : 0;
+  modelWrap.scale.set(baseScale * widthScale, baseScale * heightScale, baseScale * depthScale);
   modelWrap.position.y = restY;
   root.add(modelWrap);
 

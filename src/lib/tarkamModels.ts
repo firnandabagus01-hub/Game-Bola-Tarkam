@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   createFabricTexture,
+  createFabricBumpTexture,
   createJerseyBackTexture,
   createJerseyFrontTexture,
   createKidFaceTexture,
@@ -54,6 +55,8 @@ export interface PlayerVisualRefs {
   root: THREE.Group;
   bodyTilt: THREE.Group;
   headGroup: THREE.Group;
+  hairGroup: THREE.Group;
+  clothMotionGroup: THREE.Group;
   legL: THREE.Group;
   legR: THREE.Group;
   armL: THREE.Group;
@@ -116,6 +119,7 @@ function addKidHair(
   teamColor: number,
   accentColor: number
 ) {
+  const hairGroup = new THREE.Group();
   const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.92, metalness: 0.0 });
   const bandMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.65 });
   const capMat = new THREE.MeshStandardMaterial({ color: teamColor, roughness: 0.72 });
@@ -127,7 +131,7 @@ function addKidHair(
   );
   base.position.set(0, 0.025, -0.022);
   base.rotation.x = -0.22;
-  headGroup.add(base);
+  hairGroup.add(base);
 
   if (style === 'jabrik') {
     // Rambut jabrik / spiky ala bocah bola tarkam
@@ -144,7 +148,7 @@ function addKidHair(
       spike.position.set(x, y, z);
       spike.rotation.set(rx, 0, rz);
       spike.castShadow = true;
-      headGroup.add(spike);
+      hairGroup.add(spike);
     });
   } else if (style === 'poni') {
     // Poni belah samping + jambul depan
@@ -154,7 +158,7 @@ function addKidHair(
     const fringeR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.14), hairMat);
     fringeR.position.set(0.09, 0.16, 0.19);
     fringeR.rotation.set(0.35, -0.1, -0.22);
-    headGroup.add(fringeL, fringeR);
+    hairGroup.add(fringeL, fringeR);
   } else if (style === 'keriting') {
     // Rambut keriting mengembang khas anak desa
     const curls = [
@@ -166,25 +170,25 @@ function addKidHair(
       const curl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.105, 0), hairMat);
       curl.position.set(cx, cy, cz);
       curl.castShadow = true;
-      headGroup.add(curl);
+      hairGroup.add(curl);
     });
   } else if (style === 'bandana') {
     // Ikat kepala kain ala jagoan tarkam + ekor pita di belakang
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.272, 0.036, 8, 22), bandMat);
     band.rotation.x = Math.PI / 2 - 0.12;
     band.position.y = 0.12;
-    headGroup.add(band);
+    hairGroup.add(band);
 
     const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), bandMat);
     knot.position.set(0, 0.1, -0.28);
-    headGroup.add(knot);
+    hairGroup.add(knot);
     const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.025), bandMat);
     tailL.position.set(-0.04, 0.0, -0.31);
     tailL.rotation.set(0.35, 0, -0.25);
     const tailR = tailL.clone();
     tailR.position.x = 0.04;
     tailR.rotation.z = 0.25;
-    headGroup.add(tailL, tailR);
+    hairGroup.add(tailL, tailR);
   } else if (style === 'topi') {
     // Topi kiper terbalik/miring ala bocah kampung
     const dome = new THREE.Mesh(
@@ -193,12 +197,12 @@ function addKidHair(
     );
     dome.position.y = 0.05;
     dome.castShadow = true;
-    headGroup.add(dome);
+    hairGroup.add(dome);
     const brim = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.035, 0.26), bandMat);
     brim.position.set(0, 0.07, 0.25);
     brim.rotation.x = 0.14;
     brim.castShadow = true;
-    headGroup.add(brim);
+    hairGroup.add(brim);
   } else if (style === 'peci') {
     // Peci hitam miring sedikit — detail ikonik bocah kampung sore hari!
     const peci = new THREE.Mesh(
@@ -208,10 +212,11 @@ function addKidHair(
     peci.position.set(0, 0.22, -0.02);
     peci.rotation.set(-0.1, 0, 0.08);
     peci.castShadow = true;
-    headGroup.add(peci);
+    hairGroup.add(peci);
   }
+  headGroup.add(hairGroup);
+  return hairGroup;
 }
-
 export function buildPlayerModel(
   teamId: 0 | 1,
   isKeeper: boolean,
@@ -278,10 +283,12 @@ export function buildPlayerModel(
   const shortsTex = createFabricTexture(shortsHex, 2);
   const faceTex = createKidFaceTexture(appearance.skinHex, appearance.mood);
 
-  const jerseyMat = new THREE.MeshStandardMaterial({ map: fabricTex, roughness: 0.88, metalness: 0.02 });
-  const jerseyFrontMat = new THREE.MeshStandardMaterial({ map: frontTex, roughness: 0.86 });
-  const jerseyBackMat = new THREE.MeshStandardMaterial({ map: backTex, roughness: 0.86 });
-  const shortsMat = new THREE.MeshStandardMaterial({ map: shortsTex, roughness: 0.92 });
+  const jerseyBump = createFabricBumpTexture(teamId === 0 ? 0 : 1);
+  const shortsBump = createFabricBumpTexture(2);
+  const jerseyMat = new THREE.MeshStandardMaterial({ map: fabricTex, bumpMap: jerseyBump, bumpScale: 0.028, roughness: 0.88, metalness: 0.02 });
+  const jerseyFrontMat = new THREE.MeshStandardMaterial({ map: frontTex, bumpMap: jerseyBump, bumpScale: 0.018, roughness: 0.86 });
+  const jerseyBackMat = new THREE.MeshStandardMaterial({ map: backTex, bumpMap: jerseyBump, bumpScale: 0.018, roughness: 0.86 });
+  const shortsMat = new THREE.MeshStandardMaterial({ map: shortsTex, bumpMap: shortsBump, bumpScale: 0.024, roughness: 0.92 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(stripeHex).getHex(), roughness: 0.68 });
   const skinMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(appearance.skinHex).getHex(), roughness: 0.68 });
   const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62 });
@@ -289,8 +296,15 @@ export function buildPlayerModel(
   const sandalStrapMat = new THREE.MeshStandardMaterial({ color: appearance.sandalColor, roughness: 0.58 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.48 });
 
+  // Stable per-player silhouette: height, shoulder width and depth vary subtly.
+  const physiqueSeed = Array.from(appearance.name).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 11);
+  const build = 0.94 + (physiqueSeed % 13) * 0.01;
+  const stature = 0.96 + ((physiqueSeed >>> 4) % 9) * 0.01;
+  const depth = 0.94 + ((physiqueSeed >>> 8) % 11) * 0.012;
+  bodyTilt.scale.set(build, stature, depth);
+
   // Torso (proportional kid torso with front sash & back number/name!)
-  const torsoGeo = new THREE.BoxGeometry(0.52, 0.56, 0.31);
+  const torsoGeo = new THREE.BoxGeometry(0.52 * build, 0.56 * stature, 0.31 * depth);
   const torso = new THREE.Mesh(torsoGeo, [
     jerseyMat, // +x
     jerseyMat, // -x
@@ -304,8 +318,24 @@ export function buildPlayerModel(
   torso.receiveShadow = true;
   bodyTilt.add(torso);
 
+  // Loose jersey hem panels provide lightweight cloth follow-through without a costly cloth solver.
+  const clothMotionGroup = new THREE.Group();
+  clothMotionGroup.position.set(0, 0.68, -0.005);
+  const hemMat = jerseyMat;
+  const hemFront = new THREE.Mesh(new THREE.BoxGeometry(0.46 * build, 0.09, 0.035), hemMat);
+  hemFront.position.set(0, -0.02, 0.17 * depth);
+  const hemBack = new THREE.Mesh(new THREE.BoxGeometry(0.46 * build, 0.09, 0.035), hemMat);
+  hemBack.position.set(0, -0.02, -0.17 * depth);
+  const hemSideL = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.09, 0.25 * depth), hemMat);
+  hemSideL.position.set(-0.245 * build, -0.02, 0);
+  const hemSideR = hemSideL.clone();
+  hemSideR.position.x = 0.245 * build;
+  clothMotionGroup.add(hemFront, hemBack, hemSideL, hemSideR);
+  clothMotionGroup.traverse((obj) => { if ((obj as THREE.Mesh).isMesh) (obj as THREE.Mesh).castShadow = true; });
+  bodyTilt.add(clothMotionGroup);
+
   // Athletic shorts with side stripes
-  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.24, 0.3), shortsMat);
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.49 * build, 0.24 * stature, 0.3 * depth), shortsMat);
   pelvis.position.y = 0.61;
   pelvis.castShadow = true;
   bodyTilt.add(pelvis);
@@ -327,7 +357,7 @@ export function buildPlayerModel(
   bodyTilt.add(headGroup);
 
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.265, 18, 14),
+    new THREE.SphereGeometry(0.265 * (0.96 + (physiqueSeed % 5) * 0.02), 18, 14),
     [skinMat]
   );
   head.castShadow = true;
@@ -350,7 +380,7 @@ export function buildPlayerModel(
     headGroup.add(ear);
   }
 
-  addKidHair(headGroup, appearance.hairStyle, appearance.hairColor, jerseyColor, new THREE.Color(stripeHex).getHex());
+  const hairGroup = addKidHair(headGroup, appearance.hairStyle, appearance.hairColor, jerseyColor, new THREE.Color(stripeHex).getHex());
 
   // Legs (articulated from hip pivot)
   const makeLeg = (xOffset: number): THREE.Group => {
@@ -463,7 +493,7 @@ export function buildPlayerModel(
   }
   root.add(stunGroup);
 
-  return { root, bodyTilt, headGroup, legL, legR, armL, armR, activeRing, aimArrow, stunGroup, jerseyMat };
+  return { root, bodyTilt, headGroup, hairGroup, clothMotionGroup, legL, legR, armL, armR, activeRing, aimArrow, stunGroup, jerseyMat };
 }
 
 export function buildSpectatorKid(shirtHex: number, seed: number): THREE.Group {
