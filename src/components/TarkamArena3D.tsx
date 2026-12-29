@@ -50,7 +50,7 @@ import {
   updateLabelSpriteInPlace,
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
-import { getThroughGestureMode, screenSwipeToPitchAim } from '../lib/passAim';
+import { getThroughGestureMode, screenSwipeToPitchAim, type PitchCameraBasis } from '../lib/passAim';
 import { isPassTargetInAimCone } from '../lib/passTargeting';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import {
@@ -67,8 +67,11 @@ import {
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
-import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, getKeeperDiveLateralOffset, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
+import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
+import { advancePlayerStamina } from '../lib/stamina';
+import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -427,6 +430,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   };
 
   // Direct DOM refs for 60fps stutter-free gauges, joystick, possession clusters, commentator & mini-radar (zero React reconciliation!)
+  const passAimBasisRef = useRef<PitchCameraBasis | null>(null);
   const staminaFillRef = useRef<HTMLDivElement>(null);
   const chargeBarWrapRef = useRef<HTMLDivElement>(null);
   const chargeFillRef = useRef<HTMLDivElement>(null);
@@ -1518,6 +1522,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let lastCountdownNum = 4;
     let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
     let lastDribblePosition = new THREE.Vector3();
+    let lastDribblePlayerId = -1;
     let lastTrainingStatsSync = 0;
     let outEvent: {
       kind: OutEventKind;
@@ -1594,6 +1599,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.aimArrow.visible = isC;
       });
       activePlayer = p;
+      lastDribblePlayerId = p.id;
+      lastDribblePosition.copy(p.pos);
       lastSkillPctRef.current = -1;
       const labelTxt = `${p.kidName} #${p.number}`;
       activeKidNameTextRef.current = labelTxt;
@@ -2018,6 +2025,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       possessionChallengeProgress.clear();
       passRecvTarget = null;
       passRecvTimer = 0;
+      throwRecvTarget = null;
+      throwRecvTimer = 0;
+      ball.passer = null;
       const flat = _vA.set(dir.x, 0, dir.z);
       if (flat.lengthSq() < 0.001) flat.set(kicker.teamId === 0 ? 1 : -1, 0, 0);
       flat.normalize();
@@ -2558,6 +2568,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         loser.knockback.set((dx / d) * 1.9, 0, (dz / d) * 1.9);
       }
       ball.owner = winner;
+      passRecvTarget = null;
+      passRecvTimer = 0;
+      throwRecvTarget = null;
+      throwRecvTimer = 0;
+      ball.passer = null;
       ball.lastOwner = winner;
       ball.lastTeamTouch = winner.teamId;
       ball.lockTimer = 0.36;
@@ -2794,6 +2809,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (outKind === 'FREE_KICK' || outKind === 'PENALTY') startReplay('FOUL');
       restartContactGraceTimer = 0;
       possessionChallengeProgress.clear();
+      passRecvTarget = null;
+      passRecvTimer = 0;
+      throwRecvTarget = null;
+      throwRecvTimer = 0;
+      ball.passer = null;
       clearPendingActions();
       ball.owner = null;
       ball.vel.set(0, 0, 0);
@@ -3355,7 +3375,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dz = ev.receiver.pos.z - startZ;
               const actualDist = Math.max(1.5, Math.hypot(dx, dz));
               const vy = 3.9;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * (2.02 - 0.45))) / 14.5;
+              const flightT = getBallTimeToHeight(2.02, vy, 0.45) ?? 1.1;
               const horizSpd = THREE.MathUtils.clamp(actualDist / Math.max(0.4, flightT), 5.5, 11.5);
               ball.lastOwner = ev.taker;
               ball.lastTeamTouch = ev.team;
@@ -3378,12 +3398,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               inputRef.current.shotMode = 'normal';
             } else if (ev.kind === 'CORNER') {
               const vy = 5.4;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * 0.1)) / 14.5;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 11.5, 17.5), vy, ev.taker, false, false);
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
+              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 5.5, 17.5), vy, ev.taker, false, false);
             } else {
               const vy = 4.4;
-              const flightT = (vy + Math.sqrt(vy * vy + 2 * 14.5 * 0.1)) / 14.5;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 10.5, 16.5), vy, ev.taker, false, false);
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
+              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 5.5, 16.5), vy, ev.taker, false, false);
             }
 
             for (const pl of players) {
@@ -3481,10 +3501,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           const movementKeys = inputRef.current.keys;
           const keyboardMoving = movementKeys.has('KeyW') || movementKeys.has('KeyA') || movementKeys.has('KeyS') || movementKeys.has('KeyD') || movementKeys.has('ArrowUp') || movementKeys.has('ArrowDown') || movementKeys.has('ArrowLeft') || movementKeys.has('ArrowRight');
-          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving)) {
-        matchStats.dribbleMeters += activePlayer.pos.distanceTo(lastDribblePosition);
-      }
-      if (activePlayer) lastDribblePosition.copy(activePlayer.pos);
+          if (activePlayer) {
+            const isActivelyDribbling = curPhase === 'PLAYING' && ball.owner === activePlayer &&
+              (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving);
+            matchStats.dribbleMeters += getDribbleDistanceDelta(
+              lastDribblePlayerId,
+              activePlayer.id,
+              lastDribblePosition.x,
+              lastDribblePosition.z,
+              activePlayer.pos.x,
+              activePlayer.pos.z,
+              isActivelyDribbling,
+            );
+            lastDribblePosition.copy(activePlayer.pos);
+            lastDribblePlayerId = activePlayer.id;
+          } else {
+            lastDribblePlayerId = -1;
+          }
 
       // Always ensure user controls whichever teammate currently holds the ball!
           if (ball.owner && ball.owner.teamId === 0 && !ball.owner.isControlled && ball.owner.stunTimer <= 0) {
@@ -3919,18 +3952,22 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 : THREE.MathUtils.clamp(0.02 * planarSpeed, 0.18, 0.72);
               const lateralTravel = (1 - Math.exp(-dragRate * timeToLine)) / dragRate;
               const projectedZ = ball.pos.z + ball.vel.z * lateralTravel;
+              const projectedHeight = Math.max(
+                BALL_RADIUS,
+                getBallHeightAtTime(ball.pos.y, ball.vel.y, timeToLine) ?? ball.pos.y
+              );
               const lateralOffset = projectedZ - p.pos.z;
               if (shouldGoalkeeperDiveAtShot({
                 timeToGoalLine: timeToLine,
                 lateralOffset,
-                ballHeight: ball.pos.y,
+                ballHeight: projectedHeight,
                 planarSpeed,
               })) {
                 p.gkCatchTimer = 0;
                 p.gkRecoveryTimer = 0;
                 p.gkDiveTimer = 0.42;
                 p.gkDiveDir = Math.sign(lateralOffset || ball.pos.z - p.pos.z || 1);
-                p.gkDiveHeight = THREE.MathUtils.clamp(ball.pos.y / GOAL_HEIGHT, 0, 1);
+                p.gkDiveHeight = THREE.MathUtils.clamp(projectedHeight / GOAL_HEIGHT, 0, 1);
                 p.gkSaveContactFired = false;
                 spawnDust(p.pos.x, 0, p.pos.z, 3);
                 if (p.rigged) playRiggedAnim(p.rigged, 'save', 1.0, 0.08, true);
@@ -3968,9 +4005,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const intendedReceiver = passRecvTimer > 0 && passRecvTarget === p;
                 const catchHeight = intendedReceiver ? 1.65 : 1.45;
                 const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
-                const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
                 const descendT = ball.pos.y > catchHeight
-                  ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
+                  ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                   : approachT;
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
@@ -4262,10 +4298,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.aiState = 'CHASE_BALL';
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const catchHeight = 1.65;
-              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
+              const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const descendT = ball.pos.y > catchHeight
-                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
-                : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+                ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
+                : approachT;
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const groundIntercept = ball.pos.y <= 0.48
@@ -4296,10 +4332,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
               const catchHeight = passRecvTimer > 0 && passRecvTarget === p ? 1.65 : 1.45;
-              const landingDisc = ball.vel.y * ball.vel.y + 2 * 14.5 * Math.max(0, ball.pos.y - catchHeight);
               const descendT = ball.pos.y > catchHeight
-                ? (ball.vel.y + Math.sqrt(landingDisc)) / 14.5
-                : approachT;
+                  ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
+                  : approachT;
               const leadT = ball.owner
                 ? 0.08
                 : THREE.MathUtils.clamp(descendT, 0.08, 0.72);
@@ -4480,11 +4515,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
             // Stamina is shared by human and AI players: repeated sprints have a visible cost,
             // while jogging/standing lets every player recover. Endurance changes recovery rate.
-            if (sprinting) {
-              p.stamina = Math.max(0, p.stamina - dt * (0.18 / p.attributes.endurance));
-            } else {
-              p.stamina = Math.min(1, p.stamina + dt * 0.105 * p.attributes.endurance);
-            }
+            p.stamina = advancePlayerStamina(p.stamina, sprinting, dt, p.attributes.endurance);
             const fatigueMult = 0.74 + p.stamina * 0.26;
             const speedMult = (ball.owner === p ? 0.9 : 1.0) * p.attributes.pace * fatigueMult;
             const chargeMult = p.isControlled && inputRef.current.charging ? 0.68 : 1.0;
@@ -4551,6 +4582,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
                 possessionChallengeProgress.clear();
                 ball.owner = p;
+                throwRecvTarget = null;
+                throwRecvTimer = 0;
                 ball.lastOwner = p;
                 ball.passer = null;
                 ball.lastTeamTouch = p.teamId;
@@ -4602,21 +4635,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           // Update visual transforms & real skeletal AnimationMixer clips (smooth football feel!)
           p.rootObj.position.copy(p.pos);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
-          if (p.role === 'KEEPER') {
-            const diveProgress = p.gkDiveTimer > 0
-              ? THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1)
-              : 0;
-            const recoveryProgress = p.gkRecoveryTimer > 0
-              ? THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1)
-              : 0;
-            // Move the whole keeper toward the shot in world space. This breaks
-            // the planted-foot hinge that made the old save look like a leg pull.
-            p.rootObj.position.z += getKeeperDiveLateralOffset(
-              diveProgress,
-              recoveryProgress,
-              p.gkDiveDir
-            );
-          }
           const nearSurfaceDetail = p.pos.distanceToSquared(camera.position) < 34 * 34;
           const surfaceDetailLevel = nearSurfaceDetail ? 1 : 0;
           if (p.visualDetailLevel !== surfaceDetailLevel) {
@@ -4959,7 +4977,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.vel.z *= dragFactor;
           }
 
-          ball.vel.y -= 14.5 * dt;
+          ball.vel.y -= BALL_GRAVITY * dt;
           ball.pos.addScaledVector(ball.vel, dt);
 
           // Spawn glowing shot trail behind rockets & curved balls
@@ -5370,6 +5388,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         camera.updateProjectionMatrix();
       }
 
+      camera.updateMatrixWorld(true);
+      const cameraWorld = camera.matrixWorld.elements;
+      passAimBasisRef.current = {
+        rightX: cameraWorld[0],
+        rightZ: cameraWorld[2],
+        upX: cameraWorld[4],
+        upZ: cameraWorld[6],
+      };
       renderer.render(scene, camera);
 
       // Zero-GC drift for sunlit golden dust motes
@@ -5478,6 +5504,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
     return () => {
       disposed = true;
+      passAimBasisRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       if (commHideTimerRef.current !== null) window.clearTimeout(commHideTimerRef.current);
@@ -5587,7 +5614,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const dy = e.clientY - start.y;
       const length = Math.hypot(dx, dy);
       if (length >= 28) {
-        const aim = screenSwipeToPitchAim(dx, dy);
+        const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
         inputRef.current.shotAimX = aim.x;
         inputRef.current.shotAimZ = aim.z;
       }
@@ -6230,7 +6257,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const length = Math.hypot(dx, dy);
                     const mode = getThroughGestureMode(length, Date.now() - start.startedAt);
                     if (length >= 28) {
-                      const aim = screenSwipeToPitchAim(dx, dy);
+                      const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
                       inputRef.current.passAimX = aim.x;
                       inputRef.current.passAimZ = aim.z;
                     }
@@ -6303,7 +6330,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
                     if (length >= 28) {
-                      const aim = screenSwipeToPitchAim(dx, dy);
+                      const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
                       inputRef.current.passAimX = aim.x;
                       inputRef.current.passAimZ = aim.z;
                     }
@@ -6361,7 +6388,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
                     if (length >= 28) {
-                      const aim = screenSwipeToPitchAim(dx, dy);
+                      const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
                       inputRef.current.switchAimX = aim.x;
                       inputRef.current.switchAimZ = aim.z;
                     }

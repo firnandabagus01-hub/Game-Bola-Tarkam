@@ -42,28 +42,6 @@ export function shouldGoalkeeperDiveAtShot(threat: GoalkeeperShotThreat): boolea
   return time >= 0.04 && time <= 0.82 && speed >= 8 && offset > standingReach && offset <= 4.55;
 }
 
-
-/**
- * World-space lateral translation for a keeper's push-off and recovery.
- * The torso should travel toward the shot instead of rotating around planted feet.
- */
-export function getKeeperDiveLateralOffset(
-  diveProgress: number,
-  recoveryProgress: number,
-  direction: number,
-  distance = 0.78
-): number {
-  if (!Number.isFinite(direction) || direction === 0) return 0;
-  const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0.78;
-  const clamp01 = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-  const smooth = (value: number) => value * value * (3 - 2 * value);
-  const recovery = clamp01(recoveryProgress);
-  const travel = recovery > 0
-    ? smooth(recovery)
-    : smooth(clamp01(diveProgress));
-  return Math.sign(direction) * safeDistance * travel;
-}
-
 /** Small body roll accompanies the lateral leap; it must not look like a foot-pivot fall. */
 export function getKeeperDiveBodyRoll(
   diveProgress: number,
