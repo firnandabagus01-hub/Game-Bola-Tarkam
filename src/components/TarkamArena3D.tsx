@@ -71,6 +71,7 @@ import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiv
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
+import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
@@ -1521,6 +1522,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let lastCountdownNum = 4;
     let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
     let lastDribblePosition = new THREE.Vector3();
+    let lastDribblePlayerId = -1;
     let lastTrainingStatsSync = 0;
     let outEvent: {
       kind: OutEventKind;
@@ -1597,6 +1599,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.aimArrow.visible = isC;
       });
       activePlayer = p;
+      lastDribblePlayerId = p.id;
+      lastDribblePosition.copy(p.pos);
       lastSkillPctRef.current = -1;
       const labelTxt = `${p.kidName} #${p.number}`;
       activeKidNameTextRef.current = labelTxt;
@@ -3497,10 +3501,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           const movementKeys = inputRef.current.keys;
           const keyboardMoving = movementKeys.has('KeyW') || movementKeys.has('KeyA') || movementKeys.has('KeyS') || movementKeys.has('KeyD') || movementKeys.has('ArrowUp') || movementKeys.has('ArrowDown') || movementKeys.has('ArrowLeft') || movementKeys.has('ArrowRight');
-          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving)) {
-        matchStats.dribbleMeters += activePlayer.pos.distanceTo(lastDribblePosition);
-      }
-      if (activePlayer) lastDribblePosition.copy(activePlayer.pos);
+          if (activePlayer) {
+            const isActivelyDribbling = curPhase === 'PLAYING' && ball.owner === activePlayer &&
+              (Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18 || keyboardMoving);
+            matchStats.dribbleMeters += getDribbleDistanceDelta(
+              lastDribblePlayerId,
+              activePlayer.id,
+              lastDribblePosition.x,
+              lastDribblePosition.z,
+              activePlayer.pos.x,
+              activePlayer.pos.z,
+              isActivelyDribbling,
+            );
+            lastDribblePosition.copy(activePlayer.pos);
+            lastDribblePlayerId = activePlayer.id;
+          } else {
+            lastDribblePlayerId = -1;
+          }
 
       // Always ensure user controls whichever teammate currently holds the ball!
           if (ball.owner && ball.owner.teamId === 0 && !ball.owner.isControlled && ball.owner.stunTimer <= 0) {
