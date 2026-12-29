@@ -2620,7 +2620,13 @@ export function TarkamArena3D() {
       );
       tarkamAudio.playWhistle(false);
       emitCommentary(
-        outKind === 'THROW_IN' ? 'throwIn' : outKind === 'CORNER' ? 'corner' : 'goalKick',
+        outKind === 'THROW_IN'
+          ? 'throwIn'
+          : outKind === 'CORNER'
+            ? 'corner'
+            : outKind === 'FREE_KICK'
+              ? 'foul'
+              : 'goalKick',
         taker.kidName
       );
     };
