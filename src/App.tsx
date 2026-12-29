@@ -57,7 +57,7 @@ export default function App() {
       <header className="sticky top-0 z-30 h-16 px-6 flex items-center justify-between gap-8 border-b border-[#2D2925] bg-[#141210]">
         <button
           type="button"
-          onClick={() => setActiveTab('arena')}
+          onClick={() => { setArenaTeamNames(undefined); setActiveTab('arena'); }}
           className="font-display text-2xl font-bold tracking-wide text-[#F3EFE8] whitespace-nowrap shrink-0 cursor-pointer"
         >
           Bola Tarkam Studio
