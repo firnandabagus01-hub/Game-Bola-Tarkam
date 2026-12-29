@@ -198,14 +198,16 @@ export function buildRiggedPlayerModel(
     const matName = std.name || '';
     const mName = mesh.name || '';
 
-    if (/skin/i.test(matName) || isFaceMesh(mName)) {
-      // Preserve the source face texture while tinting skin meshes to each roster character.
+    // Detect hair before the broad "head" face matcher because imported assets
+    // may name hair meshes "Head_Hair" or "HeadHair".
+    if (/hair/i.test(matName) || isHairMesh(mName)) {
+      std.color.setHex(appearance.hairColor);
+      std.roughness = 0.88;
+    } else if (/skin/i.test(matName) || isFaceMesh(mName)) {
+      // Keep skin tint independent from each roster character's hair color.
       std.color.copy(skinColor);
       if (/darker/i.test(matName)) std.color.multiplyScalar(0.84);
       std.roughness = 0.68;
-    } else if (/hair/i.test(matName) || isHairMesh(mName)) {
-      std.color.setHex(appearance.hairColor);
-      std.roughness = 0.88;
     } else if (/eye|eyebrow/i.test(matName)) {
       std.roughness = 0.35;
     } else if (/earring/i.test(matName)) {
