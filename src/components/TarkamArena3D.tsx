@@ -202,6 +202,7 @@ interface MatchStats {
   shots: number;
   passes: number;
   tackles: number;
+  dribbleMeters: number;
   lastScorer: string;
 }
 
@@ -241,7 +242,9 @@ function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
 
 export interface ArenaMatchResult { score: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
 
-export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string] } = {}) {
+export type TrainingDrill = 'passing' | 'shooting' | 'dribbling';
+
+export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill }: { onMatchComplete?: (result: ArenaMatchResult) => void; teamNames?: [string, string]; trainingDrill?: TrainingDrill } = {}) {
   const mountRef = useRef<HTMLDivElement>(null);
 
   // Setup & match UI state
@@ -360,7 +363,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
-  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, lastScorer: '' });
+  const [stats, setStats] = useState<MatchStats>({ shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' });
   const teamInfo = teamNames ? { names: teamNames, codes: ['HOME', 'AWAY'] as [string, string] } : TEAM_PRESETS[teamPreset];
   const matchReportedRef = useRef(false);
   useEffect(() => {
@@ -1403,7 +1406,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
     let lastHudSync = 0;
     let lastDisplayedSec = -1;
     let lastCountdownNum = 4;
-    let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, lastScorer: '' };
+    let matchStats: MatchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
+    let lastDribblePosition = new THREE.Vector3();
+    let lastTrainingStatsSync = 0;
     let outEvent: {
       kind: OutEventKind;
       x: number;
@@ -1775,7 +1780,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
       currentHalf = 1;
       halfDuration = Math.max(20, Math.round(flagsRef.current.matchDuration / 2));
       curTimeLeft = flagsRef.current.matchDuration;
-      matchStats = { shots: 0, passes: 0, tackles: 0, lastScorer: '' };
+      matchStats = { shots: 0, passes: 0, tackles: 0, dribbleMeters: 0, lastScorer: '' };
+      lastDribblePosition.set(0, 0, 0);
       setMatchHalf(1);
       setScore([0, 0]);
       lastDisplayedSec = Math.ceil(curTimeLeft);
@@ -3120,7 +3126,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
             emitCommentary('fulltime');
           }
 
-          // Always ensure user controls whichever teammate currently holds the ball!
+          if (curPhase === 'PLAYING' && activePlayer && ball.owner === activePlayer && Math.hypot(inputRef.current.joyX, inputRef.current.joyY) > 0.18) {
+        matchStats.dribbleMeters += activePlayer.pos.distanceTo(lastDribblePosition);
+      }
+      if (activePlayer) lastDribblePosition.copy(activePlayer.pos);
+
+      // Always ensure user controls whichever teammate currently holds the ball!
           if (ball.owner && ball.owner.teamId === 0 && !ball.owner.isControlled && ball.owner.stunTimer <= 0) {
             assignControlled(ball.owner);
             switchGraceTimer = 0.25;
@@ -4882,6 +4893,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
       // Direct DOM clock sync (zero React re-renders every second!)
       if (nowMs - lastHudSync > 120) {
         lastHudSync = nowMs;
+        if (trainingDrill && nowMs - lastTrainingStatsSync > 650) {
+          lastTrainingStatsSync = nowMs;
+          setStats({ ...matchStats });
+        }
         const ceilSec = Math.ceil(curTimeLeft);
         if (ceilSec !== lastDisplayedSec) {
           lastDisplayedSec = ceilSec;
@@ -5210,6 +5225,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames }: { onMatchComplete?
                 : 'Memuat karakter 3D...'}
             </p>
           </div>
+        </div>
+      )}
+
+      {phase !== 'MENU' && trainingDrill && (
+        <div className="pointer-events-none absolute left-3 top-16 z-20 max-w-[220px] rounded-lg border border-[#F2C14E]/70 bg-[#161311]/90 px-3 py-2 text-left shadow-lg sm:left-5 sm:top-20 sm:max-w-[270px]">
+          <p className="text-[9px] font-black uppercase tracking-widest text-[#F2C14E]">LATIHAN {trainingDrill === 'passing' ? 'OPERAN' : trainingDrill === 'shooting' ? 'TENDANGAN' : 'DRIBBLING'}</p>
+          <p className="mt-1 text-xs font-bold text-white">{trainingDrill === 'passing' ? `Operan berhasil: ${stats.passes} / 5` : trainingDrill === 'shooting' ? `Tembakan: ${stats.shots} / 3` : `Jarak menggiring: ${stats.dribbleMeters.toFixed(1)} / 10 m`}</p>
+          <p className="mt-1 text-[9px] text-[#CFC8BE]">{trainingDrill === 'passing' ? 'Cari rekan setim dan lakukan operan terarah.' : trainingDrill === 'shooting' ? 'Arahkan bidikan ke gawang dan lakukan tembakan.' : 'Kuasai bola, gerakkan joystick, dan bawa bola setidaknya 10 meter.'}</p>
         </div>
       )}
 
