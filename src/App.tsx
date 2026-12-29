@@ -6,7 +6,7 @@ import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_README, GODOT_PHASE_D_SCRIPTS } from
 import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_README } from './data/godotPhaseE';
 import { GODOT_PHASE_F_FILES, GODOT_PHASE_F_README } from './data/godotPhaseF';
 import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
-import { TarkamArena3D } from './components/TarkamArena3D';
+import { TarkamArena3D, type ArenaMatchResult } from './components/TarkamArena3D';
 import { GameModes } from './components/GameModes';
 import { PhaseAView } from './components/PhaseAView';
 import { PhaseBView } from './components/PhaseBView';
@@ -26,7 +26,7 @@ const NAV_ITEMS: { key: TabKey; label: string }[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('modes');
-  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');
+  const [selectedScriptId, setSelectedScriptId] = useState<string>('player_controller');\n  const [lastMatchResult, setLastMatchResult] = useState<ArenaMatchResult | null>(null);
 
   const handleOpenScript = (scriptId: string) => {
     setSelectedScriptId(scriptId);
@@ -94,7 +94,7 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        {activeTab === 'modes' && <GameModes onOpenArena={() => setActiveTab('arena')} />}
+        {activeTab === 'modes' && <GameModes onOpenArena={() => setActiveTab('arena')} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} />}
 
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
@@ -107,7 +107,7 @@ export default function App() {
               </span>
             </div>
             <div className="flex-1 min-h-0">
-              <TarkamArena3D />
+              <TarkamArena3D onMatchComplete={setLastMatchResult} />
             </div>
           </div>
         )}
