@@ -32,6 +32,7 @@ export default function App() {
   const [trainingDrill, setTrainingDrill] = useState<TrainingDrill | undefined>(undefined);
   const [careerSquad, setCareerSquad] = useState<CareerPlayerConfig[] | undefined>(undefined);
   const [derbyMode, setDerbyMode] = useState(false);
+  const [knockoutMode, setKnockoutMode] = useState(false);
 
   const handleOpenScript = (scriptId: string) => {
     setSelectedScriptId(scriptId);
@@ -62,7 +63,7 @@ export default function App() {
       <header className="sticky top-0 z-30 h-16 px-6 flex items-center justify-between gap-8 border-b border-[#2D2925] bg-[#141210]">
         <button
           type="button"
-          onClick={() => { setArenaTeamNames(undefined); setTrainingDrill(undefined); setCareerSquad(undefined); setDerbyMode(false); setActiveTab('arena'); }}
+          onClick={() => { setArenaTeamNames(undefined); setTrainingDrill(undefined); setCareerSquad(undefined); setDerbyMode(false); setKnockoutMode(false); setActiveTab('arena'); }}
           className="font-display text-2xl font-bold tracking-wide text-[#F3EFE8] whitespace-nowrap shrink-0 cursor-pointer"
         >
           Bola Tarkam Studio
@@ -99,7 +100,7 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={(teams, drill, squad, derby) => { setArenaTeamNames(teams); setTrainingDrill(drill); setCareerSquad(squad); setDerbyMode(Boolean(derby)); setActiveTab('arena'); }} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
+        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={(teams, drill, squad, derby, knockout) => { setArenaTeamNames(teams); setTrainingDrill(drill); setCareerSquad(squad); setDerbyMode(Boolean(derby)); setKnockoutMode(Boolean(knockout)); setActiveTab('arena'); }} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
 
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
@@ -112,7 +113,7 @@ export default function App() {
               </span>
             </div>
             <div className="flex-1 min-h-0">
-              <TarkamArena3D onMatchComplete={setLastMatchResult} teamNames={arenaTeamNames} trainingDrill={trainingDrill} careerSquad={careerSquad} derbyMode={derbyMode} />
+              <TarkamArena3D onMatchComplete={setLastMatchResult} teamNames={arenaTeamNames} trainingDrill={trainingDrill} careerSquad={careerSquad} derbyMode={derbyMode} knockoutMode={knockoutMode} />
             </div>
           </div>
         )}
