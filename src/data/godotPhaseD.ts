@@ -224,9 +224,8 @@ func _ready() -> void:
 	_build_animations()
 
 func _sync_team_identity() -> void:
+	# PlayerVisual adalah child langsung PlayerController; ambil identitas dari parent itu.
 	var controller := get_parent()
-	if controller != null:
-		controller = controller.get_parent()
 	if controller == null:
 		return
 	for property in controller.get_property_list():
