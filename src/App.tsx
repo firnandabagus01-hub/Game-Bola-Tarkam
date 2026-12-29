@@ -94,7 +94,7 @@ export default function App() {
       </header>
 
       <main className="flex-1">
-        {activeTab === 'modes' && <GameModes onOpenArena={() => setActiveTab('arena')} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} />}
+        <div className={activeTab === 'modes' ? 'block' : 'hidden'}><GameModes onOpenArena={() => setActiveTab('arena')} matchResult={lastMatchResult} onConsumeMatchResult={() => setLastMatchResult(null)} /></div>
 
         {activeTab === 'arena' && (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 h-[calc(100vh-65px)] min-h-[580px] flex flex-col gap-3">
