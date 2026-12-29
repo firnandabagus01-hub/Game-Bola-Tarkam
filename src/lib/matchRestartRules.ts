@@ -1,0 +1,180 @@
+export interface RestartPoint {
+  x: number;
+  z: number;
+}
+
+export const KICKOFF_OPPONENT_RADIUS = 5.2;
+export const FREE_KICK_WALL_DISTANCE = 9.15;
+export const POSSESSION_CHALLENGE_TIME = 0.12;
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.max(min, Math.min(max, value));
+
+export function getKickoffTakerPosition(team: 0 | 1): RestartPoint {
+  return { x: team === 0 ? -0.72 : 0.72, z: 0 };
+}
+
+export function getKickoffReceiverPosition(team: 0 | 1): RestartPoint {
+  const attackDir = team === 0 ? 1 : -1;
+  return { x: attackDir * 2.65, z: 0.9 };
+}
+
+export function moveKickoffOpponentOutsideCircle(
+  x: number,
+  z: number,
+  kickoffTeam: 0 | 1,
+  radius = KICKOFF_OPPONENT_RADIUS
+): RestartPoint {
+  const distance = Math.hypot(x, z);
+  if (distance >= radius) return { x, z };
+  if (distance > 0.01) return { x: (x / distance) * radius, z: (z / distance) * radius };
+  return { x: kickoffTeam === 0 ? -radius : radius, z: 0 };
+}
+
+export function getFreeKickTakerPosition(
+  spot: RestartPoint,
+  goalDirection: RestartPoint,
+  pitchHalfLength: number,
+  pitchHalfWidth: number
+): RestartPoint {
+  return {
+    x: clamp(spot.x - goalDirection.x * 1.35, -pitchHalfLength + 0.65, pitchHalfLength - 0.65),
+    z: clamp(spot.z - goalDirection.z * 1.35, -pitchHalfWidth + 0.65, pitchHalfWidth - 0.65),
+  };
+}
+
+export function getFreeKickReceiverPosition(
+  spot: RestartPoint,
+  goalDirection: RestartPoint,
+  pitchHalfLength: number,
+  pitchHalfWidth: number
+): RestartPoint {
+  const lateral = { x: -goalDirection.z, z: goalDirection.x };
+  return {
+    x: clamp(spot.x + goalDirection.x * 2.8 + lateral.x * 4.0, -pitchHalfLength + 1.0, pitchHalfLength - 1.0),
+    z: clamp(spot.z + goalDirection.z * 2.8 + lateral.z * 4.0, -pitchHalfWidth + 1.0, pitchHalfWidth - 1.0),
+  };
+}
+
+/**
+ * Places a compact defensive wall at the regulation 9.15 m distance.
+ * Near the goal line, the wall angle opens sideways just enough to stay on
+ * the pitch while preserving the required distance from the ball.
+ */
+export function getFreeKickWallPositions(
+  spot: RestartPoint,
+  goalDirection: RestartPoint,
+  count: number,
+  pitchHalfLength: number,
+  pitchHalfWidth: number,
+): RestartPoint[] {
+  const wallCount = Math.max(0, Math.floor(count));
+  if (wallCount === 0) return [];
+  const baseLength = Math.hypot(goalDirection.x, goalDirection.z) || 1;
+  const gx = goalDirection.x / baseLength;
+  const gz = goalDirection.z / baseLength;
+  const preferredSigns = spot.z >= 0 ? [-1, 1] : [1, -1];
+  const halfSpan = ((wallCount - 1) * 0.92) / 2;
+  const margin = 0.72;
+  let center: RestartPoint | null = null;
+  let wallDir: RestartPoint = { x: gx, z: gz };
+
+  for (let step = 0; step <= 72 && !center; step++) {
+    const angle = (step / 72) * 1.42;
+    for (const sign of preferredSigns) {
+      const c = Math.cos(angle);
+      const s = Math.sin(angle) * sign;
+      const dx = gx * c - gz * s;
+      const dz = gz * c + gx * s;
+      const candidate = {
+        x: spot.x + dx * FREE_KICK_WALL_DISTANCE,
+        z: spot.z + dz * FREE_KICK_WALL_DISTANCE,
+      };
+      const lateral = { x: -dz, z: dx };
+      const first = {
+        x: candidate.x - lateral.x * halfSpan,
+        z: candidate.z - lateral.z * halfSpan,
+      };
+      const last = {
+        x: candidate.x + lateral.x * halfSpan,
+        z: candidate.z + lateral.z * halfSpan,
+      };
+      const inside = [candidate, first, last].every((p) =>
+        p.x >= -pitchHalfLength + margin &&
+        p.x <= pitchHalfLength - margin &&
+        p.z >= -pitchHalfWidth + margin &&
+        p.z <= pitchHalfWidth - margin
+      );
+      if (inside && dx * gx + dz * gz > 0.05) {
+        center = candidate;
+        wallDir = { x: dx, z: dz };
+        break;
+      }
+    }
+  }
+
+  if (!center) return [];
+  const lateral = { x: -wallDir.z, z: wallDir.x };
+  return Array.from({ length: wallCount }, (_, index) => {
+    const offset = (index - (wallCount - 1) / 2) * 0.92;
+    return {
+      x: center!.x + lateral.x * offset,
+      z: center!.z + lateral.z * offset,
+    };
+  });
+}
+
+export function getFreeKickMarkingPosition(
+  spot: RestartPoint,
+  goalDirection: RestartPoint,
+  index: number,
+  pitchHalfLength: number,
+  pitchHalfWidth: number,
+): RestartPoint {
+  const lateral = { x: -goalDirection.z, z: goalDirection.x };
+  const side = index % 2 === 0 ? 1 : -1;
+  const lane = 2.2 + Math.floor(index / 2) * 2.1;
+  return {
+    x: clamp(spot.x + goalDirection.x * 11.4 + lateral.x * lane * side, -pitchHalfLength + 0.8, pitchHalfLength - 0.8),
+    z: clamp(spot.z + goalDirection.z * 11.4 + lateral.z * lane * side, -pitchHalfWidth + 0.8, pitchHalfWidth - 0.8),
+  };
+}
+
+export function getFreeKickSupportPosition(
+  spot: RestartPoint,
+  goalDirection: RestartPoint,
+  index: number,
+  pitchHalfLength: number,
+  pitchHalfWidth: number,
+): RestartPoint {
+  const lateral = { x: -goalDirection.z, z: goalDirection.x };
+  const side = index % 2 === 0 ? 1 : -1;
+  const lane = 3.5 + Math.floor(index / 2) * 2.2;
+  return {
+    x: clamp(spot.x - goalDirection.x * 3.0 + lateral.x * lane * side, -pitchHalfLength + 0.8, pitchHalfLength - 0.8),
+    z: clamp(spot.z - goalDirection.z * 3.0 + lateral.z * lane * side, -pitchHalfWidth + 0.8, pitchHalfWidth - 0.8),
+  };
+}
+
+/** Progress a genuine body-to-body possession contest over a few frames. */
+export function advancePossessionChallenge(
+  current: number,
+  deltaSeconds: number,
+  eligible: boolean,
+  requiredSeconds = POSSESSION_CHALLENGE_TIME,
+): number {
+  if (!Number.isFinite(current) || !Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return 0;
+  if (eligible) return Math.min(requiredSeconds, current + Math.min(deltaSeconds, 0.05));
+  return Math.max(0, current - deltaSeconds * 2.8);
+}
+
+export function isRecklessSlideFoul(
+  behindFacingDot: number,
+  slideSpeed: number,
+  targetHasBall: boolean,
+  ballDistance: number,
+): boolean {
+  if (![behindFacingDot, slideSpeed, ballDistance].every(Number.isFinite)) return false;
+  const lateOrDangerous = behindFacingDot < -0.42 && slideSpeed >= 6.0;
+  return lateOrDangerous && (targetHasBall || ballDistance <= 1.25);
+}
