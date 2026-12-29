@@ -44,7 +44,7 @@ fields, queue tickets, match results, or leaderboard rows.
 
 The API exposes authenticated profile provisioning and queue join/cancel only.
 It does not expose a matchmaking worker or score-submission/settlement route.
-Ranked matches must not be treated as playable or settleable until a
+Do not enable a public scheduler trigger until it has authenticated service-to-service access and operational monitoring. Ranked matches must not be treated as playable or settleable until a
 server-authoritative gameplay verifier, disconnect handling, and trusted
 settlement worker are implemented and tested. Keep every new profile
 `rankedEligible=false` until those checks are ready.
