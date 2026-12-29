@@ -93,14 +93,14 @@ export const RES_FOLDER_TREE: ResNode = {
           name: 'Player.tscn',
           path: 'res://scenes/Player.tscn',
           type: 'scene',
-          description: 'Prefab CharacterBody3D dengan capsule collider, VisualRoot prosedural, DribbleAnchor, ActiveRing, StunIndicator, SkillRing, dan AnimationDriver.'
+          description: 'Prefab CharacterBody3D dengan capsule collider, VisualRoot prosedural, DribbleAnchor, ActiveRing, StunIndicator, SkillRing, dan AnimationDriver.',
           linkedScriptId: 'player_controller',
         },
         {
           name: 'Ball.tscn',
           path: 'res://scenes/Ball.tscn',
           type: 'scene',
-          description: 'Bola RigidBody3D dengan SphereShape3D (r=0.28m), SphereMesh, dan PhysicsMaterial bounce.'
+          description: 'Bola RigidBody3D dengan SphereShape3D (r=0.28m), SphereMesh, dan PhysicsMaterial bounce.',
           linkedScriptId: 'ball_controller',
         },
         {
@@ -117,7 +117,6 @@ export const RES_FOLDER_TREE: ResNode = {
           description: 'Karakter kampung low-poly prosedural dengan jersey Manggis/Salak dan klip animasi bawaan.',
           linkedScriptId: 'procedural_tarkam_player',
         },
-        { name: 'Main.tscn', path: 'res://scenes/Main.tscn', type: 'scene', description: 'Scene pertandingan utama yang menghubungkan lapangan, bola, pemain, kamera, HUD, audio pool, dan MatchController.' },
       ],
     },
     {
