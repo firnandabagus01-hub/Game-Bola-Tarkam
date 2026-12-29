@@ -21,6 +21,7 @@ export interface RankedServiceDependencies {
   loadProfile(uid: string): Promise<RankedPlayerProfile | null>;
   enqueueIfAbsent(ticket: RankedQueueTicket): Promise<RankedQueueTicket>;
   removeByPlayerId(playerId: string): Promise<boolean>;
+  loadQueueState(playerId: string): Promise<RankedQueueState>;
   /**
    * In one durable transaction: choose a compatible pair, mark both tickets
    * matched, and create the match record. No intermediate claimed state may
@@ -28,6 +29,11 @@ export interface RankedServiceDependencies {
    */
   claimPairAndCreateMatch(now: number): Promise<{ pair: RankedMatchPair; matchId: string } | null>;
 }
+
+export type RankedQueueState =
+  | { status: 'not_queued' }
+  | { status: 'queued'; playerId: string; rating: number; region: string; queuedAt: number; mode: 'ranked-1v1' }
+  | { status: 'matched'; playerId: string; matchId: string; matchedAt: number; mode: 'ranked-1v1' };
 
 export interface RankedQueueStatus {
   playerId: string;
@@ -103,6 +109,13 @@ export class RankedService {
       queuedAt: stored.queuedAt,
       mode: stored.mode,
     };
+  }
+
+  async queueState(principal: AuthenticatedRankedPrincipal): Promise<RankedQueueState> {
+    if (!principal || typeof principal.uid !== 'string' || !principal.uid.trim()) {
+      throw new TypeError('An authenticated player identity is required.');
+    }
+    return this.dependencies.loadQueueState(principal.uid);
   }
 
   async cancel(principal: AuthenticatedRankedPrincipal): Promise<boolean> {
