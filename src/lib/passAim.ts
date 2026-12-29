@@ -15,6 +15,6 @@ export const screenSwipeToPitchAim = (deltaX: number, deltaY: number): PitchPass
   if (length <= 0.001) return { x: 0, z: 0 };
   return {
     x: deltaX / length,
-    z: -deltaY / length,
+    z: deltaY / length,
   };
 };
