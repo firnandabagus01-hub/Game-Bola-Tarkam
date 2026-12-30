@@ -79,6 +79,7 @@ import {
   getFreeKickWallPositions,
   getKickoffReceiverPosition,
   getKickoffTakerPosition,
+  KICKOFF_OPPONENT_RADIUS,
   isRecklessSlideFoul,
   moveKickoffOpponentOutsideCircle,
   POSSESSION_CHALLENGE_TIME,
@@ -2616,7 +2617,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       }
       for (const opponent of players) {
         if (opponent.teamId === kickoffTeam) continue;
-        const outside = moveKickoffOpponentOutsideCircle(opponent.pos.x, opponent.pos.z, kickoffTeam, 5.6);
+        const outside = moveKickoffOpponentOutsideCircle(opponent.pos.x, opponent.pos.z, kickoffTeam, KICKOFF_OPPONENT_RADIUS);
         opponent.pos.set(outside.x, 0, outside.z);
         // Strictly enforce opponent's own half as well.
         opponent.pos.x = kickoffTeam === 0 ? Math.max(1.2, opponent.pos.x) : Math.min(-1.2, opponent.pos.x);
