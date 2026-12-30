@@ -34,3 +34,11 @@ describe('computeFallPose', () => {
     assert.equal(safe.hipYOffset, 0);
   });
 });
+
+it('somersault recovery starts from the same angle as the impact phase', () => {
+  const atBoundary = computeFallPose('njungkel', 0.68);
+  const justAfter = computeFallPose('njungkel', 0.680001);
+  assert.ok(Math.abs(atBoundary.rotX - justAfter.rotX) < 0.001);
+  const recovered = computeFallPose('njungkel', 1);
+  assert.ok(Math.abs(recovered.rotX) < 0.001);
+});

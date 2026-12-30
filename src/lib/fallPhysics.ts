@@ -77,7 +77,10 @@ export function computeFallPose(style: FallStyle, progress: number): FallPose {
       : Math.PI * 1.48 - ((t - 0.56) / 0.44) * (Math.PI * 0.98);
     const midLift = t < 0.38 ? Math.sin((t / 0.38) * Math.PI) * 0.42 : 0;
     const groundDrop = t >= 0.25 ? Math.min(1, (t - 0.25) / 0.25) * 0.66 : 0;
-    const rotX = (t > 0.68 ? Math.PI * 0.5 * smoothGetUp : spinAngle);
+    // Continue from the exact tumble angle at the recovery boundary.
+    // Switching directly to PI/2 here caused a visible ~180-degree pose snap.
+    const recoveryStartAngle = Math.PI * 1.48 - ((0.68 - 0.56) / 0.44) * (Math.PI * 0.98);
+    const rotX = (t > 0.68 ? recoveryStartAngle * smoothGetUp : spinAngle);
     const hipYOffset = Math.max(-0.72, Math.min(0.45, (midLift - groundDrop) * (t > 0.68 ? smoothGetUp : 1)));
     const bodyShiftZ = Math.sin(Math.min(1, t / 0.6) * Math.PI * 0.5) * 0.45 * smoothGetUp;
     return {
