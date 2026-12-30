@@ -1141,8 +1141,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     renderer.toneMappingExposure = 1.28;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
     const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.25 : 1.5);
-    // Never drop below native 1.0x DPR on real devices so visuals stay razor-sharp Full HD.
-    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : 1.0, maxPixelRatio);
+    // Let the adaptive renderer lower internal resolution on thermally constrained phones
+    // before frame pacing collapses; this preserves animation and gameplay simulation.
+    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : isCompactViewport ? 0.78 : 0.9, maxPixelRatio);
     let currentPixelRatio = maxPixelRatio;
     renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)
@@ -2320,7 +2321,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         for (let i = 0; i < forms.length; i++) {
           const f = forms[i];
           const careerRole = ({ KEEPER: 'Kiper', DEFENDER: 'Bek', MIDFIELDER: 'Gelandang', WINGER: 'Sayap', STRIKER: 'Penyerang' } as const)[f.role];
-          const careerMember = teamId === 0 ? (careerSquad?.find(member => member.role === careerRole) ?? careerSquad?.[i]) : undefined;
+          const sameRoleMembers = careerSquad?.filter(member => member.role === careerRole) ?? [];
+          const roleMemberIndex = forms.slice(0, i).filter(form => form.role === f.role).length;
+          const careerMember = teamId === 0 ? (sameRoleMembers[roleMemberIndex] ?? careerSquad?.[i]) : undefined;
           const rosterAppearance = roster[i % roster.length];
           const baseAppearance = careerMember ? { ...rosterAppearance, name: careerMember.name, number: String(i + 1) } : rosterAppearance;
           const skillRating = careerMember?.rating ?? ROSTER_SKILL_RATINGS[baseAppearance.name] ?? 70;
