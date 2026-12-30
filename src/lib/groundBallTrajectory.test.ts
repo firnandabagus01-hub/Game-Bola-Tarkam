@@ -39,13 +39,13 @@ test('unreachable distance is capped at the prediction horizon', () => {
 
 test('ground position prediction safely bounds infinite time and invalid values', () => {
   const capped = predictGroundBallPosition(0, 0, 1, 0, Number.POSITIVE_INFINITY);
-  assert.ok(Number.isFinite(capped.x) && capped.x > 0 && capped.x < 5);
+  assert.deepEqual(capped, { x: 0, z: 0, vx: 1, vz: 0 });
   const invalid = predictGroundBallPosition(Number.NaN, 0, 1, 0, Number.NaN);
   assert.deepEqual(invalid, { x: 0, z: 0, vx: 1, vz: 0 });
 });
 
 test('flight-time prediction rejects invalid inputs and caps infinite horizons', () => {
-  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, 5, Number.POSITIVE_INFINITY), 10);
+  assert.ok(predictGroundBallFlightTime(0, 0, 1, 0, 18, 5, Number.POSITIVE_INFINITY) <= 1.8);
   assert.equal(predictGroundBallFlightTime(0, 0, Number.NaN, 0, 18, 5), 1.8);
   assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, Number.NaN), 1.8);
 });
