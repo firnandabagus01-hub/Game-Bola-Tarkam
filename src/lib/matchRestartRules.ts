@@ -3,7 +3,7 @@ export interface RestartPoint {
   z: number;
 }
 
-export const KICKOFF_OPPONENT_RADIUS = 5.2;
+export const KICKOFF_OPPONENT_RADIUS = 9.15;
 export const FREE_KICK_WALL_DISTANCE = 9.15;
 export const POSSESSION_CHALLENGE_TIME = 0.12;
 
