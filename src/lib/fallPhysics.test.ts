@@ -35,7 +35,7 @@ describe('computeFallPose', () => {
   });
 });
 
-test('somersault recovery starts from the same angle as the impact phase', () => {
+it('somersault recovery starts from the same angle as the impact phase', () => {
   const atBoundary = computeFallPose('njungkel', 0.68);
   const justAfter = computeFallPose('njungkel', 0.680001);
   assert.ok(Math.abs(atBoundary.rotX - justAfter.rotX) < 0.001);
