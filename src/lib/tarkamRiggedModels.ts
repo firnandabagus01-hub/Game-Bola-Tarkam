@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
+import { getKeeperSaveAnimationCandidates } from './goalkeeperMotion';
 import type { KidAppearance } from './tarkamModels';
 
 export type RiggedAnimKey =
@@ -55,7 +56,7 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
-  save: ['Goalkeeper Save 01', 'Goalkeeper_Save_01', 'GoalkeeperSave01', 'Goalkeeper Save', 'Keeper_Save', 'CharacterArmature|Roll', 'Roll'],
+  save: getKeeperSaveAnimationCandidates(),
 };
 
 const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', 'interact', 'save']);
