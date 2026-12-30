@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
-import { getKeeperSaveAnimationCandidates } from './goalkeeperMotion';
+import { getKeeperSaveAnimationCandidates, isKeeperSaveIdleFallback } from './goalkeeperMotion';
 import type { KidAppearance } from './tarkamModels';
 
 export type RiggedAnimKey =
@@ -300,8 +300,9 @@ export function buildRiggedPlayerModel(
     if (!clip) return;
     const action = mixer.clipAction(clip);
     if (ONE_SHOT_KEYS.has(key) || key === 'fall') {
-      action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = key === 'fall' || key === 'save';
+      const loopingSaveFallback = key === 'save' && isKeeperSaveIdleFallback(clip.name);
+      action.setLoop(loopingSaveFallback ? THREE.LoopRepeat : THREE.LoopOnce, loopingSaveFallback ? Infinity : 1);
+      action.clampWhenFinished = key === 'fall' || (key === 'save' && !loopingSaveFallback);
     } else {
       action.setLoop(THREE.LoopRepeat, Infinity);
     }
