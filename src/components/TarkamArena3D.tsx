@@ -5277,11 +5277,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const ownGoalLineX = -attackDir * PITCH_HALF_L;
               const oppDribbling = Boolean(ball.owner && ball.owner.teamId !== p.teamId);
               const looseInBox = !ball.owner && ball.pos.y <= 2.3;
+              const interceptVelocity = oppDribbling && ball.owner ? ball.owner.vel : ball.vel;
               const interceptPlan = getGoalkeeperInterceptTarget({
                 goalLineX: ownGoalLineX,
                 attackDir,
                 ballX: ball.pos.x,
                 ballZ: ball.pos.z,
+                ballVelocityX: interceptVelocity.x,
+                ballVelocityZ: interceptVelocity.z,
+                predictionSeconds: 0.36,
                 opponentHasBall: oppDribbling,
                 looseBallInBox: looseInBox,
                 goalHalfWidth: GOAL_HALF_W,
