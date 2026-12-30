@@ -22,6 +22,19 @@ test('corner support and defensive markers use distinct lanes', () => {
   }
 });
 
+test('corner setup stations keeper in goal, one attacking back near halfway, and one defending outlet forward', () => {
+  const setup = getCornerRestartSetup(0, 1, 42, 27, 4, 4);
+  // Keeper holds position near the goal line
+  assert.ok(setup.goalkeeper.x > 40.5);
+  assert.equal(setup.goalkeeper.z, 0);
+  // Last attacking support acts as rest-defense near halfway line
+  const restDefender = setup.attackingSupport[setup.attackingSupport.length - 1];
+  assert.ok(Math.abs(restDefender.x) < 6, `expected rest-defense near halfway line, got x=${restDefender.x}`);
+  // Last defending outfield acts as counter-attack outlet near halfway line
+  const outletForward = setup.defendingOutfield[setup.defendingOutfield.length - 1];
+  assert.ok(Math.abs(outletForward.x) < 12, `expected outlet forward near halfway line, got x=${outletForward.x}`);
+});
+
 test('penalty is scored only when the keeper chooses the wrong side and the shot is not missed', () => {
   assert.equal(resolvePenaltyAttempt(0, 1, 0.5), true);
   assert.equal(resolvePenaltyAttempt(1, 1, 0.5), false);

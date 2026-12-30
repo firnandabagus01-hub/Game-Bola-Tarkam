@@ -25,7 +25,9 @@ export type TarkamSkillId =
   | 'nutmeg'
   | 'bicycle_kick'
   | 'power_shot'
-  | 'keeper_distribution';
+  | 'keeper_distribution'
+  | 'rabona'
+  | 'croqueta';
 
 export interface TarkamSkillSpec {
   id: TarkamSkillId;
@@ -49,6 +51,8 @@ export const TARKAM_SKILLS: TarkamSkillSpec[] = [
   { id: 'bicycle_kick', name: 'Salto / Bicycle', shortLabel: 'SALTO', category: 'shot', duration: 0.88, cooldown: 3.8, color: 0xd95333 },
   { id: 'power_shot', name: 'Power Shot', shortLabel: 'PETIR', category: 'shot', duration: 0.68, cooldown: 3.2, color: 0xff6b35 },
   { id: 'keeper_distribution', name: 'Keeper Distribution', shortLabel: 'UMPAN GK', category: 'shot', duration: 0.72, cooldown: 4.2, color: 0x89b7e5 },
+  { id: 'rabona', name: 'Rabona Cross', shortLabel: 'RABONA', category: 'air', duration: 0.66, cooldown: 2.9, color: 0xf472b6 },
+  { id: 'croqueta', name: 'La Croqueta', shortLabel: 'CROQ', category: 'dribble', duration: 0.56, cooldown: 2.1, color: 0x22d3ee },
 ];
 
 export interface PlayerVisualRefs {
@@ -89,6 +93,7 @@ export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
     { name: 'Rizky', number: '10', skinHex: '#D0996D', hairColor: 0x1b1613, hairStyle: 'jabrik', footwear: 'sandal', sandalColor: 0x2e7d54, mood: 'happy' },
     { name: 'Dika', number: '7', skinHex: '#C3875C', hairColor: 0x281e18, hairStyle: 'poni', footwear: 'nyeker', sandalColor: 0x2b6cb0, mood: 'happy' },
     { name: 'Bagas', number: '9', skinHex: '#B97B50', hairColor: 0x1b1512, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xd97706, mood: 'focused' },
+    { name: 'Rendi', number: '6', skinHex: '#C58A5E', hairColor: 0x1d1714, hairStyle: 'jabrik', footwear: 'sepatu', sandalColor: 0x1e6b4f, mood: 'focused' },
   ],
   1: [
     { name: 'Joko', number: '1', skinHex: '#BF8459', hairColor: 0x1b1612, hairStyle: 'topi', footwear: 'sepatu', sandalColor: 0x2b6cb0, mood: 'keeper' },
@@ -96,14 +101,15 @@ export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
     { name: 'Tono', number: '9', skinHex: '#BA7E53', hairColor: 0x1a1412, hairStyle: 'jabrik', footwear: 'nyeker', sandalColor: 0x2e7d54, mood: 'happy' },
     { name: 'Farhan', number: '8', skinHex: '#C78C60', hairColor: 0x231b16, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xc83e2b, mood: 'happy' },
     { name: 'Gilang', number: '11', skinHex: '#D19A6E', hairColor: 0x1d1714, hairStyle: 'bandana', footwear: 'sandal', sandalColor: 0x2e7d54, mood: 'focused' },
+    { name: 'Wahyu', number: '3', skinHex: '#BC8156', hairColor: 0x1b1512, hairStyle: 'poni', footwear: 'sepatu', sandalColor: 0x1f4e7a, mood: 'focused' },
   ],
 };
 
 /** Skill-tiered hair: ordinary players keep natural black hair; 80+ ratings
  * unlock subtle dark-brown variation while retaining their individual style. */
 export const ROSTER_SKILL_RATINGS: Record<string, number> = {
-  Budi: 76, Udin: 78, Rizky: 92, Dika: 82, Bagas: 89,
-  Joko: 77, Asep: 86, Tono: 88, Farhan: 94, Gilang: 81,
+  Budi: 76, Udin: 78, Rizky: 92, Dika: 82, Bagas: 89, Rendi: 84,
+  Joko: 77, Asep: 86, Tono: 88, Farhan: 94, Gilang: 81, Wahyu: 83,
 };
 
 export function getSkillBasedAppearance(appearance: KidAppearance, rating: number): KidAppearance {
@@ -505,28 +511,180 @@ export function buildPlayerModel(
 }
 
 export function buildSpectatorKid(shirtHex: number, seed: number): THREE.Group {
-  const kid = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: seed % 2 === 0 ? 0xc68e62 : 0xb87e54, roughness: 0.72 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.8 });
-  const shortMat = new THREE.MeshStandardMaterial({ color: 0x262428, roughness: 0.86 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1714, roughness: 0.92 });
+  const person = new THREE.Group();
+  const archetype = Math.abs(Math.floor(seed)) % 5; // 0: Pak RT, 1: Ibu, 2: Pemuda Ultras, 3: Bocah, 4: Kakek
+  const scale = archetype === 3 ? 0.82 : archetype === 1 ? 0.94 : archetype === 4 ? 0.96 : 1.04;
+  person.scale.setScalar(scale);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.26), shirtMat);
-  body.position.y = 0.76;
-  body.castShadow = false;
-  const shorts = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.22, 0.24), shortMat);
-  shorts.position.y = 0.44;
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.35, 0.2), skinMat);
-  legs.position.y = 0.175;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), skinMat);
-  head.position.y = 1.24;
-  const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.23, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    hairMat
+  const skinColors = [0xc89265, 0xba8056, 0xd4a276, 0xb2764c];
+  const skinMat = new THREE.MeshStandardMaterial({ color: skinColors[seed % skinColors.length], roughness: 0.62 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.72 });
+  const pantsColor = archetype === 0 || archetype === 4 ? 0x264638 : archetype === 1 ? shirtHex : 0x252830;
+  const bottomMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.84 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: archetype === 2 ? 0xf2ede4 : 0x4b3322, roughness: 0.78 });
+  const hairColors = [0x1b1614, 0x261c17, 0x16141a, archetype === 4 ? 0x8a8782 : 0x1f1916];
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairColors[seed % hairColors.length], roughness: 0.82 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x181412 });
+  const eyeGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  // Ground contact shadow disc
+  const shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.32, 12),
+    new THREE.MeshBasicMaterial({ color: 0x1c140d, transparent: true, opacity: 0.28, depthWrite: false })
   );
-  hair.position.y = 1.27;
-  kid.add(body, shorts, legs, head, hair);
-  return kid;
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.015;
+  person.add(shadowDisc);
+
+  // Legs + sandals/sneakers
+  const legGeo = new THREE.CylinderGeometry(0.068, 0.056, 0.44, 7);
+  const legL = new THREE.Mesh(legGeo, archetype === 3 ? skinMat : bottomMat);
+  legL.position.set(-0.09, 0.26, 0);
+  const legR = legL.clone();
+  legR.position.x = 0.09;
+  const shoeGeo = new THREE.BoxGeometry(0.11, 0.07, 0.19);
+  const shoeL = new THREE.Mesh(shoeGeo, shoeMat);
+  shoeL.position.set(-0.09, 0.035, 0.03);
+  const shoeR = shoeL.clone();
+  shoeR.position.x = 0.09;
+  person.add(legL, legR, shoeL, shoeR);
+
+  // Sarung / skirt / shorts
+  if (archetype === 0 || archetype === 4 || archetype === 1) {
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.25, 0.44, 10), bottomMat);
+    skirt.position.y = 0.42;
+    person.add(skirt);
+  } else {
+    const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.26, 9), bottomMat);
+    shorts.position.y = 0.50;
+    person.add(shorts);
+  }
+
+  // Sculpted tapered torso & collar accent
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.50, 10), shirtMat);
+  torso.position.y = 0.84;
+  person.add(torso);
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.12, 0.028, 6, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf4eee4, roughness: 0.68 })
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.08;
+  person.add(collar);
+
+  // Articulated left/right cheering arms stored in userData for live animation!
+  const makeArm = (side: -1 | 1) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.25, 1.01, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.18, 7), shirtMat);
+    sleeve.position.y = -0.09;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.28, 7), skinMat);
+    forearm.position.y = -0.28;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 7, 6), skinMat);
+    hand.position.y = -0.42;
+    pivot.add(sleeve, forearm, hand);
+    return pivot;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+  person.add(armL, armR);
+
+  // Optional supporter prop (waving pennant flag or bamboo fan!)
+  if (archetype === 2 && seed % 2 === 0) {
+    const stick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.015, 0.015, 0.82, 6),
+      new THREE.MeshStandardMaterial({ color: 0xc2ab70, roughness: 0.78 })
+    );
+    stick.position.set(0, -0.44, 0.06);
+    stick.rotation.x = -0.25;
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.28, 0.02),
+      new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.55, side: THREE.DoubleSide })
+    );
+    flag.position.set(0.23, -0.68, 0.12);
+    armR.add(stick, flag);
+  } else if (archetype === 0 && seed % 2 === 0) {
+    const fan = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.018, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd8be82, roughness: 0.75 })
+    );
+    fan.rotation.x = Math.PI / 2;
+    fan.position.set(0, -0.48, 0.06);
+    armR.add(fan);
+  }
+
+  // Head + expressive anime eyes
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skinMat);
+  head.position.y = 1.29;
+  person.add(head);
+
+  const makeEye = (side: -1 | 1) => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 6), eyeMat);
+    e.position.set(side * 0.072, 1.30, 0.185);
+    e.scale.set(0.9, 1.15, 0.45);
+    const g = new THREE.Mesh(new THREE.SphereGeometry(0.012, 5, 5), eyeGlintMat);
+    g.position.set(side * 0.066, 1.312, 0.201);
+    return [e, g];
+  };
+  const [eyeL, glintL] = makeEye(-1);
+  const [eyeR, glintR] = makeEye(1);
+  person.add(eyeL, glintL, eyeR, glintR);
+
+  // Distinct headgear / anime hair silhouettes per archetype
+  if (archetype === 0) {
+    // Black velvet peci cap + mustache
+    const peci = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.195, 0.21, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x161414, roughness: 0.88 })
+    );
+    peci.position.y = 1.45;
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.03), hairMat);
+    mustache.position.set(0, 1.23, 0.196);
+    person.add(peci, mustache);
+  } else if (archetype === 1) {
+    // Bright draped hijab / kerudung framing the face
+    const hijabColors = [0xf472b6, 0x38bdf8, 0xfbbf24, 0x34d399, 0xa78bfa];
+    const hijabMat = new THREE.MeshStandardMaterial({ color: hijabColors[seed % hijabColors.length], roughness: 0.72 });
+    const wrap = new THREE.Mesh(new THREE.SphereGeometry(0.232, 12, 10), hijabMat);
+    wrap.position.set(0, 1.30, -0.025);
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.26, 0.28, 10), hijabMat);
+    drape.position.set(0, 1.09, -0.01);
+    person.add(wrap, drape);
+  } else if (archetype === 2) {
+    // Baseball cap + sporty headband/spiky tufts
+    const capColor = shirtHex === 0xf3efe8 ? 0xc83e2b : 0x1d2432;
+    const capMat = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.65 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.218, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), capMat);
+    dome.position.y = 1.32;
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.22), capMat);
+    visor.position.set(0, 1.36, 0.18);
+    visor.rotation.x = 0.08;
+    person.add(dome, visor);
+  } else if (archetype === 3) {
+    // Anime spiky kid hair
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat);
+    cap.position.y = 1.32;
+    person.add(cap);
+    for (let s = 0; s < 4; s++) {
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.18, 5), hairMat);
+      tuft.position.set(-0.10 + s * 0.068, 1.49, 0.06 - (s % 2) * 0.06);
+      tuft.rotation.set(-0.35, 0, -0.3 + s * 0.2);
+      person.add(tuft);
+    }
+  } else {
+    // Woven village straw hat (caping / fedora)
+    const strawMat = new THREE.MeshStandardMaterial({ color: 0xc9a86c, roughness: 0.85 });
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.035, 12), strawMat);
+    brim.position.y = 1.43;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.20, 10), strawMat);
+    crown.position.y = 1.54;
+    person.add(brim, crown);
+  }
+
+  person.userData.armL = armL;
+  person.userData.armR = armR;
+  person.userData.hasFlag = archetype === 2 && seed % 2 === 0;
+  return person;
 }
 
 export function buildCornerFlag(colorHex: number): THREE.Group {
@@ -537,12 +695,16 @@ export function buildCornerFlag(colorHex: number): THREE.Group {
   );
   pole.position.y = 0.675;
   pole.castShadow = true;
+  const flagPivot = new THREE.Group();
+  flagPivot.position.set(0.03, 1.2, 0);
   const flag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.26, 0.03),
-    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.65 })
+    new THREE.BoxGeometry(0.46, 0.28, 0.025),
+    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.62 })
   );
-  flag.position.set(0.21, 1.2, 0);
-  g.add(pole, flag);
+  flag.position.set(0.23, 0, 0);
+  flagPivot.add(flag);
+  g.add(pole, flagPivot);
+  g.userData.flag = flagPivot;
   return g;
 }
 

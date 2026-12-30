@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from './goalkeeperMotion';
+import {
+  getGoalkeeperInterceptTarget,
+  getGroundedKeeperDiveOffset,
+  getKeeperDiveArcHeight,
+  getKeeperDiveBodyRoll,
+  shouldGoalkeeperDiveAtShot,
+} from './goalkeeperMotion';
 
 test('keeper dive compresses toward the pitch instead of lifting the torso', () => {
   for (const extension of [0, 0.1, 0.5, 1]) {
@@ -40,9 +46,9 @@ test('keeper reacts to high shots with a smaller lateral reach threshold', () =>
 });
 
 test('keeper does not waste a dive on slow, distant, or out-of-mouth shots', () => {
-  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 1.2, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
+  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.9, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 5 }), false);
-  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 4.8, ballHeight: 0.8, planarSpeed: 18 }), false);
+  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 5.0, ballHeight: 0.8, planarSpeed: 18 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: Number.NaN, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
 });
 
@@ -52,3 +58,78 @@ test('keeper dive roll stays athletic and returns to neutral', () => {
   assert.equal(getKeeperDiveBodyRoll(1, 0, 1), 0);
   assert.ok(Math.abs(getKeeperDiveBodyRoll(0, 1, 1)) <= 0.1);
 });
+
+test('keeper dive arc launches smoothly off the pitch and lands cleanly', () => {
+  assert.equal(getKeeperDiveArcHeight(0, 0.8), 0);
+  assert.equal(getKeeperDiveArcHeight(1, 0.8), 0);
+  const lowPeak = getKeeperDiveArcHeight(0.5, 0.1);
+  const highPeak = getKeeperDiveArcHeight(0.5, 0.95);
+  assert.ok(lowPeak > 0.3 && highPeak > lowPeak && highPeak <= 0.9);
+  assert.equal(getKeeperDiveArcHeight(Number.NaN, 0.5), 0);
+});
+
+test('keeper rushes out only when 1v1 dribblers enter close box danger', () => {
+  const leftKeeper = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -24.5,
+    ballZ: 2.4,
+    opponentHasBall: true,
+    looseBallInBox: false,
+    goalHalfWidth: 4.2,
+  });
+  assert.equal(leftKeeper.shouldRush, true);
+  assert.ok(leftKeeper.targetX > -28.5 && leftKeeper.targetX < -24.5);
+  assert.ok(leftKeeper.targetZ > 0 && leftKeeper.targetZ < 2.4);
+
+  const rightKeeper = getGoalkeeperInterceptTarget({
+    goalLineX: 31,
+    attackDir: -1,
+    ballX: 25,
+    ballZ: -2,
+    opponentHasBall: true,
+    looseBallInBox: false,
+    goalHalfWidth: 4.2,
+  });
+  assert.equal(rightKeeper.shouldRush, true);
+  assert.ok(rightKeeper.targetX < 28.5 && rightKeeper.targetX > 25);
+  assert.ok(rightKeeper.targetZ < 0);
+});
+
+test('keeper claims close loose balls in the box and holds position for distant balls', () => {
+  const closeLoose = getGoalkeeperInterceptTarget({
+    goalLineX: -36,
+    attackDir: 1,
+    ballX: -28,
+    ballZ: -3,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.4,
+  });
+  assert.equal(closeLoose.shouldRush, true);
+  assert.equal(closeLoose.targetX, -28);
+  assert.equal(closeLoose.targetZ, -3);
+
+  const farLoose = getGoalkeeperInterceptTarget({
+    goalLineX: -36,
+    attackDir: 1,
+    ballX: -20,
+    ballZ: -3,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.4,
+  });
+  assert.equal(farLoose.shouldRush, false);
+
+  const distant = getGoalkeeperInterceptTarget({
+    goalLineX: -36,
+    attackDir: 1,
+    ballX: 0,
+    ballZ: 0,
+    opponentHasBall: true,
+    looseBallInBox: false,
+    goalHalfWidth: 4.4,
+  });
+  assert.equal(distant.shouldRush, false);
+});
+

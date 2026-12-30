@@ -40,7 +40,13 @@ import {
   type PlayerVisualRefs,
   type TarkamSkillId,
 } from '../lib/tarkamModels';
-import { getCharacterCelebrationStyle, getCharacterSignatureSkill } from '../lib/characterSignatures';
+import {
+  GOAL_CELEBRATION_LABELS,
+  getCharacterCelebrationStyle,
+  getCharacterSignatureSkill,
+  pickGoalCelebration,
+  type GoalCelebrationKind,
+} from '../lib/characterSignatures';
 import {
   createLabelSprite,
   createOuterGrassTexture,
@@ -51,7 +57,18 @@ import {
 } from '../lib/tarkamTextures';
 import { tarkamAudio } from '../lib/tarkamAudio';
 import { getThroughGestureMode, screenSwipeToPitchAim, type PitchCameraBasis } from '../lib/passAim';
-import { isPassTargetInAimCone, isAvailableToReceive } from '../lib/passTargeting';
+import {
+  isPassTargetInAimCone,
+  isPassTargetInWideFallbackCone,
+  isAvailableToReceive,
+} from '../lib/passTargeting';
+import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
+import {
+  classifyActionSwipe,
+  computeActiveDefenseTarget,
+  findNearestTurnoverDefenderId,
+  pickReplayClipKey,
+} from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import {
   advancePossessionChallenge,
@@ -67,7 +84,27 @@ import {
   POSSESSION_CHALLENGE_TIME,
 } from '../lib/matchRestartRules';
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
-import { getGroundedKeeperDiveOffset, getKeeperDiveBodyRoll, shouldGoalkeeperDiveAtShot } from '../lib/goalkeeperMotion';
+import {
+  classifyBodyControlPart,
+  computeGoalSeekingShotDirection,
+  getFoulRestartKind,
+  isKeeperHandlingOutsideBox,
+  isOutfieldHandballContact,
+  shouldKeeperCatchShot,
+} from '../lib/handballAndBodyRules';
+import {
+  getGoalkeeperInterceptTarget,
+  getGroundedKeeperDiveOffset,
+  getKeeperDiveArcHeight,
+  getKeeperDiveBodyRoll,
+  shouldGoalkeeperDiveAtShot,
+} from '../lib/goalkeeperMotion';
+import {
+  FALL_STYLE_LABELS,
+  computeFallPose,
+  pickFallStyle,
+  type FallStyle,
+} from '../lib/fallPhysics';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
@@ -79,15 +116,17 @@ import {
   getLoadedRiggedGltfs,
   playRiggedAnim,
   preloadRiggedCharacters,
+  resetRigToClip,
+  setReplayRigPose,
   type RiggedPlayerVisual,
 } from '../lib/tarkamRiggedModels';
 
-// Konstanta sinkron dengan GameConstants.gd
-const PITCH_HALF_L = 31.0;
-const PITCH_HALF_W = 20.0;
-const GOAL_HALF_W = 4.2;
-const GOAL_HEIGHT = 2.8;
-const BALL_RADIUS = 0.19;
+// Konstanta lapangan skala PES 2013 yang seimbang & responsif (72 x 46m)
+const PITCH_HALF_L = 36.0;
+const PITCH_HALF_W = 23.0;
+const GOAL_HALF_W = 4.4;
+const GOAL_HEIGHT = 2.85;
+const BALL_RADIUS = 0.25;
 
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
@@ -101,12 +140,12 @@ const TACKLE_LUNGE_SPEED = 10.8;
 const TACKLE_REACH = 2.25;
 
 type Role = 'KEEPER' | 'DEFENDER' | 'MIDFIELDER' | 'WINGER' | 'STRIKER';
-type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
-type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'OUT_EVENT' | 'PENALTIES' | 'ENDED';
+type AIState = 'CHASE_BALL' | 'SUPPORT_SPACE' | 'CALL_BALL' | 'GK_TRACK' | 'STUNNED' | 'THROW_TAKE' | 'THROW_RECV' | 'WAIT_RESTART';
+type MatchPhase = 'MENU' | 'KICKOFF' | 'PLAYING' | 'HALFTIME' | 'GOAL' | 'REPLAY' | 'OUT_EVENT' | 'PENALTIES' | 'ENDED';
 type TimeOfDay = 'maghrib' | 'sore' | 'siang';
 type TeamPreset = 'kampung' | 'rt';
 type CamPreset = 'total' | 'broadcast' | 'isometric' | 'pro';
-type FormatPreset = '3v3' | '5v5';
+type FormatPreset = '3v3' | '5v5' | '6v6';
 type DifficultyLevel = 1 | 2 | 3;
 type OutEventKind = 'THROW_IN' | 'CORNER' | 'GOAL_KICK' | 'FREE_KICK' | 'PENALTY';
 
@@ -139,9 +178,22 @@ const TEAM_PRESETS: Record<TeamPreset, { names: [string, string]; codes: [string
 };
 
 interface ReplayFrame {
+  t: number;
   ball: { x: number; y: number; z: number; rx: number; ry: number; rz: number };
   camera: { x: number; y: number; z: number; fx: number; fy: number; fz: number };
-  players: Array<{ id: number; x: number; y: number; z: number; yaw: number }>;
+  players: Array<{
+    id: number;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    anim: 'idle' | 'walk' | 'run' | 'slide' | 'save' | 'kick' | 'fall';
+    spd: number;
+    bodyYOffset: number;
+    airY?: number;
+    fallStyle?: FallStyle;
+    fallProgress?: number;
+  }>;
 }
 
 interface PlayerEntity {
@@ -157,7 +209,11 @@ interface PlayerEntity {
   oneTwoReturnAnchor: THREE.Vector3;
   oneTwoRunTimer: number;
   knockback: THREE.Vector3;
+  airY: number;
+  airVy: number;
   stunTimer: number;
+  fallStyle: FallStyle;
+  fallDuration: number;
   slideTimer: number;
   stealRecovery: number;
   stealLeanTimer: number;
@@ -192,6 +248,9 @@ interface PlayerEntity {
   restY: number;
   labelSprite: THREE.Sprite;
   lastLabelKey: string;
+  wantsPass: boolean;
+  callPassTimer: number;
+  callRing: THREE.Mesh;
 }
 
 interface DustPuff {
@@ -254,20 +313,13 @@ const _camTarget = new THREE.Vector3();
 const _camFocus = new THREE.Vector3();
 
 function getStateLabelStyle(state: AIState, isCtrl: boolean, kidName: string) {
-  if (state === 'THROW_TAKE') return { text: 'LEMPAR', bg: '#D95333', fg: '#FFFFFF' };
-  if (state === 'THROW_RECV') return { text: 'TERIMA', bg: '#1D6646', fg: '#FFE066' };
-  if (state === 'WAIT_RESTART') return { text: kidName.toUpperCase(), bg: '#1E2421', fg: '#B8C2BC' };
-  if (isCtrl) return { text: kidName.toUpperCase(), bg: '#D95333', fg: '#FFFFFF' };
-  switch (state) {
-    case 'CHASE_BALL':
-      return { text: 'KEJAR', bg: '#2A221A', fg: '#F2C14E' };
-    case 'GK_TRACK':
-      return { text: 'KIPER', bg: '#1B2832', fg: '#89B7E5' };
-    case 'STUNNED':
-      return { text: 'JATUH', bg: '#4E1D17', fg: '#FF9885' };
-    default:
-      return { text: 'SIAGA', bg: '#1E2A22', fg: '#9AD4B5' };
-  }
+  const name = kidName.toUpperCase();
+  if (state === 'THROW_TAKE') return { text: 'LEMPAR', bg: 'rgba(217,83,51,0.88)', fg: '#FFFFFF' };
+  if (state === 'THROW_RECV') return { text: 'TERIMA', bg: 'rgba(29,102,70,0.88)', fg: '#FFE066' };
+  if (isCtrl) return { text: name, bg: 'rgba(217,83,51,0.9)', fg: '#FFFFFF' };
+  if (state === 'CALL_BALL') return { text: 'MINTA!', bg: 'rgba(15,61,49,0.86)', fg: '#7BFFCA' };
+  if (state === 'STUNNED') return { text: name, bg: 'rgba(98,30,22,0.82)', fg: '#FFB0A0' };
+  return { text: name, bg: 'rgba(16,24,20,0.62)', fg: '#E6F2EC' };
 }
 
 export interface ArenaMatchResult { score: [number, number]; penalties?: [number, number]; stats: MatchStats; teamNames: [string, string]; playedAt: string; }
@@ -288,14 +340,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const [bannerSub, setBannerSub] = useState('');
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [replayKind, setReplayKind] = useState<'GOAL' | 'FOUL' | 'MISS' | null>(null);
 
-  // Game config (Default: 5v5 Tarkam klasik = 1 Kiper, 2 Bek, 2 Penyerang)
-  const [format, setFormat] = useState<FormatPreset>('5v5');
+  // Game config (Default: 6v6 = 1 Kiper + 2 Bek + 1 Gelandang + 1 Sayap + 1 Penyerang)
+  const [format, setFormat] = useState<FormatPreset>('6v6');
   const [teamPreset, setTeamPreset] = useState<TeamPreset>('kampung');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('maghrib');
   const [camPreset, setCamPreset] = useState<CamPreset>('broadcast');
   const [matchDuration, setMatchDuration] = useState<180 | 240 | 300>(240);
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(1);
+  const [gameSpeed, setGameSpeed] = useState<0.75 | 1 | 1.25 | 1.5>(1);
   const [matchHalf, setMatchHalf] = useState<1 | 2>(1);
   const [showAiLabels, setShowAiLabels] = useState(true);
   const [showGoalBoxes, setShowGoalBoxes] = useState(false);
@@ -313,38 +367,117 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const [joystickSize, setJoystickSize] = useState(1);
   const [joystickOffsetX, setJoystickOffsetX] = useState(0);
   const [joystickOffsetY, setJoystickOffsetY] = useState(0);
+  type ControlButtonKey =
+    | 'joystick'
+    | 'oper'
+    | 'terobos'
+    | 'tembak'
+    | 'jurus'
+    | 'lari'
+    | 'ganti_top'
+    | 'ganti'
+    | 'pres2'
+    | 'tekan'
+    | 'tekel'
+    | 'jurus_def';
+  type ButtonOffsetMap = Partial<Record<ControlButtonKey, { x: number; y: number }>>;
+  type ButtonNumberMap = Partial<Record<ControlButtonKey, number>>;
+  const [buttonOffsets, setButtonOffsets] = useState<ButtonOffsetMap>({});
+  const [buttonScales, setButtonScales] = useState<ButtonNumberMap>({});
+  const [buttonOpacities, setButtonOpacities] = useState<ButtonNumberMap>({});
+  const [selectedControlKey, setSelectedControlKey] = useState<ControlButtonKey | null>(null);
+  const CONTROL_KEY_LABELS: Record<ControlButtonKey, string> = {
+    joystick: 'Joystick',
+    oper: 'Oper',
+    terobos: 'Terobos',
+    tembak: 'Tembak',
+    jurus: 'Jurus',
+    lari: 'Lari',
+    ganti_top: 'Ganti',
+    ganti: 'Ganti',
+    pres2: 'Press 2',
+    tekan: 'Tekan',
+    tekel: 'Tekel',
+    jurus_def: 'Jurus',
+  };
+  const [editClusterTab, setEditClusterTab] = useState<'attack' | 'defense'>('attack');
   const [showMenuControlSettings, setShowMenuControlSettings] = useState(false);
   const [editControlLayout, setEditControlLayout] = useState(false);
-  const controlDragRef = useRef<{ target: 'actions' | 'joystick'; pointerId: number; startX: number; startY: number; originX: number; originY: number } | null>(null);
-  const beginControlDrag = (target: 'actions' | 'joystick', e: ReactPointerEvent<HTMLDivElement>) => {
+  const btnDragRef = useRef<{
+    key: ControlButtonKey;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+  const beginBtnDrag = (key: ControlButtonKey, e: ReactPointerEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    controlDragRef.current = {
-      target, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY,
-      originX: target === 'actions' ? controlOffsetX : joystickOffsetX,
-      originY: target === 'actions' ? controlOffsetY : joystickOffsetY,
+    setSelectedControlKey(key);
+    const cur = buttonOffsets[key] ?? { x: 0, y: 0 };
+    btnDragRef.current = {
+      key,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: cur.x,
+      originY: cur.y,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without capture support
+    }
   };
-  const moveControlDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = controlDragRef.current;
+  const moveBtnDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    const drag = btnDragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     e.preventDefault();
     e.stopPropagation();
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (drag.target === 'actions') {
-      setControlOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
-      setControlOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
-    } else {
-      setJoystickOffsetX(THREE.MathUtils.clamp(drag.originX + dx, -60, 60));
-      setJoystickOffsetY(THREE.MathUtils.clamp(drag.originY - dy, -60, 60));
-    }
+    const nextX = THREE.MathUtils.clamp(Math.round(drag.originX + (e.clientX - drag.startX)), -260, 260);
+    const nextY = THREE.MathUtils.clamp(Math.round(drag.originY + (e.clientY - drag.startY)), -220, 220);
+    setButtonOffsets((prev) => ({ ...prev, [drag.key]: { x: nextX, y: nextY } }));
   };
-  const endControlDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (controlDragRef.current?.pointerId !== e.pointerId) return;
-    controlDragRef.current = null;
+  const endBtnDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    if (btnDragRef.current?.pointerId !== e.pointerId) return;
+    btnDragRef.current = null;
     e.stopPropagation();
+  };
+  const getBtnTransform = (key: ControlButtonKey): React.CSSProperties => {
+    const off = buttonOffsets[key];
+    const perScale = buttonScales[key];
+    const perOpacity = buttonOpacities[key];
+    const isSelected = editControlLayout && selectedControlKey === key;
+    const style: React.CSSProperties = {};
+    if (off && (off.x !== 0 || off.y !== 0)) {
+      style.translate = `${off.x}px ${off.y}px`;
+    }
+    if (perScale !== undefined && Math.abs(perScale - 1) > 0.001) {
+      style.scale = String(perScale);
+    }
+    if (perOpacity !== undefined) {
+      style.opacity = perOpacity;
+    }
+    if (isSelected) {
+      style.boxShadow = '0 0 0 2px #FFE6A0, 0 0 18px rgba(242,193,78,0.85)';
+      style.zIndex = 45;
+    }
+    return style;
+  };
+  const resetAllButtonPositions = () => {
+    setControlButtonScale(1);
+    setControlSpacingScale(1);
+    setControlOpacity(0.82);
+    setControlOffsetX(0);
+    setControlOffsetY(0);
+    setJoystickSize(1);
+    setJoystickOffsetX(0);
+    setJoystickOffsetY(0);
+    setButtonOffsets({});
+    setButtonScales({});
+    setButtonOpacities({});
+    setSelectedControlKey(null);
   };
   const applyControlPreset = (preset: 'balanced' | 'compact' | 'wide') => {
     setEditControlLayout(false);
@@ -352,6 +485,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     setControlOffsetY(0);
     setJoystickOffsetX(0);
     setJoystickOffsetY(0);
+    setButtonOffsets({});
     if (preset === 'compact') {
       setControlButtonScale(0.9);
       setControlSpacingScale(0.85);
@@ -374,25 +508,78 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
   useEffect(() => {
     try {
+      const savedSpeed = Number(localStorage.getItem('tarkam-game-speed'));
+      if (savedSpeed === 0.75 || savedSpeed === 1 || savedSpeed === 1.25 || savedSpeed === 1.5) {
+        setGameSpeed(savedSpeed);
+      }
       const saved = localStorage.getItem('tarkam-control-layout-v2');
       if (saved) {
-        const v = JSON.parse(saved) as Record<string, number>;
-        if (Number.isFinite(v.button)) setControlButtonScale(THREE.MathUtils.clamp(v.button, 0.8, 1.3));
-        if (Number.isFinite(v.spacing)) setControlSpacingScale(THREE.MathUtils.clamp(v.spacing, 0.75, 1.3));
-        if (Number.isFinite(v.opacity)) setControlOpacity(THREE.MathUtils.clamp(v.opacity, 0.25, 1));
-        if (Number.isFinite(v.offsetX)) setControlOffsetX(THREE.MathUtils.clamp(v.offsetX, -60, 60));
-        if (Number.isFinite(v.offsetY)) setControlOffsetY(THREE.MathUtils.clamp(v.offsetY, -60, 60));
-        if (Number.isFinite(v.joySize)) setJoystickSize(THREE.MathUtils.clamp(v.joySize, 0.8, 1.25));
-        if (Number.isFinite(v.joyX)) setJoystickOffsetX(THREE.MathUtils.clamp(v.joyX, -60, 60));
-        if (Number.isFinite(v.joyY)) setJoystickOffsetY(THREE.MathUtils.clamp(v.joyY, -60, 60));
+        const v = JSON.parse(saved) as Record<string, unknown>;
+        if (typeof v.button === 'number' && Number.isFinite(v.button)) setControlButtonScale(THREE.MathUtils.clamp(v.button, 0.8, 1.3));
+        if (typeof v.spacing === 'number' && Number.isFinite(v.spacing)) setControlSpacingScale(THREE.MathUtils.clamp(v.spacing, 0.75, 1.3));
+        if (typeof v.opacity === 'number' && Number.isFinite(v.opacity)) setControlOpacity(THREE.MathUtils.clamp(v.opacity, 0.25, 1));
+        if (typeof v.offsetX === 'number' && Number.isFinite(v.offsetX)) setControlOffsetX(THREE.MathUtils.clamp(v.offsetX, -60, 60));
+        if (typeof v.offsetY === 'number' && Number.isFinite(v.offsetY)) setControlOffsetY(THREE.MathUtils.clamp(v.offsetY, -60, 60));
+        if (typeof v.joySize === 'number' && Number.isFinite(v.joySize)) setJoystickSize(THREE.MathUtils.clamp(v.joySize, 0.8, 1.25));
+        if (typeof v.joyX === 'number' && Number.isFinite(v.joyX)) setJoystickOffsetX(THREE.MathUtils.clamp(v.joyX, -60, 60));
+        if (typeof v.joyY === 'number' && Number.isFinite(v.joyY)) setJoystickOffsetY(THREE.MathUtils.clamp(v.joyY, -60, 60));
+        if (v.buttons && typeof v.buttons === 'object') {
+          const raw = v.buttons as Record<string, { x?: number; y?: number }>;
+          const cleaned: ButtonOffsetMap = {};
+          for (const [k, pt] of Object.entries(raw)) {
+            if (pt && typeof pt.x === 'number' && typeof pt.y === 'number' && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+              cleaned[k as ControlButtonKey] = {
+                x: THREE.MathUtils.clamp(Math.round(pt.x), -260, 260),
+                y: THREE.MathUtils.clamp(Math.round(pt.y), -220, 220),
+              };
+            }
+          }
+          setButtonOffsets(cleaned);
+        }
+        if (v.buttonScales && typeof v.buttonScales === 'object') {
+          const cleaned: ButtonNumberMap = {};
+          for (const [k, val] of Object.entries(v.buttonScales as Record<string, unknown>)) {
+            if (typeof val === 'number' && Number.isFinite(val)) {
+              cleaned[k as ControlButtonKey] = THREE.MathUtils.clamp(val, 0.65, 1.55);
+            }
+          }
+          setButtonScales(cleaned);
+        }
+        if (v.buttonOpacities && typeof v.buttonOpacities === 'object') {
+          const cleaned: ButtonNumberMap = {};
+          for (const [k, val] of Object.entries(v.buttonOpacities as Record<string, unknown>)) {
+            if (typeof val === 'number' && Number.isFinite(val)) {
+              cleaned[k as ControlButtonKey] = THREE.MathUtils.clamp(val, 0.25, 1);
+            }
+          }
+          setButtonOpacities(cleaned);
+        }
       }
     } catch { /* Ignore invalid local control preferences. */ }
   }, []);
 
   useEffect(() => {
-    try { localStorage.setItem('tarkam-control-layout-v2', JSON.stringify({ button: controlButtonScale, spacing: controlSpacingScale, opacity: controlOpacity, offsetX: controlOffsetX, offsetY: controlOffsetY, joySize: joystickSize, joyX: joystickOffsetX, joyY: joystickOffsetY })); }
-    catch { /* Controls remain usable when storage is unavailable. */ }
-  }, [controlButtonScale, controlSpacingScale, controlOpacity, controlOffsetX, controlOffsetY, joystickSize, joystickOffsetX, joystickOffsetY]);
+    try {
+      localStorage.setItem('tarkam-control-layout-v2', JSON.stringify({
+        button: controlButtonScale,
+        spacing: controlSpacingScale,
+        opacity: controlOpacity,
+        offsetX: controlOffsetX,
+        offsetY: controlOffsetY,
+        joySize: joystickSize,
+        joyX: joystickOffsetX,
+        joyY: joystickOffsetY,
+        buttons: buttonOffsets,
+        buttonScales,
+        buttonOpacities,
+      }));
+    } catch { /* Controls remain usable when storage is unavailable. */ }
+  }, [controlButtonScale, controlSpacingScale, controlOpacity, controlOffsetX, controlOffsetY, joystickSize, joystickOffsetX, joystickOffsetY, buttonOffsets, buttonScales, buttonOpacities]);
+
+  useEffect(() => {
+    try { localStorage.setItem('tarkam-game-speed', String(gameSpeed)); }
+    catch { /* Ignore storage issues. */ }
+  }, [gameSpeed]);
 
   const [showCommentary, setShowCommentary] = useState(true);
   const [voiceCommentary, setVoiceCommentary] = useState(true);
@@ -468,6 +655,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   const lastTacklePctRef = useRef<number>(-1);
   const lastChargePctRef = useRef<number>(-1);
   const radarLastCtrlRef = useRef<number>(-1);
+  const replayTimeRef = useRef<HTMLSpanElement>(null);
+  const replayBarRef = useRef<HTMLDivElement>(null);
+  const replayIntroRef = useRef<HTMLDivElement>(null);
+  const replayIntroLabelRef = useRef<HTMLParagraphElement>(null);
+  const replayIntroSubRef = useRef<HTMLParagraphElement>(null);
 
   const setSprintVisual = (held: boolean) => {
     const el = sprintBtnElRef.current;
@@ -523,7 +715,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       inputRef.current.teamPressBtn = false;
       setPressVisual(false);
       setTeamPressVisual(false);
-    } else if (inputRef.current.charging) {
+    } else if (inputRef.current.charging && flagsRef.current.phase !== 'PLAYING' && flagsRef.current.phase !== 'OUT_EVENT') {
       inputRef.current.charging = false;
       inputRef.current.chargeTime = 0;
       setChargeUi(0);
@@ -599,10 +791,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     showGoalBoxes: false,
     timeOfDay: 'maghrib' as TimeOfDay,
     teamPreset: 'kampung' as TeamPreset,
+    teamNames: undefined as [string, string] | undefined,
     camPreset: 'broadcast' as CamPreset,
     matchDuration: 240 as 90 | 180 | 240 | 300,
-    format: '5v5' as FormatPreset,
+    format: '6v6' as FormatPreset,
     difficulty: 1 as DifficultyLevel,
+    gameSpeed: 1 as 0.75 | 1 | 1.25 | 1.5,
     controlMode: 'three' as 'three' | 'four',
   });
 
@@ -640,15 +834,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     shotAimX: 0,
     shotAimZ: 0,
     teamHasBall: false,
-    command: '' as '' | 'START' | 'MENU' | 'RESTART',
+    command: '' as '' | 'START' | 'MENU' | 'RESTART' | 'SKIP_REPLAY',
   });
 
   const joyZoneRef = useRef<HTMLDivElement>(null);
   const joyPointerId = useRef<number | null>(null);
   const gamepadButtonsRef = useRef<boolean[]>([]);
+  const gamepadActiveRef = useRef(false);
   const passGestureRef = useRef<{ x: number; y: number } | null>(null);
+  const passModeLabelRef = useRef<HTMLSpanElement>(null);
   const throughGestureRef = useRef<{ x: number; y: number; startedAt: number } | null>(null);
   const throughModeLabelRef = useRef<HTMLSpanElement>(null);
+  const shotModeLabelRef = useRef<HTMLSpanElement>(null);
   const pressGestureRef = useRef<{ x: number; y: number } | null>(null);
   const switchGestureRef = useRef<{ x: number; y: number } | null>(null);
   const skillGestureRef = useRef<{ x: number; y: number } | null>(null);
@@ -705,12 +902,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     flagsRef.current.showGoalBoxes = showGoalBoxes;
     flagsRef.current.timeOfDay = timeOfDay;
     flagsRef.current.teamPreset = teamPreset;
+    flagsRef.current.teamNames = teamNames;
     flagsRef.current.camPreset = camPreset;
     flagsRef.current.matchDuration = trainingDrill ? 90 : matchDuration;
     flagsRef.current.format = format;
     flagsRef.current.difficulty = difficulty;
+    flagsRef.current.gameSpeed = gameSpeed;
     flagsRef.current.controlMode = controlMode;
-  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, camPreset, matchDuration, trainingDrill, format, difficulty, controlMode]);
+  }, [phase, paused, showAiLabels, showGoalBoxes, timeOfDay, teamPreset, teamNames, camPreset, matchDuration, trainingDrill, format, difficulty, gameSpeed, controlMode]);
 
   useEffect(() => {
     if (paused || phase === 'MENU' || phase === 'ENDED') {
@@ -726,6 +925,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
   }, [paused, phase]);
 
   useEffect(() => {
+    if (!editControlLayout) return;
+    const showAttack = editClusterTab === 'attack';
+    if (attackClusterRef.current) attackClusterRef.current.classList.toggle('hidden', !showAttack);
+    if (defenseClusterRef.current) defenseClusterRef.current.classList.toggle('hidden', showAttack);
+    if (gantiTopBtnRef.current) gantiTopBtnRef.current.classList.toggle('hidden', !showAttack);
+    return () => {
+      applyPossessionUi(Boolean(inputRef.current.teamHasBall), true);
+    };
+  }, [editControlLayout, editClusterTab]);
+
+  useEffect(() => {
     let timer = 0;
     let active = true;
     const poll = () => {
@@ -733,7 +943,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const pad = Array.from(navigator.getGamepads?.() ?? []).find((candidate) => candidate?.connected) ?? null;
       setGamepadConnected(Boolean(pad));
       const inp = inputRef.current;
-      if (pad && flagsRef.current.phase !== 'MENU' && flagsRef.current.phase !== 'ENDED' && !flagsRef.current.paused) {
+      const canPollPad = Boolean(
+        pad &&
+          (flagsRef.current.phase === 'PLAYING' || flagsRef.current.phase === 'OUT_EVENT') &&
+          !flagsRef.current.paused
+      );
+      if (canPollPad && pad) {
+        gamepadActiveRef.current = true;
         const axis = (value: number) => Math.abs(value) < 0.16 ? 0 : value;
         inp.joyX = axis(pad.axes[0] ?? 0);
         inp.joyY = axis(pad.axes[1] ?? 0);
@@ -748,7 +964,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (pressed(layout.through)) inp.pendingThrough = true;
         if (pressed(layout.skill) && inp.teamHasBall) inp.pendingSkill = true;
         inp.teamPressBtn = !inp.teamHasBall && held(layout.skill);
-        if (pressed(layout.switch) && !inp.teamHasBall) inp.pendingSwitch = true;
+        if (pressed(layout.switch) && (!inp.teamHasBall || flagsRef.current.phase === 'OUT_EVENT')) inp.pendingSwitch = true;
         inp.sprintBtn = held(layout.sprint);
         inp.pressBtn = !inp.teamHasBall && held(layout.press);
         if (held(layout.shoot) && !inp.gamepadShootHeld && inp.teamHasBall) {
@@ -763,7 +979,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         inp.gamepadShootHeld = held(layout.shoot);
         if (pressed(layout.tackle) && !inp.teamHasBall) inp.pendingTackle = true;
         gamepadButtonsRef.current = pad.buttons.map((button) => Boolean(button.pressed));
-      } else {
+      } else if (gamepadActiveRef.current) {
+        // Only clear inputs when a previously active gamepad disconnects or pauses,
+        // never wipe held touch joystick / LARI+TEKAN / keyboard inputs every 50ms.
+        gamepadActiveRef.current = false;
         inp.joyX = 0; inp.joyY = 0; inp.sprintBtn = false; inp.pressBtn = false; inp.teamPressBtn = false;
         inp.gamepadShootHeld = false; gamepadButtonsRef.current = [];
       }
@@ -771,7 +990,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
     poll();
     const onConnect = () => setGamepadConnected(true);
-    const onDisconnect = () => { setGamepadConnected(false); gamepadButtonsRef.current = []; clearHeldInputs(); };
+    const onDisconnect = () => {
+      setGamepadConnected(false);
+      gamepadActiveRef.current = false;
+      gamepadButtonsRef.current = [];
+      clearHeldInputs();
+    };
     window.addEventListener('gamepadconnected', onConnect);
     window.addEventListener('gamepaddisconnected', onDisconnect);
     return () => { active = false; window.clearTimeout(timer); window.removeEventListener('gamepadconnected', onConnect); window.removeEventListener('gamepaddisconnected', onDisconnect); };
@@ -811,6 +1035,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         return;
       }
 
+      if (curPh === 'REPLAY') {
+        if ((e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') && !e.repeat) {
+          e.preventDefault();
+          inputRef.current.command = 'SKIP_REPLAY';
+        }
+        return;
+      }
+
       if (curPh === 'MENU' || curPh === 'ENDED' || flagsRef.current.paused) {
         return;
       }
@@ -830,7 +1062,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           setPressVisual(true);
         }
       } else if ((e.code === 'KeyQ' || e.code === 'KeyU' || e.code === 'Tab') && !e.repeat) {
-        if (attacking) inputRef.current.pendingThrough = true;
+        if (curPh === 'OUT_EVENT') inputRef.current.pendingSwitch = true;
+        else if (attacking) inputRef.current.pendingThrough = true;
         else inputRef.current.pendingSwitch = true;
       } else if (e.code === 'KeyK' && !e.repeat) {
         if (curPh === 'PLAYING') {
@@ -905,11 +1138,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.28;
     const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
-    const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.3 : 1.75);
-    // Keep mobile rendering at native CSS resolution; sub-1x adaptive DPR
-    // made distant player silhouettes and fabric details visibly break up.
+    const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.25 : 1.5);
+    // Never drop below native 1.0x DPR on real devices so visuals stay razor-sharp Full HD.
     const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : 1.0, maxPixelRatio);
     let currentPixelRatio = maxPixelRatio;
     renderer.setPixelRatio(currentPixelRatio);
@@ -956,17 +1188,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const hemiSkyDusk = new THREE.Color(0x705882);
 
     scene.background = skySoreColor;
-    scene.fog = new THREE.FogExp2(0xdfb282, 0.0052);
+    scene.fog = new THREE.FogExp2(0xdfb282, 0.0020);
 
-    // Procedural Gradient Golden-Hour Sky Dome + Glowing Sun Disc
+    // Anime-film Golden-Hour Sky Dome with Drifting Cumulus Clouds & Glowing Sun Disc
     const skyUniforms = {
-      uTopColor: { value: new THREE.Color(0x3a6aa8) },
-      uMidColor: { value: new THREE.Color(0xe59c67) },
-      uBottomColor: { value: new THREE.Color(0xf6c98e) },
+      uTopColor: { value: new THREE.Color(0x2862a8) },
+      uMidColor: { value: new THREE.Color(0xeb9e62) },
+      uBottomColor: { value: new THREE.Color(0xfbd396) },
       uSunDir: { value: new THREE.Vector3(-0.62, 0.24, -0.74).normalize() },
-      uSunColor: { value: new THREE.Color(0xffe6b0) },
+      uSunColor: { value: new THREE.Color(0xfff0c2) },
+      uCloudTint: { value: new THREE.Color(0xfff3de) },
+      uTime: { value: 0 },
     };
-    const skyGeo = new THREE.SphereGeometry(165, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(240, 28, 18);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -986,13 +1220,27 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         uniform vec3 uBottomColor;
         uniform vec3 uSunDir;
         uniform vec3 uSunColor;
+        uniform vec3 uCloudTint;
+        uniform float uTime;
         varying vec3 vWorldDir;
         void main() {
-          float h = clamp(vWorldDir.y, 0.0, 1.0);
-          vec3 col = mix(uBottomColor, uMidColor, smoothstep(0.0, 0.28, h));
-          col = mix(col, uTopColor, smoothstep(0.24, 0.85, h));
-          float sunDot = max(dot(normalize(vWorldDir), normalize(uSunDir)), 0.0);
-          col += uSunColor * (pow(sunDot, 10.0) * 0.28 + pow(sunDot, 180.0) * 1.15);
+          vec3 d = normalize(vWorldDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 col = mix(uBottomColor, uMidColor, smoothstep(0.0, 0.25, h));
+          col = mix(col, uTopColor, smoothstep(0.22, 0.82, h));
+          float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
+          col += uSunColor * (pow(sunDot, 9.0) * 0.30 + pow(sunDot, 160.0) * 1.2);
+          // Fast 2-layer analytical anime cumulus clouds (~10x lighter than 4-octave fbm at 1080p)
+          if (d.y > 0.03) {
+            vec2 uv = d.xz / (d.y + 0.20) * 1.45 + vec2(uTime * 0.012, uTime * 0.004);
+            float w1 = sin(uv.x * 1.7 + sin(uv.y * 1.3) * 0.9) * cos(uv.y * 1.5 - cos(uv.x * 1.1) * 0.7);
+            float w2 = sin(uv.x * 3.1 - uv.y * 2.4 + 1.2) * 0.42;
+            float n = 0.5 + 0.36 * w1 + 0.20 * w2;
+            float cMask = smoothstep(0.46, 0.74, n) * smoothstep(0.03, 0.18, d.y) * smoothstep(0.95, 0.42, d.y);
+            vec3 cloudRim = mix(uCloudTint, uSunColor, 0.35 + pow(sunDot, 4.0) * 0.55);
+            vec3 cloudShade = mix(uMidColor * 0.82, cloudRim, smoothstep(0.48, 0.80, n));
+            col = mix(col, cloudShade, cMask * 0.70);
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -1000,8 +1248,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const skyDome = new THREE.Mesh(skyGeo, skyMat);
     scene.add(skyDome);
 
-    const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / Math.max(1, mount.clientHeight), 0.2, 260);
-    camera.position.set(0, 19.2, 34.5);
+    const camera = new THREE.PerspectiveCamera(42, mount.clientWidth / Math.max(1, mount.clientHeight), 0.2, 340);
+    camera.position.set(0, 19.6, 36.2);
     camera.lookAt(0, 0.2, 0);
     // Drag on the open pitch to orbit the 3D scene through a full 360 degrees.
     let cameraOrbitYaw = 0;
@@ -1010,7 +1258,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let cameraOrbitLastX = 0;
     let cameraOrbitLastY = 0;
     const onCameraOrbitDown = (event: PointerEvent) => {
-      if (flagsRef.current.phase === 'MENU' || flagsRef.current.phase === 'ENDED' || event.button !== 0) return;
+      if (
+        flagsRef.current.phase === 'MENU' ||
+        flagsRef.current.phase === 'ENDED' ||
+        flagsRef.current.phase === 'OUT_EVENT' ||
+        event.button !== 0
+      ) return;
       cameraOrbitPointerId = event.pointerId;
       cameraOrbitLastX = event.clientX;
       cameraOrbitLastY = event.clientY;
@@ -1023,7 +1276,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       cameraOrbitLastX = event.clientX;
       cameraOrbitLastY = event.clientY;
       cameraOrbitYaw -= dx * 0.006;
-      cameraOrbitPitch = THREE.MathUtils.clamp(cameraOrbitPitch + dy * 0.004, -0.38, 0.38);
+      cameraOrbitPitch = THREE.MathUtils.clamp(cameraOrbitPitch + dy * 0.0035, -0.22, 0.25);
       event.preventDefault();
     };
     const onCameraOrbitUp = (event: PointerEvent) => {
@@ -1040,7 +1293,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const dz = target.z - focus.z;
       const radius = Math.max(0.1, Math.hypot(dx, dy, dz));
       const yaw = Math.atan2(dx, dz) + cameraOrbitYaw;
-      const pitch = THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)) + cameraOrbitPitch, -0.05, 1.25);
+      const pitch = THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)) + cameraOrbitPitch, 0.14, 1.15);
       const horizontal = Math.cos(pitch) * radius;
       target.set(focus.x + Math.sin(yaw) * horizontal, focus.y + Math.sin(pitch) * radius, focus.z + Math.cos(yaw) * horizontal);
     };
@@ -1065,10 +1318,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const ballTex = createSoccerBallTexture(maxAniso);
     const shadowTex = createSoftShadowTexture();
 
-    // Extended surrounding lush village grass
+    // Extended surrounding lush village grass (scaled for 72x46m arena)
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(290, 260),
-      new THREE.MeshStandardMaterial({ map: outerGrassTex, roughness: 0.96 })
+      new THREE.PlaneGeometry(380, 320),
+      new THREE.MeshLambertMaterial({ map: outerGrassTex })
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.04;
@@ -1077,32 +1330,33 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
     // Distant rolling tropical village hills wrapping the horizon
     const distantHills = buildDistantHills();
+    distantHills.scale.set(1.22, 1.12, 1.22);
     scene.add(distantHills);
 
-    // Warm sunlit golden dust motes drifting across the field (single draw call!)
-    const moteCount = 72;
+    // Warm sunlit golden dust motes drifting across the field (single draw call, tuned for 60 FPS!)
+    const moteCount = 56;
     const motePositions = new Float32Array(moteCount * 3);
     for (let i = 0; i < moteCount; i++) {
-      motePositions[i * 3] = (Math.random() - 0.5) * 66;
-      motePositions[i * 3 + 1] = 0.8 + Math.random() * 5.4;
-      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 42;
+      motePositions[i * 3] = (Math.random() - 0.5) * 76;
+      motePositions[i * 3 + 1] = 0.8 + Math.random() * 5.8;
+      motePositions[i * 3 + 2] = (Math.random() - 0.5) * 48;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
     const moteMat = new THREE.PointsMaterial({
       color: 0xffdf9a,
-      size: 0.16,
+      size: 0.18,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.48,
       depthWrite: false,
     });
     const dustMotes = new THREE.Points(moteGeo, moteMat);
     scene.add(dustMotes);
 
-    // Semi-grass + worn red-earth playable kampung pitch
+    // Semi-grass + worn red-earth playable kampung pitch (chalk aligned mathematically to 72x46m)
     const pitchMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(PITCH_HALF_L * 2 + 3.0, PITCH_HALF_W * 2 + 3.0),
-      new THREE.MeshStandardMaterial({ map: pitchTex, roughness: 0.9, metalness: 0.02 })
+      new THREE.PlaneGeometry(PITCH_HALF_L * 2 + 4.17, PITCH_HALF_W * 2 + 3.73),
+      new THREE.MeshLambertMaterial({ map: pitchTex })
     );
     pitchMesh.rotation.x = -Math.PI / 2;
     pitchMesh.position.y = 0;
@@ -1119,7 +1373,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     goal1.group.position.set(PITCH_HALF_L, 0, 0);
     scene.add(goal1.group);
 
-    // Corner flags
+    // Corner flags (animated swaying in wind)
+    const cornerFlagGroups: THREE.Group[] = [];
     const cornerCoords: [number, number, number][] = [
       [-PITCH_HALF_L, -PITCH_HALF_W, 0xc83e2b],
       [-PITCH_HALF_L, PITCH_HALF_W, 0xc83e2b],
@@ -1130,52 +1385,71 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       const f = buildCornerFlag(col);
       f.position.set(x, 0, z);
       scene.add(f);
+      cornerFlagGroups.push(f);
     });
 
     // Bamboo fences + 17-an festival bunting flags along far sideline!
-    const northFence = buildBambooFenceSegment(PITCH_HALF_L * 2 + 2.4);
-    northFence.position.set(0, 0, -PITCH_HALF_W - 2.3);
+    const northFence = buildBambooFenceSegment(PITCH_HALF_L * 2 + 4.2);
+    northFence.position.set(0, 0, -PITCH_HALF_W - 2.9);
     scene.add(northFence);
-    const southFence = buildBambooFenceSegment(PITCH_HALF_L * 2 + 2.4);
-    southFence.position.set(0, 0, PITCH_HALF_W + 2.4);
+    const southFence = buildBambooFenceSegment(PITCH_HALF_L * 2 + 4.2);
+    southFence.position.set(0, 0, PITCH_HALF_W + 3.0);
     scene.add(southFence);
 
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x9b7e4e, roughness: 0.85 });
-    for (const px of [-29, 0, 29]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.9, 6), poleMat);
-      pole.position.set(px, 2.45, -PITCH_HALF_W - 2.35);
+    for (const px of [-34.5, -11.5, 11.5, 34.5]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 5.2, 6), poleMat);
+      pole.position.set(px, 2.6, -PITCH_HALF_W - 2.95);
       scene.add(pole);
     }
-    const buntingL = buildBuntingLine(29);
-    buntingL.position.set(-14.5, 4.7, -PITCH_HALF_W - 2.35);
-    const buntingR = buildBuntingLine(29);
-    buntingR.position.set(14.5, 4.7, -PITCH_HALF_W - 2.35);
-    const stringLightsL = buildStringLights(29);
-    stringLightsL.group.position.set(-14.5, 4.42, -PITCH_HALF_W - 2.35);
-    const stringLightsR = buildStringLights(29);
-    stringLightsR.group.position.set(14.5, 4.42, -PITCH_HALF_W - 2.35);
-    scene.add(buntingL, buntingR, stringLightsL.group, stringLightsR.group);
+    const buntingL = buildBuntingLine(23);
+    buntingL.position.set(-23.0, 4.95, -PITCH_HALF_W - 2.95);
+    const buntingM = buildBuntingLine(23);
+    buntingM.position.set(0, 4.95, -PITCH_HALF_W - 2.95);
+    const buntingR = buildBuntingLine(23);
+    buntingR.position.set(23.0, 4.95, -PITCH_HALF_W - 2.95);
+    const stringLightsL = buildStringLights(23);
+    stringLightsL.group.position.set(-23.0, 4.64, -PITCH_HALF_W - 2.95);
+    const stringLightsM = buildStringLights(23);
+    stringLightsM.group.position.set(0, 4.64, -PITCH_HALF_W - 2.95);
+    const stringLightsR = buildStringLights(23);
+    stringLightsR.group.position.set(23.0, 4.64, -PITCH_HALF_W - 2.95);
+    scene.add(buntingL, buntingM, buntingR, stringLightsL.group, stringLightsM.group, stringLightsR.group);
 
-    // Spectator village kids cheering along far fence
+    // Rich anime-character kampung spectators cheering along far fence & flanks (20 distinct characters for crisp 60 FPS!)
     const spectators: { mesh: THREE.Group; baseY: number; phase: number }[] = [];
-    const specColors = [0xe8a832, 0x3b82f6, 0xec4899, 0x22c55e, 0xf97316, 0xf3efe8, 0xef4444, 0x8b5cf6];
+    const specColors = [0xe8a832, 0x3b82f6, 0xec4899, 0x22c55e, 0xf97316, 0xf3efe8, 0xef4444, 0x8b5cf6, 0x14b8a6, 0xfacc15];
     for (let i = 0; i < 16; i++) {
-      const sx = -27.5 + i * 3.65 + (i % 2 === 0 ? -0.35 : 0.35);
+      const sx = -32.2 + i * 4.28 + (i % 2 === 0 ? -0.35 : 0.35);
       const kid = buildSpectatorKid(specColors[i % specColors.length], i);
-      kid.position.set(sx, 0, -PITCH_HALF_W - 3.15);
+      const backRow = i % 3 === 0 ? -0.78 : 0;
+      kid.position.set(sx, 0, -PITCH_HALF_W - 3.65 + backRow);
       scene.add(kid);
-      spectators.push({ mesh: kid, baseY: 0, phase: i * 0.9 });
+      spectators.push({ mesh: kid, baseY: 0, phase: i * 0.82 });
     }
+    const wingSpecCoords: [number, number, number][] = [
+      [-PITCH_HALF_L - 3.1, -13.5, Math.PI * 0.48],
+      [-PITCH_HALF_L - 3.1, 11.5, Math.PI * 0.46],
+      [PITCH_HALF_L + 3.1, -13.0, -Math.PI * 0.48],
+      [PITCH_HALF_L + 3.1, 11.0, -Math.PI * 0.46],
+    ];
+    wingSpecCoords.forEach(([sx, sz, ry], idx) => {
+      const kid = buildSpectatorKid(specColors[(idx + 4) % specColors.length], 16 + idx);
+      kid.position.set(sx, 0, sz);
+      kid.rotation.y = ry;
+      scene.add(kid);
+      spectators.push({ mesh: kid, baseY: 0, phase: (16 + idx) * 0.77 });
+    });
 
-    // Kampung houses & mango trees scaled cleanly around the wider 62x40m pitch
+    // Kampung houses & mango trees scaled cleanly around the 72x46m pitch
     const houseConfigs = [
-      { x: -29.0, z: -29.2, rot: 0, wall: 0xe6dcc8, roof: 0xa44c33 },
-      { x: -6.5, z: -30.2, rot: 0.04, wall: 0xd9cbb2, roof: 0x8f412e },
-      { x: 16.5, z: -29.0, rot: -0.05, wall: 0xc8d2be, roof: 0x9b4831 },
-      { x: -41.5, z: -8, rot: Math.PI / 2, wall: 0xe2d4ba, roof: 0xa24d34 },
-      { x: 41.5, z: -6, rot: -Math.PI / 2, wall: 0xd5c9b6, roof: 0x914430 },
-      { x: -49.5, z: -33.8, rot: 0.12, wall: 0xd8c8ae, roof: 0x87432f },
-      { x: 48.5, z: -34.5, rot: -0.08, wall: 0xc9c6b8, roof: 0x9a4b35 },
+      { x: -34.0, z: -33.2, rot: 0, wall: 0xe6dcc8, roof: 0xa44c33 },
+      { x: -8.2, z: -34.2, rot: 0.04, wall: 0xd9cbb2, roof: 0x8f412e },
+      { x: 19.0, z: -33.0, rot: -0.05, wall: 0xc8d2be, roof: 0x9b4831 },
+      { x: -47.2, z: -9.0, rot: Math.PI / 2, wall: 0xe2d4ba, roof: 0xa24d34 },
+      { x: 47.2, z: -7.5, rot: -Math.PI / 2, wall: 0xd5c9b6, roof: 0x914430 },
+      { x: -55.5, z: -37.5, rot: 0.12, wall: 0xd8c8ae, roof: 0x87432f },
+      { x: 54.5, z: -38.2, rot: -0.08, wall: 0xc9c6b8, roof: 0x9a4b35 },
     ];
     houseConfigs.forEach((h) => {
       const mesh = buildKampungHouse(h.wall, h.roof);
@@ -1185,18 +1459,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     });
 
     // Village utility line on the distant skyline, with gently sagging cables.
-    const utilityLine = buildKampungUtilityLine(68);
-    utilityLine.position.set(0, 0, -39.5);
+    const utilityLine = buildKampungUtilityLine(82);
+    utilityLine.position.set(0, 0, -44.2);
     scene.add(utilityLine);
 
     // Banana plants and low yard greenery break up the repeated tree silhouettes.
     const bananaYards: [number, number, number, number][] = [
-      [-35.5, -31.5, 1.12, 0],
-      [-22.8, -33.2, 0.92, 1],
-      [8.8, -33.0, 1.04, 0],
-      [25.8, -31.8, 1.16, 1],
-      [-44.0, 3.8, 0.92, 1],
-      [45.0, 4.2, 1.02, 0],
+      [-40.8, -35.0, 1.15, 0],
+      [-26.2, -36.5, 0.94, 1],
+      [10.2, -36.4, 1.08, 0],
+      [29.8, -35.4, 1.18, 1],
+      [-50.2, 4.4, 0.96, 1],
+      [51.0, 4.8, 1.06, 0],
     ];
     bananaYards.forEach(([x, z, scale, tint]) => {
       const plant = buildBananaPlant(scale, tint);
@@ -1205,13 +1479,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     });
 
     const treePositions = [
-      [-37.5, -25.8, 1.18, 0],
-      [-17.5, -27.2, 1.04, 1],
-      [4.5, -27.0, 1.26, 2],
-      [27.5, -26.5, 1.1, 0],
-      [38.5, -19.5, 1.2, 1],
-      [-40.5, -6.5, 1.14, 2],
-      [40.5, -5.8, 1.04, 2],
+      [-43.5, -29.8, 1.22, 0],
+      [-20.2, -31.0, 1.1, 1],
+      [5.2, -30.8, 1.28, 2],
+      [31.5, -30.2, 1.16, 0],
+      [44.2, -23.0, 1.24, 1],
+      [-46.2, -7.2, 1.18, 2],
+      [46.2, -6.6, 1.1, 2],
     ];
     treePositions.forEach(([x, z, s, t]) => {
       const tree = buildKampungTree(s, t);
@@ -1221,18 +1495,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
     // Warung Kampung & Pohon Kelapa (dari identitas dunia TARKAM SORE)
     const warung = buildWarungKampung();
-    warung.group.position.set(31.0, -0.02, -26.6);
+    warung.group.position.set(36.2, -0.02, -30.8);
     warung.group.rotation.y = -0.32;
     scene.add(warung.group);
 
     const coconutTrees: { group: THREE.Group; phase: number }[] = [];
     const coconutCoords: [number, number, number, number][] = [
-      [-32.5, -28.0, 1.12, 0.16],
-      [-11.5, -28.8, 1.2, -0.14],
-      [12.5, -28.5, 1.08, 0.12],
-      [36.8, -26.0, 1.22, -0.18],
-      [-40.2, -3.5, 1.1, 0.15],
-      [40.4, -2.8, 1.08, -0.16],
+      [-37.2, -31.6, 1.2, 0.16],
+      [-13.4, -32.4, 1.24, -0.14],
+      [14.4, -32.0, 1.14, 0.12],
+      [42.6, -29.8, 1.26, -0.18],
+      [-45.8, -3.8, 1.16, 0.15],
+      [46.0, -3.2, 1.14, -0.16],
     ];
     coconutCoords.forEach(([x, z, s, lean], idx) => {
       const ct = buildCoconutTree(s, lean);
@@ -1244,17 +1518,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     // Dense swaying bamboo groves kept strictly behind pitch & far flanks so camera stays unobstructed
     const bambooClumps: { group: THREE.Group; phase: number }[] = [];
     const bambooCoords: [number, number, number, number][] = [
-      [-35.0, -24.2, 1.12, 1],
-      [-23.0, -25.0, 1.22, 2],
-      [-12.5, -25.2, 1.02, 3],
-      [-0.5, -25.0, 1.18, 4],
-      [11.0, -24.8, 1.12, 5],
-      [22.5, -24.5, 1.24, 6],
-      [33.8, -24.2, 1.15, 7],
-      [-38.8, -16.2, 1.18, 8],
-      [-39.8, -6.0, 1.06, 9],
-      [38.8, -15.0, 1.18, 12],
-      [39.8, -4.8, 1.06, 13],
+      [-40.0, -28.6, 1.18, 1],
+      [-26.5, -29.4, 1.24, 2],
+      [-14.4, -29.6, 1.08, 3],
+      [-0.4, -29.4, 1.2, 4],
+      [12.8, -29.2, 1.16, 5],
+      [26.2, -28.8, 1.26, 6],
+      [39.2, -28.6, 1.18, 7],
+      [-44.6, -18.5, 1.2, 8],
+      [-45.4, -7.0, 1.1, 9],
+      [44.6, -17.6, 1.2, 12],
+      [45.4, -5.8, 1.1, 13],
     ];
     bambooCoords.forEach(([x, z, s, seed]) => {
       const clump = buildBambooClump(seed, s);
@@ -1444,6 +1718,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       scene.add(mesh);
       trailPool.push({ mesh, mat, active: false, age: 0, life: 0.28 });
     }
+    const clearShotTrail = () => {
+      for (const td of trailPool) {
+        td.active = false;
+        td.age = 0;
+        td.mesh.visible = false;
+        td.mat.opacity = 0;
+      }
+    };
     const spawnTrailDot = (x: number, y: number, z: number, colorHex: number) => {
       for (const td of trailPool) {
         if (td.active) continue;
@@ -1459,28 +1741,204 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       }
     };
 
-    // Dynamic squad container (rebuilds cleanly when switching 3v3 <-> 5v5 or team preset)
+    // True 3D volumetric iridescent rainbow spectral ribbon (crossed dual ribbons w/ GLSL shader)
+    const RAINBOW_SEGMENTS = 36;
+    const RIBBON_VERTS = RAINBOW_SEGMENTS * 4;
+    const rainbowPositions = new Float32Array(RIBBON_VERTS * 3);
+    const rainbowUvs = new Float32Array(RIBBON_VERTS * 2);
+    const rainbowIndices: number[] = [];
+    for (let i = 0; i < RAINBOW_SEGMENTS; i++) {
+      const u = i / (RAINBOW_SEGMENTS - 1);
+      const base = i * 4;
+      rainbowUvs[(base + 0) * 2] = u;
+      rainbowUvs[(base + 0) * 2 + 1] = 0;
+      rainbowUvs[(base + 1) * 2] = u;
+      rainbowUvs[(base + 1) * 2 + 1] = 1;
+      rainbowUvs[(base + 2) * 2] = u;
+      rainbowUvs[(base + 2) * 2 + 1] = 0;
+      rainbowUvs[(base + 3) * 2] = u;
+      rainbowUvs[(base + 3) * 2 + 1] = 1;
+      if (i < RAINBOW_SEGMENTS - 1) {
+        const next = (i + 1) * 4;
+        // Ribbon A (horizontal/camera-cross blade)
+        rainbowIndices.push(base + 0, base + 1, next + 0, base + 1, next + 1, next + 0);
+        // Ribbon B (vertical orthogonal blade for full 3D depth from any camera angle!)
+        rainbowIndices.push(base + 2, base + 3, next + 2, base + 3, next + 3, next + 2);
+      }
+    }
+    const rainbowRibbonGeo = new THREE.BufferGeometry();
+    const rainbowPosAttr = new THREE.BufferAttribute(rainbowPositions, 3);
+    rainbowPosAttr.setUsage(THREE.DynamicDrawUsage);
+    rainbowRibbonGeo.setAttribute('position', rainbowPosAttr);
+    rainbowRibbonGeo.setAttribute('uv', new THREE.BufferAttribute(rainbowUvs, 2));
+    rainbowRibbonGeo.setIndex(rainbowIndices);
+    const rainbowUniforms = { uTime: { value: 0 } };
+    const rainbowRibbonMat = new THREE.ShaderMaterial({
+      uniforms: rainbowUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec2 vUv;
+        vec3 spectrum(float t) {
+          vec3 c = 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+          return pow(c, vec3(0.85));
+        }
+        void main() {
+          float along = vUv.x;
+          float across = abs(vUv.y - 0.5) * 2.0;
+          // Crisp anime iridescent prism bands across the ribbon width + flowing wave
+          vec3 col = spectrum(vUv.y * 0.92 - along * 0.45 - uTime * 1.15);
+          // Luminous white-gold core streak running along the center
+          float core = exp(-across * across * 7.5);
+          col = mix(col, vec3(1.0, 0.98, 0.92), core * 0.55);
+          // Subtle sparkling sheen
+          float sparkle = 0.85 + 0.15 * sin(along * 34.0 - uTime * 12.0 + vUv.y * 8.0);
+          float tailFade = smoothstep(0.0, 0.18, along) * smoothstep(1.0, 0.78, along);
+          float edgeFade = pow(max(0.0, 1.0 - across), 1.35);
+          float alpha = tailFade * edgeFade * sparkle * 0.82;
+          gl_FragColor = vec4(col * 1.25, alpha);
+        }
+      `,
+    });
+    const rainbowRibbonMesh = new THREE.Mesh(rainbowRibbonGeo, rainbowRibbonMat);
+    rainbowRibbonMesh.visible = false;
+    rainbowRibbonMesh.frustumCulled = false;
+    rainbowRibbonMesh.renderOrder = 6;
+    scene.add(rainbowRibbonMesh);
+    const hideRainbowTrail = () => {
+      rainbowRibbonMesh.visible = false;
+    };
+    const _rbPt = new THREE.Vector3();
+    const _rbPrev = new THREE.Vector3();
+    const _rbTan = new THREE.Vector3();
+    const _rbSide = new THREE.Vector3();
+    const _rbUp = new THREE.Vector3();
+    const _worldUp = new THREE.Vector3(0, 1, 0);
+    const _worldAlt = new THREE.Vector3(0, 0, 1);
+    const updateRainbowRibbon = (
+      frames: ReplayFrame[],
+      headFramePos: number,
+      elapsed: number
+    ) => {
+      const span = 12.5;
+      if (headFramePos < 0.8 || frames.length < 2) {
+        rainbowRibbonMesh.visible = false;
+        return;
+      }
+      rainbowUniforms.uTime.value = elapsed;
+      for (let i = 0; i < RAINBOW_SEGMENTS; i++) {
+        const u = i / (RAINBOW_SEGMENTS - 1);
+        const fPos = Math.max(0, headFramePos - (1 - u) * span - 0.55);
+        const idx = Math.min(frames.length - 2, Math.floor(fPos));
+        const b = fPos - idx;
+        const fA = frames[idx];
+        const fB = frames[idx + 1];
+        _rbPt.set(
+          THREE.MathUtils.lerp(fA.ball.x, fB.ball.x, b),
+          THREE.MathUtils.lerp(fA.ball.y, fB.ball.y, b),
+          THREE.MathUtils.lerp(fA.ball.z, fB.ball.z, b)
+        );
+        if (i === 0) {
+          const pPos = Math.min(frames.length - 1, fPos + 0.35);
+          const pIdx = Math.min(frames.length - 2, Math.floor(pPos));
+          const pb = pPos - pIdx;
+          _rbPrev.set(
+            THREE.MathUtils.lerp(frames[pIdx].ball.x, frames[pIdx + 1].ball.x, pb),
+            THREE.MathUtils.lerp(frames[pIdx].ball.y, frames[pIdx + 1].ball.y, pb),
+            THREE.MathUtils.lerp(frames[pIdx].ball.z, frames[pIdx + 1].ball.z, pb)
+          );
+          _rbTan.subVectors(_rbPrev, _rbPt);
+        } else {
+          _rbTan.subVectors(_rbPt, _rbPrev);
+        }
+        if (_rbTan.lengthSq() < 1e-5) _rbTan.set(1, 0, 0);
+        else _rbTan.normalize();
+        const ref = Math.abs(_rbTan.dot(_worldUp)) > 0.9 ? _worldAlt : _worldUp;
+        _rbSide.crossVectors(_rbTan, ref).normalize();
+        _rbUp.crossVectors(_rbSide, _rbTan).normalize();
+        const halfW = (0.06 + Math.sin(u * Math.PI * 0.85) * 0.28 + u * 0.14) * (0.94 + Math.sin(u * 14 - elapsed * 8) * 0.06);
+        const o = i * 4 * 3;
+        rainbowPositions[o + 0] = _rbPt.x + _rbSide.x * halfW;
+        rainbowPositions[o + 1] = _rbPt.y + _rbSide.y * halfW;
+        rainbowPositions[o + 2] = _rbPt.z + _rbSide.z * halfW;
+        rainbowPositions[o + 3] = _rbPt.x - _rbSide.x * halfW;
+        rainbowPositions[o + 4] = _rbPt.y - _rbSide.y * halfW;
+        rainbowPositions[o + 5] = _rbPt.z - _rbSide.z * halfW;
+        rainbowPositions[o + 6] = _rbPt.x + _rbUp.x * halfW;
+        rainbowPositions[o + 7] = _rbPt.y + _rbUp.y * halfW;
+        rainbowPositions[o + 8] = _rbPt.z + _rbUp.z * halfW;
+        rainbowPositions[o + 9] = _rbPt.x - _rbUp.x * halfW;
+        rainbowPositions[o + 10] = _rbPt.y - _rbUp.y * halfW;
+        rainbowPositions[o + 11] = _rbPt.z - _rbUp.z * halfW;
+        _rbPrev.copy(_rbPt);
+      }
+      rainbowPosAttr.needsUpdate = true;
+      rainbowRibbonMesh.visible = true;
+    };
+
+    // Shared call-for-ball ring geometry/material (cloned per player material so opacity pulses cleanly)
+    const callRingGeo = new THREE.RingGeometry(0.68, 0.9, 28);
+    const callRingBaseMat = new THREE.MeshBasicMaterial({
+      color: 0x5fffe0,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    // Shared ball-under-shirt bulge prop for the "ball_under_shirt" goal celebration
+    const shirtBallGeo = new THREE.SphereGeometry(BALL_RADIUS * 0.96, 14, 12);
+    const shirtBallMat = new THREE.MeshStandardMaterial({
+      map: ballTex,
+      roughness: 0.55,
+      metalness: 0.05,
+    });
+    const shirtBallMesh = new THREE.Mesh(shirtBallGeo, shirtBallMat);
+    shirtBallMesh.visible = false;
+    scene.add(shirtBallMesh);
+
+    // Dynamic squad container (rebuilds cleanly when switching 3v3 <-> 5v5 <-> 6v6 or team preset)
     const playersGroup = new THREE.Group();
     scene.add(playersGroup);
     let players: PlayerEntity[] = [];
-    let spawnedFormat: FormatPreset = '5v5';
+    let spawnedFormat: FormatPreset = '6v6';
     let spawnedTeamPreset: TeamPreset = 'kampung';
 
-    // Formasi klasik bola tarkam 5v5: 1 Kiper, 2 Bek, 2 Penyerang (lapangan luas 62x40m)
+    // Balanced tactical formations (72x46m): 6v6 = 1 Kiper + 2 Bek + 1 Gelandang + 1 Sayap + 1 Penyerang
     const getFormations = (fmt: FormatPreset): { role: Role; x: number; z: number }[] => {
+      if (fmt === '6v6') {
+        return [
+          { role: 'KEEPER', x: -33.2, z: 0.0 },
+          { role: 'DEFENDER', x: -21.5, z: -7.5 },
+          { role: 'DEFENDER', x: -21.5, z: 7.5 },
+          { role: 'MIDFIELDER', x: -12.8, z: 0.0 },
+          { role: 'WINGER', x: -7.5, z: -14.2 },
+          { role: 'STRIKER', x: -4.8, z: 3.5 },
+        ];
+      }
       if (fmt === '5v5') {
         return [
-          { role: 'KEEPER', x: -28.4, z: 0.0 },
-          { role: 'DEFENDER', x: -17.0, z: -7.8 },
-          { role: 'MIDFIELDER', x: -11.0, z: 1.5 },
-          { role: 'WINGER', x: -7.2, z: -12.0 },
-          { role: 'STRIKER', x: -5.6, z: 4.8 },
+          { role: 'KEEPER', x: -33.2, z: 0.0 },
+          { role: 'DEFENDER', x: -20.0, z: -8.8 },
+          { role: 'MIDFIELDER', x: -12.4, z: 1.8 },
+          { role: 'WINGER', x: -8.4, z: -13.6 },
+          { role: 'STRIKER', x: -6.2, z: 5.2 },
         ];
       }
       return [
-        { role: 'KEEPER', x: -28.4, z: 0.0 },
-        { role: 'DEFENDER', x: -15.5, z: 4.0 },
-        { role: 'STRIKER', x: -5.2, z: -1.2 },
+        { role: 'KEEPER', x: -33.2, z: 0.0 },
+        { role: 'DEFENDER', x: -18.2, z: 4.4 },
+        { role: 'STRIKER', x: -5.8, z: -1.4 },
       ];
     };
 
@@ -1492,6 +1950,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       lastOwner: null as PlayerEntity | null,
       passer: null as PlayerEntity | null,
       lastTeamTouch: 0 as 0 | 1,
+      lastTouchWasHeader: false,
       lockTimer: 0,
       knuckleTimer: 0,
       goalGuard: false,
@@ -1531,8 +1990,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       taker: PlayerEntity;
       receiver: PlayerEntity;
       windup: number;
+      maxWindup: number;
       released: boolean;
     } | null = null;
+    let lastOutBannerSec = -1;
     let outGraceTimer = 0;
     let restartContactGraceTimer = 0;
     const possessionChallengeProgress = new Map<number, number>();
@@ -1549,13 +2010,205 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let menuOrbitAngle = 0;
     let lastGoalTeam: 0 | 1 | -1 = -1;
     let lastGoalScorer: PlayerEntity | null = null;
+    let lastGoalIsOwnGoal = false;
+    let goalCelebrationCount = 0;
+    let activeCelebrationKind: GoalCelebrationKind = 'corner_slide_huddle';
+    let celebrationElapsed = 0;
+    let celebrationDuration = 2.95;
+    let celebrationDustCd = 0;
+    const celebrationTarget = new THREE.Vector3(PITCH_HALF_L - 1.6, 0, PITCH_HALF_W - 1.6);
+    let celebrationTauntOpp: PlayerEntity | null = null;
+    let lastShotTimer = 0;
+    let prevBallOwnerTeam: 0 | 1 | -1 = -1;
+    let simTime = 0;
+    const turnoverCandidates: Array<{
+      id: number;
+      teamId: 0 | 1;
+      role: Role;
+      x: number;
+      z: number;
+      stunTimer: number;
+      slideTimer: number;
+    }> = [];
+    const replayClipByPlayer = new Map<number, 'idle' | 'walk' | 'run' | 'save'>();
+    const replaySpeedByPlayer = new Map<number, number>();
+    const replayStrideByPlayer = new Map<number, number>();
     const replayFrames: ReplayFrame[] = [];
     let replayCaptureTimer = 0;
-    let replayPlayback: { kind: 'GOAL' | 'FOUL'; frames: ReplayFrame[]; elapsed: number } | null = null;
-    const startReplay = (kind: 'GOAL' | 'FOUL') => {
-      if (replayFrames.length < 8) return;
-      replayPlayback = { kind, frames: replayFrames.slice(-24), elapsed: 0 };
-      showActionToast(kind === 'GOAL' ? 'ULANGAN GOL' : 'ULANGAN PELANGGARAN', '#F2C14E', 1.5);
+    let foulCooldownTimer = 0;
+    let handballCooldownTimer = 0;
+    let pendingFoulRestart: {
+      outKind: OutEventKind;
+      title: string;
+      sub: string;
+      rx: number;
+      rz: number;
+      team: 0 | 1;
+    } | null = null;
+    const REPLAY_INTRO_SEC = 0.65;
+    const REPLAY_OUTRO_SEC = 0.30;
+    let replayPlayback: {
+      kind: 'GOAL' | 'FOUL' | 'MISS';
+      after: 'KICKOFF' | 'FOUL_RESTART' | 'OUT_RESTART';
+      frames: ReplayFrame[];
+      elapsed: number;
+      duration: number;
+      totalDuration: number;
+    } | null = null;
+    const syncReplayHud = (rp: NonNullable<typeof replayPlayback>) => {
+      const remaining = Math.max(0, rp.totalDuration - rp.elapsed);
+      if (replayTimeRef.current) {
+        replayTimeRef.current.textContent = `${Math.ceil(remaining)} dtk`;
+      }
+      if (replayBarRef.current) {
+        const pct = THREE.MathUtils.clamp(rp.elapsed / Math.max(0.1, rp.totalDuration), 0, 1);
+        replayBarRef.current.style.transform = `scaleX(${pct})`;
+      }
+      if (replayIntroRef.current) {
+        const inIntro = rp.elapsed < REPLAY_INTRO_SEC;
+        const inOutro = rp.elapsed >= REPLAY_INTRO_SEC + rp.duration;
+        const showSep = inIntro || inOutro;
+        replayIntroRef.current.style.opacity = showSep ? '1' : '0';
+        replayIntroRef.current.style.pointerEvents = 'none';
+        if (replayIntroLabelRef.current) {
+          replayIntroLabelRef.current.textContent = inOutro ? 'KEMBALI KE LAGA' : 'TAYANGAN ULANG';
+        }
+        if (replayIntroSubRef.current) {
+          replayIntroSubRef.current.textContent = inOutro
+            ? (rp.kind === 'GOAL' ? 'Bersiap untuk kickoff...' : 'Bersiap melanjutkan laga...')
+            : rp.kind === 'GOAL'
+              ? 'REPLAY · GOL'
+              : rp.kind === 'MISS'
+                ? 'REPLAY · TEMBAKAN MELESET'
+                : 'REPLAY · PELANGGARAN';
+        }
+      }
+    };
+    const restoreLiveVisualsFromSim = () => {
+      hideRainbowTrail();
+      clearShotTrail();
+      shirtBallMesh.visible = false;
+      ballMesh.position.copy(ball.pos);
+      const hScale = THREE.MathUtils.clamp(1 - (ball.pos.y - BALL_RADIUS) * 0.14, 0.45, 1.0);
+      ballShadow.position.set(ball.pos.x, 0.022, ball.pos.z);
+      ballShadow.scale.setScalar(hScale);
+      for (const pl of players) {
+        pl.airY = 0;
+        pl.airVy = 0;
+        pl.rootObj.position.copy(pl.pos);
+        pl.rootObj.rotation.y = Math.atan2(pl.facing.x, pl.facing.z);
+        pl.activeRing.visible = pl.isControlled;
+        pl.aimArrow.visible = pl.isControlled;
+        pl.callRing.visible = false;
+        if (pl.rigged) {
+          pl.rigged.modelWrap.position.set(0, pl.restY, 0);
+          pl.rigged.modelWrap.rotation.set(0, 0, 0);
+        } else if (pl.visual) {
+          pl.visual.bodyTilt.position.set(0, 0, 0);
+          pl.visual.bodyTilt.rotation.set(0, 0, 0);
+        }
+      }
+    };
+    const startReplay = (
+      kind: 'GOAL' | 'FOUL' | 'MISS',
+      after: 'KICKOFF' | 'FOUL_RESTART' | 'OUT_RESTART'
+    ): boolean => {
+      if (replayFrames.length < 10) return false;
+      const duration = kind === 'GOAL' ? 3.5 : kind === 'MISS' ? 2.6 : 2.6;
+      const rp = {
+        kind,
+        after,
+        frames: replayFrames.slice(-42),
+        elapsed: 0,
+        duration,
+        totalDuration: REPLAY_INTRO_SEC + duration + REPLAY_OUTRO_SEC,
+      };
+      replayPlayback = rp;
+      shirtBallMesh.visible = false;
+      hideRainbowTrail();
+      clearShotTrail();
+      clearPendingActions();
+      inputRef.current.joyX = 0;
+      inputRef.current.joyY = 0;
+      inputRef.current.sprintBtn = false;
+      inputRef.current.pressBtn = false;
+      inputRef.current.teamPressBtn = false;
+      setJoyThumbVisual(0, 0);
+      setSprintVisual(false);
+      setPressVisual(false);
+      setTeamPressVisual(false);
+      pressLine.visible = false;
+      teamPressLine.visible = false;
+      passLockRing.visible = false;
+      throughTargetRing.visible = false;
+      const firstFrame = rp.frames[0];
+      replayClipByPlayer.clear();
+      replaySpeedByPlayer.clear();
+      replayStrideByPlayer.clear();
+      for (const pl of players) {
+        pl.activeRing.visible = false;
+        pl.aimArrow.visible = false;
+        pl.callRing.visible = false;
+        const snap = firstFrame?.players.find((entry) => entry.id === pl.id);
+        const initialSpeed = snap?.spd ?? 0;
+        const initialKey: 'idle' | 'walk' | 'run' | 'save' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
+        replayClipByPlayer.set(pl.id, initialKey);
+        replaySpeedByPlayer.set(pl.id, initialSpeed);
+        replayStrideByPlayer.set(pl.id, (pl.id * 0.27) % 1);
+        if (pl.rigged) {
+          setReplayRigPose(pl.rigged, initialKey, (pl.id * 0.27) % 1, false);
+          pl.rigged.modelWrap.position.y = pl.restY;
+        } else if (pl.visual) {
+          pl.visual.bodyTilt.position.y = 0;
+          pl.visual.bodyTilt.rotation.set(0, 0, 0);
+          pl.visual.legL.rotation.x = 0;
+          pl.visual.legR.rotation.x = 0;
+          pl.visual.armL.rotation.x = 0;
+          pl.visual.armR.rotation.x = 0;
+        }
+      }
+      curPhase = 'REPLAY';
+      setReplayKind(kind);
+      setPhase('REPLAY');
+      setBannerText('');
+      setBannerSub('');
+      actionToastTimer = 0;
+      if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
+      syncReplayHud(rp);
+      return true;
+    };
+    const finishReplay = () => {
+      const rp = replayPlayback;
+      replayPlayback = null;
+      replayFrames.length = 0;
+      replayCaptureTimer = 0;
+      hideRainbowTrail();
+      clearShotTrail();
+      if (replayIntroRef.current) {
+        replayIntroRef.current.style.opacity = '0';
+        replayIntroRef.current.style.pointerEvents = 'none';
+      }
+      setReplayKind(null);
+      clearPendingActions();
+      restoreLiveVisualsFromSim();
+      if ((rp?.after === 'FOUL_RESTART' || rp?.after === 'OUT_RESTART') && pendingFoulRestart) {
+        const info = pendingFoulRestart;
+        pendingFoulRestart = null;
+        triggerOutRestart(info.outKind, info.title, info.sub, info.rx, info.rz, info.team, true);
+        return;
+      }
+      pendingFoulRestart = null;
+      const nextKickoffTeam: 0 | 1 = lastGoalTeam === 0 ? 1 : 0;
+      resetPositions();
+      prepareKickoff(nextKickoffTeam);
+      camSmoothFocus.set(0, 0.25, 0);
+      curPhase = 'KICKOFF';
+      stateTimer = 1.6;
+      lastCountdownNum = 4;
+      setPhase('KICKOFF');
+      setBannerText('KICKOFF');
+      setBannerSub('SIAP');
+      tarkamAudio.playWhistle(false);
     };
     let goalShake0 = 0;
     let goalShake1 = 0;
@@ -1709,6 +2362,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           labelSprite.visible = false;
           rootObj.add(labelSprite);
 
+          const callRing = new THREE.Mesh(callRingGeo, callRingBaseMat.clone());
+          callRing.rotation.x = -Math.PI / 2;
+          callRing.position.y = 0.042;
+          callRing.visible = false;
+          rootObj.add(callRing);
+
           const entity: PlayerEntity = {
             id: pid++,
             teamId,
@@ -1722,7 +2381,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             oneTwoReturnAnchor: startPos.clone(),
             oneTwoRunTimer: 0,
             knockback: new THREE.Vector3(),
+            airY: 0,
+            airVy: 0,
             stunTimer: 0,
+            fallStyle: 'ndelosor',
+            fallDuration: 0.92,
             slideTimer: 0,
             stealRecovery: 0,
             stealLeanTimer: 0,
@@ -1763,6 +2426,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             restY,
             labelSprite,
             lastLabelKey: '',
+            wantsPass: false,
+            callPassTimer: 0,
+            callRing,
           };
 
           if (snaps) {
@@ -1833,6 +2499,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           p.oneTwoRunTimer = 0;
           p.vel.set(0, 0, 0);
           p.knockback.set(0, 0, 0);
+          p.airY = 0;
+          p.airVy = 0;
           p.facing.set(attackDir, 0, 0);
           p.stunTimer = 0;
           p.slideTimer = 0;
@@ -1853,6 +2521,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           p.biteTimer = 0;
           p.stamina = 1;
           p.aiState = p.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
+          p.wantsPass = false;
+          p.callPassTimer = 0;
+          p.callRing.visible = false;
           p.stunGroup.visible = false;
           p.rootObj.position.copy(p.pos);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
@@ -1899,13 +2570,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       passRecvTarget = null;
       passRecvTimer = 0;
       passLockTarget = null;
-
+      replayPlayback = null;
+      pendingFoulRestart = null;
+      setReplayKind(null);
+      replayFrames.length = 0;
+      replayCaptureTimer = 0;
 
       teamPressLine.visible = false;
       throughTargetRing.visible = false;
       passLockRing.visible = false;
       lastGoalScorer = null;
       lastGoalTeam = -1;
+      lastGoalIsOwnGoal = false;
+      celebrationElapsed = 0;
+      celebrationTauntOpp = null;
+      lastShotTimer = 0;
+      hideRainbowTrail();
+      shirtBallMesh.visible = false;
       goalShake0 = 0;
       goalShake1 = 0;
       goal0.backNet.position.x = -1.65;
@@ -1934,18 +2615,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         receiver.facing.set(kickoffTeam === 0 ? 1 : -1, 0, 0);
       }
       let supportLane = 0;
+      const ownHalfSign = kickoffTeam === 0 ? -1 : 1;
       for (const mate of teamPlayers) {
         if (mate === taker || mate === receiver) continue;
-        if (Math.hypot(mate.pos.x, mate.pos.z) < 5.0) {
+        if (Math.hypot(mate.pos.x, mate.pos.z) < 5.2 || mate.pos.x * ownHalfSign < 1.2) {
           const side = supportLane % 2 === 0 ? 1 : -1;
-          mate.pos.set((kickoffTeam === 0 ? 1 : -1) * (5.3 + Math.floor(supportLane / 2) * 1.6), 0, side * (3.0 + Math.floor(supportLane / 2) * 1.2));
+          mate.pos.set(ownHalfSign * (5.6 + Math.floor(supportLane / 2) * 2.2), 0, side * (4.2 + Math.floor(supportLane / 2) * 1.8));
           supportLane++;
         }
+        // Strictly keep every kickoff-team teammate inside their own half.
+        mate.pos.x = kickoffTeam === 0 ? Math.min(-1.2, mate.pos.x) : Math.max(1.2, mate.pos.x);
       }
       for (const opponent of players) {
         if (opponent.teamId === kickoffTeam) continue;
-        const outside = moveKickoffOpponentOutsideCircle(opponent.pos.x, opponent.pos.z, kickoffTeam);
+        const outside = moveKickoffOpponentOutsideCircle(opponent.pos.x, opponent.pos.z, kickoffTeam, 5.6);
         opponent.pos.set(outside.x, 0, outside.z);
+        // Strictly enforce opponent's own half as well.
+        opponent.pos.x = kickoffTeam === 0 ? Math.max(1.2, opponent.pos.x) : Math.min(-1.2, opponent.pos.x);
       }
       for (const p of players) {
         p.vel.set(0, 0, 0);
@@ -1980,8 +2666,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       curScore = [0, 0];
       setPenaltyScore([0, 0]);
       setPenaltyTurn(0);
+      setPenaltyShotDirection(null);
       lastGoalTeam = -1;
       lastGoalScorer = null;
+      foulCooldownTimer = 0;
+      handballCooldownTimer = 0;
+      pendingFoulRestart = null;
       currentHalf = 1;
       halfDuration = Math.max(20, Math.round(flagsRef.current.matchDuration / 2));
       curTimeLeft = flagsRef.current.matchDuration;
@@ -2032,15 +2722,26 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       flat.normalize();
 
       let autoCurve = curveAmount;
-      if (useGoalAssist) {
-        const goalX = kicker.teamId === 0 ? PITCH_HALF_L + 0.3 : -PITCH_HALF_L - 0.3;
-        // Aim gently toward open corner away from opposing keeper
+      if (isShot || useGoalAssist) {
+        const attackDir: 1 | -1 = kicker.teamId === 0 ? 1 : -1;
         const oppKeeper = players.find((p) => p.teamId !== kicker.teamId && p.role === 'KEEPER');
-        const cornerZ = oppKeeper ? (oppKeeper.pos.z > 0 ? -2.75 : 2.75) : 0;
-        const toGoal = _vB.set(goalX - ball.pos.x, 0, cornerZ - ball.pos.z).normalize();
-        if (flat.dot(toGoal) > Math.cos((32 * Math.PI) / 180)) {
-          flat.lerp(toGoal, 0.48).normalize();
-        }
+        const keeperZ = oppKeeper ? oppKeeper.pos.z : 0;
+        const spread = isShot ? (Math.random() * 2 - 1) * 0.85 : 0;
+        // Every shot automatically targets the opponent's goal frame (open corner or aimed side)
+        // with subtle realistic variance — never spraying off sideways or backward!
+        const sought = computeGoalSeekingShotDirection({
+          ballX: ball.pos.x,
+          ballZ: ball.pos.z,
+          attackDir,
+          pitchHalfLength: PITCH_HALF_L,
+          goalHalfWidth: GOAL_HALF_W,
+          keeperZ,
+          userAimX: dir.x,
+          userAimZ: dir.z,
+          spread,
+        });
+        flat.set(sought.x, 0, sought.z);
+        kicker.facing.set(flat.x, 0, flat.z);
         // Derive subtle authentic Magnus bend from kicker lateral movement across the ball
         if (Math.abs(autoCurve) < 0.1) {
           const lateral = -flat.z * kicker.vel.x + flat.x * kicker.vel.z;
@@ -2052,6 +2753,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       ball.owner = null;
       ball.lastOwner = kicker;
       ball.lastTeamTouch = kicker.teamId;
+      ball.lastTouchWasHeader = false;
       ball.lockTimer = 0.28;
       ball.vel.set(flat.x * clamped, lift, flat.z * clamped);
 
@@ -2090,8 +2792,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       } else if (isShot) {
         emitCommentary('shot', kicker.kidName);
       }
-      if (isShot && kicker.teamId === 0) {
-        matchStats.shots++;
+      if (isShot) {
+        lastShotTimer = 4.2;
+        if (kicker.teamId === 0) matchStats.shots++;
       }
       if (kicker.rigged) {
         playRiggedAnim(kicker.rigged, isShot ? 'kickR' : 'kickL', isShot ? 1.48 : 1.6, 0.08);
@@ -2146,29 +2849,38 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (ball.pos.y < 1.05 || ball.pos.y > 3.15) return false;
       if (Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z) > 2.35) return false;
 
-      p.headJumpTimer = 0.42;
-      p.aiKickCd = 0.45;
+      p.headJumpTimer = 0.44;
+      p.aiKickCd = 1.25;
       ball.lastOwner = p;
       ball.lastTeamTouch = p.teamId;
-      ball.lockTimer = 0.28;
+      ball.lastTouchWasHeader = true;
+      ball.lockTimer = 0.36;
       ball.knuckleTimer = 0;
 
       if (mode === 'shot') {
-        const goalX = p.teamId === 0 ? PITCH_HALF_L + 0.3 : -PITCH_HALF_L - 0.3;
+        const attackDir: 1 | -1 = p.teamId === 0 ? 1 : -1;
         const oppKeeper = players.find((pl) => pl.teamId !== p.teamId && pl.role === 'KEEPER');
-        const targetZ = oppKeeper ? (oppKeeper.pos.z > 0 ? -2.7 : 2.7) : 0;
-        const dir = _vA.set(goalX - ball.pos.x, 0, targetZ - ball.pos.z).normalize();
+        const sought = computeGoalSeekingShotDirection({
+          ballX: ball.pos.x,
+          ballZ: ball.pos.z,
+          attackDir,
+          pitchHalfLength: PITCH_HALF_L,
+          goalHalfWidth: GOAL_HALF_W,
+          keeperZ: oppKeeper ? oppKeeper.pos.z : 0,
+          userAimX: aimX ?? 0,
+          userAimZ: aimZ ?? 0,
+          spread: (Math.random() * 2 - 1) * 0.75,
+        });
+        p.facing.set(sought.x, 0, sought.z);
         const incomingBonus = Math.min(4.5, ball.vel.length() * 0.25);
-        const spd = THREE.MathUtils.clamp(16.5 + incomingBonus, 16.5, 23.0);
-        // Classic bouncing downward header!
-        ball.vel.set(dir.x * spd, -1.1, dir.z * spd);
-        ball.spin.set(-dir.z * 6.5, 0, dir.x * 6.5);
-        if (p.teamId === 0) {
-          matchStats.shots++;
-          showActionToast('SUNDULAN!', '#FFE066', 0.95);
-        }
+        const spd = THREE.MathUtils.clamp(16.8 + incomingBonus, 16.8, 23.5);
+        // Classic bouncing downward header aimed cleanly toward the goal mouth!
+        ball.vel.set(sought.x * spd, -1.05, sought.z * spd);
+        ball.spin.set(-sought.z * 6.5, 0, sought.x * 6.5);
+        if (p.teamId === 0) matchStats.shots++;
+        showActionToast('SUNDULAN!', '#FFE066', 0.9);
         spawnDust(p.pos.x, 0.05, p.pos.z, 3);
-        trauma = Math.min(1, trauma + 0.24);
+        trauma = Math.min(1, trauma + 0.22);
         tarkamAudio.playKick(0.55);
         emitCommentary('header', p.kidName);
       } else {
@@ -2184,6 +2896,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         let mateTargetX = 0;
         let mateTargetZ = 0;
         let bestSc = -Infinity;
+        // 360-degree teammate header search: delivers downward to feet to prevent header ping-pong!
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
           const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.28, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
@@ -2191,19 +2904,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const dx = leadX - p.pos.x;
           const dz = leadZ - p.pos.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 2.2 || dist > 20) continue;
+          if (dist < 2.5 || dist > 26) continue;
           const align = (dx * dxA + dz * dzA) / dist;
-          // Header passes use the same directional discipline as ground passes.
-          if (!isPassTargetInAimCone(align)) continue;
           let minOppDist = 12;
           for (const opp of players) {
             if (opp.teamId === p.teamId) continue;
             const od = Math.hypot(opp.pos.x - leadX, opp.pos.z - leadZ);
             if (od < minOppDist) minOppDist = od;
           }
-          if (minOppDist < 1.8) continue;
+          if (minOppDist < 1.2) continue;
           const lanePenalty = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, leadX, leadZ) ? 0.85 : 0;
-          const score = align * 2.2 + Math.min(7, minOppDist) * 0.22 - dist * 0.035 - lanePenalty;
+          const coneBonus = isPassTargetInAimCone(align) ? 1.35 : 0;
+          const score = align * 1.6 + coneBonus + Math.min(7, minOppDist) * 0.25 - dist * 0.03 - lanePenalty;
           if (score > bestSc) {
             bestSc = score;
             mate = m;
@@ -2212,28 +2924,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           }
         }
         if (mate) {
-          // Send the ball toward the same predicted lead point used to select the
-          // receiver, not their old position at the instant of the header.
           const dir = _vA.set(mateTargetX - ball.pos.x, 0, mateTargetZ - ball.pos.z);
           const d = dir.length();
           dir.normalize();
-          const spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.0, 16.5);
-          ball.vel.set(dir.x * spd, 1.4, dir.z * spd);
+          p.facing.set(dir.x, 0, dir.z);
+          const spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.5, 16.5);
+          // Aim downward toward teammate's feet/chest — never looping back into another header chain!
+          ball.vel.set(dir.x * spd, 0.35, dir.z * spd);
           ball.passer = p;
           passRecvTarget = mate;
-          passRecvTimer = Math.max(1.0, d / spd + 0.65);
-
+          passRecvTimer = Math.max(1.2, d / spd + 0.75);
         } else {
-          ball.vel.set(dxA * 10.5, 1.6, dzA * 10.5);
+          const clearDir = p.teamId === 0 ? 1 : -1;
+          ball.vel.set(clearDir * 11.5, 1.4, dzA * 3.0);
         }
-        if (p.teamId === 0) showActionToast('SUNDULAN!', '#74E3B0', 0.8);
+        showActionToast('SUNDUL!', '#74E3B0', 0.8);
         tarkamAudio.playPass();
         emitCommentary('header', p.kidName);
       }
       return true;
     };
 
-    // Utility-based AI passing lane evaluator (inspired by open-clutch-xi & fifacher)
+    // Utility-based AI passing lane evaluator (prioritizes open teammates waving for the ball & safe recycles)
     const findOpenPassTarget = (p: PlayerEntity): PlayerEntity | null => {
       const attackDir = p.teamId === 0 ? 1 : -1;
       let best: PlayerEntity | null = null;
@@ -2241,15 +2953,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Evaluate where a moving teammate is likely to arrive, not only their current feet.
-        const leadT = 0.32;
+        const leadT = 0.34;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
         const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
         const dx = targetX - p.pos.x;
         const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 3.8 || dist > 23.5) continue;
+        if (dist < 3.0 || dist > 26.0) continue;
         const forwardGain = dx * attackDir;
-        if (forwardGain < -1.5) continue;
+        if (forwardGain < -6.5) continue;
         // Measure opponent pressure and passing-lane safety at the predicted arrival point.
         let minOppDist = 12;
         for (const opp of players) {
@@ -2257,62 +2969,97 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const od = Math.hypot(opp.pos.x - targetX, opp.pos.z - targetZ);
           if (od < minOppDist) minOppDist = od;
         }
-        const lanePenalty = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ) ? 1.35 : 0;
-        const score = forwardGain * 0.48 + Math.min(7.5, minOppDist) * 1.05 - dist * 0.28 - lanePenalty;
-        if (score > bestScore && minOppDist > 2.4) {
+        const lanePenalty = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ) ? 1.55 : 0;
+        const callingBonus = m.wantsPass ? 1.65 : 0;
+        const score = forwardGain * 0.42 + Math.min(7.5, minOppDist) * 1.02 + callingBonus - dist * 0.22 - lanePenalty;
+        if (score > bestScore && minOppDist > 1.75) {
           bestScore = score;
           best = m;
         }
       }
-      return bestScore > 2.8 ? best : null;
+      return bestScore > 1.9 ? best : null;
     };
 
-    // Shared pass-target selector (angle cone + lane clearance + distance + keeper penalty)
-    const findBestPassMate = (p: PlayerEntity, dirX: number, dirZ: number, forThrough = false): PlayerEntity | null => {
+    // Shared pass-target selector (angle cone + lane clearance + distance + calling-for-ball bonus)
+    const findBestPassMate = (
+      p: PlayerEntity,
+      dirX: number,
+      dirZ: number,
+      forThrough = false,
+      wideFallback = false
+    ): PlayerEntity | null => {
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
       const attackDir = p.teamId === 0 ? 1 : -1;
-      // Assisted receiver selection must stay close to the user's requested lane.
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
-        // Keepers use their own goal-line tracking AI and cannot honor a field-player receive run.
-        if (m.role === 'KEEPER') continue;
-        // Score the teammate's likely receiving position, not a stale snapshot of their feet.
-        const leadT = forThrough ? 0.38 : 0.3;
+        if (m.role === 'KEEPER' && !wideFallback) continue;
+        const leadT = forThrough ? 0.38 : 0.32;
         const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
         const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
         const dx = targetX - p.pos.x;
         const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < (forThrough ? 2.8 : 2.1) || dist > (forThrough ? 33.0 : 24.0)) continue;
+        if (dist < (forThrough ? 2.6 : 1.9) || dist > (forThrough ? 34.0 : 27.0)) continue;
         const align = (dx * dirX + dz * dirZ) / dist;
-        // Respect the intended pass cone. A teammate outside this cone must not
-        // hijack a deliberate swipe and redirect the ball sideways or backwards.
-        if (!isPassTargetInAimCone(align, forThrough)) continue;
+        const inCone = wideFallback
+          ? isPassTargetInWideFallbackCone(align)
+          : isPassTargetInAimCone(align, forThrough);
+        if (!inCone) continue;
         let minOppDist = 12;
         for (const opp of players) {
           if (opp.teamId === p.teamId) continue;
           const od = Math.hypot(opp.pos.x - targetX, opp.pos.z - targetZ);
           if (od < minOppDist) minOppDist = od;
         }
-        if (minOppDist < (forThrough ? 1.65 : 1.35)) continue;
+        // Only reject teammates literally smothered; tightly marked wall-passes still work with a penalty.
+        if (minOppDist < 0.85) continue;
         const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, targetX, targetZ);
+        const callingBonus = m.wantsPass ? 0.85 : 0;
+        const tightPenalty = minOppDist < 1.5 ? -0.9 : 0;
+        const keeperPenalty = m.role === 'KEEPER' ? -1.4 : 0;
         if (forThrough) {
           const forwardBonus = dx * attackDir > 0.4 ? 1.85 : -0.95;
-          const coneBonus = 0.9;
-          const openPenalty = laneBlocked ? -0.45 : 0.35;
-          const pressureBonus = Math.min(6, minOppDist) * 0.12;
-          const sc = align * 2.4 + forwardBonus + coneBonus + openPenalty + pressureBonus - dist / 34;
+          const openPenalty = laneBlocked ? -0.45 : 0.4;
+          const pressureBonus = Math.min(6, minOppDist) * 0.14;
+          const sc = align * 2.4 + forwardBonus + 0.9 + openPenalty + pressureBonus + callingBonus + tightPenalty - dist / 34;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
           }
         } else {
-          const blockedPenalty = laneBlocked ? -0.85 : 0.42;
-          const coneBonus = 1.15;
-          const distBonus = dist >= 3.8 && dist <= 18.5 ? 0.55 : -dist / 36;
-          const pressureBonus = Math.min(6, minOppDist) * 0.1;
-          const sc = align * 3.15 + coneBonus + blockedPenalty + distBonus + pressureBonus;
+          const blockedPenalty = laneBlocked ? -0.9 : 0.48;
+          const distBonus = dist >= 3.2 && dist <= 20.0 ? 0.6 : -dist / 36;
+          const pressureBonus = Math.min(6, minOppDist) * 0.12;
+          const sc = align * 3.05 + 1.15 + blockedPenalty + distBonus + pressureBonus + callingBonus + tightPenalty + keeperPenalty;
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestMate = m;
+          }
+        }
+      }
+      if (!bestMate && wideFallback) {
+        // 360-degree smart team-mate fallback: even if facing away/sideways,
+        // find the safest open teammate on the field rather than refusing or kicking blind!
+        for (const m of players) {
+          if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
+          const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.25, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.25, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const dx = leadX - p.pos.x;
+          const dz = leadZ - p.pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.8 || dist > 38.0) continue;
+          const align = (dx * dirX + dz * dirZ) / dist;
+          let minOppDist = 12;
+          for (const opp of players) {
+            if (opp.teamId === p.teamId) continue;
+            const od = Math.hypot(opp.pos.x - leadX, opp.pos.z - leadZ);
+            if (od < minOppDist) minOppDist = od;
+          }
+          const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, leadX, leadZ);
+          const fwdBonus = dx * attackDir > 0 ? 0.5 : -0.25;
+          const keeperPenalty = m.role === 'KEEPER' ? -1.8 : 0;
+          const sc = align * 1.1 + fwdBonus + Math.min(6, minOppDist) * 0.24 - (laneBlocked ? 0.9 : 0) - dist / 42 + keeperPenalty;
           if (sc > bestScore) {
             bestScore = sc;
             bestMate = m;
@@ -2385,20 +3132,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const bestMate = sendOutForThrowIn
           ? null
           : hasAim
-            ? findBestPassMate(p, dirX, dirZ, false)
-            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false));
+            ? (findBestPassMate(p, dirX, dirZ, false, false) ?? findBestPassMate(p, dirX, dirZ, false, true))
+            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false, false) ?? findBestPassMate(p, dirX, dirZ, false, true));
         // A new kick replaces any previous receiver commitment, including open-space passes.
+        if (!bestMate && !sendOutForThrowIn) {
+          // Do NOT blindly kick the ball away at slow speed when no teammate is open!
+          // Keep possession safely under control and alert the player.
+          if (p.teamId === 0) {
+            showActionToast('TAK ADA TEMAN', '#F2C14E', 0.7);
+          }
+          p.aiKickCd = Math.max(p.aiKickCd, 0.25);
+          return;
+        }
         passRecvTarget = null;
         passRecvTimer = 0;
         if (bestMate) {
           const rawDist = Math.hypot(bestMate.pos.x - ball.pos.x, bestMate.pos.z - ball.pos.z);
           const blocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, bestMate.pos.x, bestMate.pos.z);
-          const loftPass = !forceLow && (forceLob || rawDist > 20.5 || blocked);
-          // Pass power is calibrated for the actual ground-friction and air-drag integrator.
-          // Keep ordinary passes low; use a controlled loft only for long or blocked lanes.
-          const groundV0 = getGroundPassSpeed(rawDist);
-          const passSpd = loftPass ? THREE.MathUtils.clamp(8.2 + rawDist * 0.92, 15.0, 30.5) : groundV0;
-          const avgSpd = passSpd * (loftPass ? 0.78 : 0.72);
+          const loftPass = !forceLow && (forceLob || rawDist > 21.0 || blocked);
+          // Calibrated crisp pace so team passes snap cleanly into stride.
+          const groundV0 = THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
+          const passSpd = loftPass ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5) : groundV0;
+          const avgSpd = passSpd * (loftPass ? 0.78 : 0.74);
           const flightT = loftPass
             ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, avgSpd), 0.18, 1.25)
             : getGroundPassFlightTime(
@@ -2408,13 +3163,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (bestMate.pos.z - ball.pos.z) / Math.max(0.1, rawDist)
               );
           // Lead the receiver farther when they are already moving into space.
-          // This targets the teammate's likely arrival point rather than their current feet.
-          const leadFactor = loftPass ? 0.52 : 0.46;
+          const leadFactor = loftPass ? 0.56 : 0.48;
           const leadTime = flightT * leadFactor;
           const receiverLeadX = bestMate.vel.x * leadTime;
           const receiverLeadZ = bestMate.vel.z * leadTime;
           const receiverLeadLen = Math.hypot(receiverLeadX, receiverLeadZ);
-          const leadScale = receiverLeadLen > 4.2 ? 4.2 / receiverLeadLen : 1;
+          const leadScale = receiverLeadLen > 4.4 ? 4.4 / receiverLeadLen : 1;
           const leadX = THREE.MathUtils.clamp(
             bestMate.pos.x + receiverLeadX * leadScale,
             -PITCH_HALF_L + 1.0,
@@ -2432,18 +3186,20 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           const targetDist = Math.max(0.1, dist);
           const tunedPassSpd = loftPass
-            ? THREE.MathUtils.clamp(8.2 + targetDist * 0.92, 15.0, 30.5)
-            : getGroundPassSpeed(targetDist);
+            ? THREE.MathUtils.clamp(8.6 + targetDist * 0.94, 15.2, 30.5)
+            : THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
           const tunedFlightT = loftPass
             ? THREE.MathUtils.clamp(targetDist / Math.max(7.0, tunedPassSpd * 0.78), 0.18, 1.25)
             : getGroundPassFlightTime(targetDist, tunedPassSpd, toMate.x, toMate.z);
-          const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.12;
+          const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.1;
+          // Turn passer smoothly toward the chosen teammate so even off-facing passes look crisp!
+          p.facing.set(toMate.x, 0, toMate.z);
           kickBall(toMate, tunedPassSpd, lift, p, false, false);
           spawnThroughRing(leadX, leadZ);
           ball.passer = p;
-          p.aiKickCd = Math.max(p.aiKickCd, 0.72);
+          p.aiKickCd = Math.max(p.aiKickCd, 0.58);
           passRecvTarget = bestMate;
-          passRecvTimer = Math.max(1.7, tunedFlightT + 1.15);
+          passRecvTimer = Math.max(1.85, tunedFlightT + 1.25);
           if (oneTwo) {
             p.oneTwoReturnAnchor.copy(p.homeAnchor);
             p.homeAnchor.set(
@@ -2451,15 +3207,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               0,
               THREE.MathUtils.clamp(p.pos.z + (p.pos.z >= 0 ? -2.8 : 2.8), -PITCH_HALF_W + 1.5, PITCH_HALF_W - 1.5)
             );
-            p.oneTwoRunTimer = 1.8;
+            p.oneTwoRunTimer = 1.9;
           }
           if (p.teamId === 0) {
             matchStats.passes++;
           }
         } else {
-          // Give an intentional touchline clearance enough pace to cross the
-          // whole ball beyond the line and award the opponent a throw-in.
-          kickBall(_vA.set(dirX, 0, dirZ), sendOutForThrowIn ? 18.0 : 12.2, 0.18, p, false, false);
+          // Deliberate touchline clearance out of bounds.
+          kickBall(_vA.set(dirX, 0, dirZ), 18.5, 0.18, p, false, false);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.55);
         }
@@ -2586,6 +3341,26 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (winner.teamId === 0) {
         matchStats.tackles++;
         if (!winner.isControlled) assignControlled(winner);
+      } else if (loser?.teamId === 0) {
+        const nextId = findNearestTurnoverDefenderId(
+          players.map((pl) => ({
+            id: pl.id,
+            teamId: pl.teamId,
+            role: pl.role,
+            x: pl.pos.x,
+            z: pl.pos.z,
+            stunTimer: pl.stunTimer,
+            slideTimer: pl.slideTimer,
+          })),
+          0,
+          winner.pos.x,
+          winner.pos.z,
+          -PITCH_HALF_L
+        );
+        if (nextId !== null && players[nextId] && !players[nextId].isControlled) {
+          assignControlled(players[nextId]);
+          switchGraceTimer = 0.22;
+        }
       }
     };
 
@@ -2771,7 +3546,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     const updateLabelSprite = (p: PlayerEntity) => {
-      const show = flagsRef.current.showAiLabels && curPhase !== 'MENU';
+      const inReplay = curPhase === 'REPLAY';
+      const showReplayTag = inReplay && (p === lastGoalScorer || p === ball.owner || (p.role === 'KEEPER' && p.gkDiveTimer > 0));
+      const show = flagsRef.current.showAiLabels && curPhase !== 'MENU' && (!inReplay || showReplayTag);
       p.labelSprite.visible = show;
       if (!show) return;
       const key = `${p.aiState}_${p.isControlled}_${p.kidName}`;
@@ -2783,16 +3560,137 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       updateLabelSpriteInPlace(p.labelSprite, cfg.text, cfg.bg, cfg.fg);
     };
 
+    const clampPlayerPosition = (p: PlayerEntity) => {
+      const inGoalMouthZ = Math.abs(p.pos.z) < GOAL_HALF_W - 0.25;
+      // Allow players/keepers to step naturally across sidelines and endlines so
+      // throw-ins, corners, and goal kicks trigger organically instead of hitting an invisible wall.
+      const maxDepthX = inGoalMouthZ ? PITCH_HALF_L + 1.35 : PITCH_HALF_L + 1.2;
+      p.pos.x = THREE.MathUtils.clamp(p.pos.x, -maxDepthX, maxDepthX);
+      if (Math.abs(p.pos.x) > PITCH_HALF_L - 0.15 && inGoalMouthZ) {
+        // Keep players inside the goal net side walls once inside the goal mouth.
+        p.pos.z = THREE.MathUtils.clamp(p.pos.z, -GOAL_HALF_W + 0.25, GOAL_HALF_W - 0.25);
+      } else {
+        p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.8, PITCH_HALF_W + 2.8);
+      }
+    };
+
+    const awardGoal = (scoringTeam: 0 | 1, creditedPlayer: PlayerEntity | null) => {
+      if (ball.goalGuard || curPhase !== 'PLAYING') return;
+      ball.goalGuard = true;
+      ball.owner = null;
+      lastShotTimer = 0;
+      lastGoalTeam = scoringTeam;
+      const isOwnGoal = creditedPlayer !== null && creditedPlayer.teamId !== scoringTeam;
+      lastGoalIsOwnGoal = isOwnGoal;
+      const ownGoalPlayer = isOwnGoal ? creditedPlayer : null;
+      lastGoalScorer = !isOwnGoal && creditedPlayer?.teamId === scoringTeam ? creditedPlayer : null;
+      if (scoringTeam === 1) goalShake0 = 1.0;
+      else goalShake1 = 1.0;
+      curScore = scoringTeam === 1 ? [curScore[0], curScore[1] + 1] : [curScore[0] + 1, curScore[1]];
+      setScore([curScore[0], curScore[1]]);
+      const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+      const scorer = ownGoalPlayer
+        ? `${ownGoalPlayer.kidName} #${ownGoalPlayer.number} (Gol Bunuh Diri)`
+        : lastGoalScorer
+          ? `${lastGoalScorer.kidName} #${lastGoalScorer.number}`
+          : activeNames[scoringTeam];
+      matchStats.lastScorer = scorer;
+      actionToastTimer = 0;
+      if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
+      clearPendingActions();
+      spawnGoalConfetti(scoringTeam === 1 ? -PITCH_HALF_L : PITCH_HALF_L, 1.35, ball.pos.z);
+
+      // Select varied celebration choreography & target spot for this goal
+      celebrationElapsed = 0;
+      celebrationDustCd = 0;
+      celebrationTauntOpp = null;
+      shirtBallMesh.visible = false;
+      const anchorScorer = lastGoalScorer
+        ?? players.find((m) => m.teamId === scoringTeam && m.role === 'STRIKER')
+        ?? players.find((m) => m.teamId === scoringTeam)
+        ?? null;
+      if (isOwnGoal) {
+        activeCelebrationKind = 'team_huddle';
+        celebrationDuration = 2.0;
+      } else {
+        activeCelebrationKind = pickGoalCelebration(anchorScorer?.kidName ?? scorer, goalCelebrationCount++);
+        celebrationDuration = 2.95;
+        const attDir = scoringTeam === 0 ? 1 : -1;
+        if (activeCelebrationKind === 'corner_slide_huddle') {
+          const cornerSide = ball.pos.z >= 0 ? 1 : -1;
+          celebrationTarget.set(attDir * (PITCH_HALF_L - 2.0), 0, cornerSide * (PITCH_HALF_W - 2.0));
+        } else if (activeCelebrationKind === 'sui_jump') {
+          const openSide = ball.pos.z >= 0 ? 1 : -1;
+          celebrationTarget.set(
+            THREE.MathUtils.clamp(attDir * (PITCH_HALF_L - 6.5), -PITCH_HALF_L + 4, PITCH_HALF_L - 4),
+            0,
+            THREE.MathUtils.clamp(openSide * 7.2, -PITCH_HALF_W + 3, PITCH_HALF_W - 3)
+          );
+        } else if (activeCelebrationKind === 'ball_under_shirt') {
+          // Run straight toward the ball inside the net first!
+          celebrationTarget.set(ball.pos.x, 0, ball.pos.z);
+        } else if (activeCelebrationKind === 'taunt_opponent') {
+          // Find the nearest opposing outfield player to playfully tease
+          let bestOpp: PlayerEntity | null = null;
+          let bestD = Infinity;
+          for (const opp of players) {
+            if (opp.teamId === scoringTeam) continue;
+            const d = anchorScorer ? opp.pos.distanceTo(anchorScorer.pos) : opp.pos.distanceTo(ball.pos);
+            if (d < bestD) {
+              bestD = d;
+              bestOpp = opp;
+            }
+          }
+          celebrationTauntOpp = bestOpp;
+          if (bestOpp) celebrationTarget.set(bestOpp.pos.x, 0, bestOpp.pos.z);
+        }
+      }
+
+      curPhase = 'GOAL';
+      stateTimer = celebrationDuration;
+      setPhase('GOAL');
+      setBannerText(`GOL! ${activeNames[scoringTeam]}`);
+      setBannerSub(
+        ownGoalPlayer
+          ? `GOL BUNUH DIRI · ${ownGoalPlayer.kidName}`
+          : `${scorer} · ${GOAL_CELEBRATION_LABELS[activeCelebrationKind]}`
+      );
+      trauma = 0.85;
+      fovKick = 5.2;
+      tarkamAudio.playGoalCheer();
+      emitCommentary('goal', lastGoalScorer?.kidName ?? scorer);
+    };
+
     const triggerOutRestart = (
       outKind: OutEventKind,
       title: string,
       sub: string,
       rx: number,
       rz: number,
-      team: 0 | 1
+      team: 0 | 1,
+      skipReplay = false
     ) => {
+      if ((outKind === 'FREE_KICK' || outKind === 'PENALTY') && !skipReplay && replayFrames.length >= 10) {
+        foulCooldownTimer = 12.0;
+        lastShotTimer = 0;
+        pendingFoulRestart = { outKind, title, sub, rx, rz, team };
+        tarkamAudio.playWhistle(false);
+        emitCommentary('foul');
+        if (startReplay('FOUL', 'FOUL_RESTART')) return;
+        pendingFoulRestart = null;
+      }
+      if ((outKind === 'GOAL_KICK' || outKind === 'CORNER') && lastShotTimer > 0 && !skipReplay && replayFrames.length >= 10) {
+        lastShotTimer = 0;
+        pendingFoulRestart = { outKind, title, sub, rx, rz, team };
+        tarkamAudio.playWhistle(false);
+        if (startReplay('MISS', 'OUT_RESTART')) return;
+        pendingFoulRestart = null;
+      }
+      if (outKind === 'FREE_KICK' || outKind === 'PENALTY') {
+        foulCooldownTimer = 12.0;
+      }
+      lastShotTimer = 0;
       curPhase = 'OUT_EVENT';
-      if (outKind === 'FREE_KICK' || outKind === 'PENALTY') startReplay('FOUL');
       restartContactGraceTimer = 0;
       possessionChallengeProgress.clear();
       passRecvTarget = null;
@@ -2918,7 +3816,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           defender.pos.set(point.x, 0, point.z);
           defender.facing.set(spot.x - point.x, 0, spot.z - point.z).normalize();
         });
-        const supportMates = teamPlayers.filter((p) => p !== taker && p !== receiver);
+        const attackingKeeper = teamPlayers.find((p) => p.role === 'KEEPER');
+        if (attackingKeeper) {
+          const ownGoalX = team === 0 ? -PITCH_HALF_L + 1.15 : PITCH_HALF_L - 1.15;
+          attackingKeeper.pos.set(ownGoalX, 0, 0);
+          attackingKeeper.facing.set(team === 0 ? 1 : -1, 0, 0);
+        }
+        const supportMates = teamPlayers.filter((p) => p !== taker && p !== receiver && p.role !== 'KEEPER');
         supportMates.forEach((mate, index) => {
           const point = getFreeKickSupportPosition(spot, goalDirection, index, PITCH_HALF_L, PITCH_HALF_W);
           mate.pos.set(point.x, 0, point.z);
@@ -2937,7 +3841,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           defendingKeeper.pos.set(attackDir * (PITCH_HALF_L - 0.8), 0, 0);
           defendingKeeper.facing.set(-attackDir, 0, 0);
         }
-        const attackingSupport = teamPlayers.filter((p) => p !== taker && p !== receiver);
+        const attackingKeeper = teamPlayers.find((p) => p.role === 'KEEPER');
+        if (attackingKeeper) {
+          attackingKeeper.pos.set(-attackDir * (PITCH_HALF_L - 1.15), 0, 0);
+          attackingKeeper.facing.set(attackDir, 0, 0);
+        }
+        const attackingSupport = teamPlayers.filter((p) => p !== taker && p !== receiver && p.role !== 'KEEPER');
         attackingSupport.forEach((mate, index) => {
           const lane = index % 2 === 0 ? -1 : 1;
           const point = { x: spot.x - attackDir * 10.4, z: lane * (3.0 + Math.floor(index / 2) * 3.2) };
@@ -2953,12 +3862,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         });
       } else if (outKind === 'CORNER') {
         const sideZ: -1 | 1 = rz < 0 ? -1 : 1;
+        const cornerAttackers = teamPlayers.filter((p) => p !== taker && p !== receiver && p.role !== 'KEEPER');
         const setup = getCornerRestartSetup(
           team,
           sideZ,
           PITCH_HALF_L,
           PITCH_HALF_W,
-          Math.max(0, teamPlayers.length - 2),
+          cornerAttackers.length,
           players.filter((p) => p.teamId !== team && p.role !== 'KEEPER').length,
         );
         taker.pos.set(setup.taker.x, 0, setup.taker.z);
@@ -2967,8 +3877,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         receiver.pos.set(setup.receiver.x, 0, setup.receiver.z);
         receiver.facing.set(taker.pos.x - receiver.pos.x, 0, taker.pos.z - receiver.pos.z).normalize();
 
-        const support = teamPlayers.filter((p) => p !== taker && p !== receiver);
-        support.forEach((mate, index) => {
+        const attackingKeeper = teamPlayers.find((p) => p.role === 'KEEPER');
+        if (attackingKeeper) {
+          attackingKeeper.pos.set(team === 0 ? -PITCH_HALF_L + 1.15 : PITCH_HALF_L - 1.15, 0, 0);
+          attackingKeeper.facing.set(team === 0 ? 1 : -1, 0, 0);
+        }
+        cornerAttackers.forEach((mate, index) => {
           const point = setup.attackingSupport[index];
           if (!point) return;
           mate.pos.set(point.x, 0, point.z);
@@ -2999,6 +3913,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       for (const pl of players) {
         pl.vel.set(0, 0, 0);
         pl.knockback.set(0, 0, 0);
+        pl.airY = 0;
+        pl.airVy = 0;
         pl.homeAnchor.copy(pl.pos);
         pl.aiState = pl.role === 'KEEPER' ? 'GK_TRACK' : 'WAIT_RESTART';
       }
@@ -3015,17 +3931,26 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         inputRef.current.teamHasBall = true;
         applyPossessionUi(true, true);
       }
-      outEvent = { kind: outKind, x: rx, z: rz, team, taker, receiver, windup: 1.25, released: false };
-      stateTimer = 1.25;
+      // Tactical set-piece pause so user can pick kicker, aim direction, and inspect team shape!
+      const windupSec = team === 0
+        ? outKind === 'FREE_KICK'
+          ? 14.0
+          : outKind === 'CORNER' || outKind === 'PENALTY'
+            ? 12.0
+            : 8.0
+        : outKind === 'THROW_IN' || outKind === 'GOAL_KICK'
+          ? 1.6
+          : 2.2;
+      outEvent = { kind: outKind, x: rx, z: rz, team, taker, receiver, windup: windupSec, maxWindup: windupSec, released: false };
+      lastOutBannerSec = Math.ceil(windupSec);
+      stateTimer = windupSec;
       setPhase('OUT_EVENT');
       setBannerText(title);
-      const who = `${taker.kidName} #${taker.number} → ${receiver.kidName} #${receiver.number}`;
+      const who = `${taker.kidName} #${taker.number}`;
       setBannerSub(
-        outKind === 'PENALTY' && team === 0
-          ? `Penalti · ${taker.kidName} #${taker.number} · Tahan TEMBAK untuk menendang`
-          : outKind === 'THROW_IN' && team === 0
-            ? `${who} · Tekan OPER`
-            : outKind === 'THROW_IN' ? who : sub
+        team === 0
+          ? `${who} · Geser arah · Q/GANTI penendang · OPER/TEMBAK (${Math.ceil(windupSec)}d)`
+          : outKind === 'THROW_IN' ? `${who} → ${receiver.kidName} #${receiver.number}` : sub
       );
       tarkamAudio.playWhistle(false);
       emitCommentary(
@@ -3060,7 +3985,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         skyUniforms.uSunColor.value.setHex(progress < 0.6 ? 0xffe29c : 0xff9b54);
         if (scene.fog instanceof THREE.FogExp2) {
           scene.fog.color.copy(skyWorking);
-          scene.fog.density = 0.0052 + progress * 0.0028;
+          scene.fog.density = 0.0022 + progress * 0.0022;
         }
         sunLight.color.copy(sunSoreColor).lerp(sunMaghribEnd, progress);
         sunLight.intensity = 2.7 - progress * 0.72;
@@ -3068,7 +3993,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         hemiLight.color.copy(hemiSkySore).lerp(hemiSkyDusk, progress);
         hemiLight.groundColor.setHex(0x634f36);
         warung.lanternGlow.color.setHex(progress > 0.35 ? 0xffe8a3 : 0xdcb46c);
+        skyUniforms.uCloudTint.value.setHex(progress < 0.5 ? 0xffe4be : 0xffaa88);
         stringLightsL.bulbMat.color.setHex(progress > 0.25 ? 0xffeb9c : 0xc9b48a);
+        stringLightsM.bulbMat.color.setHex(progress > 0.25 ? 0xffeb9c : 0xc9b48a);
         stringLightsR.bulbMat.color.setHex(progress > 0.25 ? 0xffeb9c : 0xc9b48a);
         moteMat.opacity = 0.45;
         return;
@@ -3076,43 +4003,47 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (appliedTimeOfDay === mode) return;
       appliedTimeOfDay = mode;
       if (mode === 'siang') {
-        skyUniforms.uTopColor.value.setHex(0x3a82c9);
-        skyUniforms.uMidColor.value.setHex(0x88c2ed);
-        skyUniforms.uBottomColor.value.setHex(0xd4eaf8);
+        skyUniforms.uTopColor.value.setHex(0x2878d0);
+        skyUniforms.uMidColor.value.setHex(0x7ac0f2);
+        skyUniforms.uBottomColor.value.setHex(0xd8eeff);
         skyUniforms.uSunDir.value.set(0.35, 0.68, -0.58).normalize();
         skyUniforms.uSunColor.value.setHex(0xfffbe8);
+        skyUniforms.uCloudTint.value.setHex(0xffffff);
         if (scene.fog instanceof THREE.FogExp2) {
           scene.fog.color.setHex(0xbcdaf0);
-          scene.fog.density = 0.0036;
+          scene.fog.density = 0.0014;
         }
         sunLight.color.setHex(0xfff8e6);
-        sunLight.intensity = 2.8;
-        sunLight.position.set(16, 36, 18);
+        sunLight.intensity = 2.85;
+        sunLight.position.set(16, 38, 18);
         hemiLight.color.setHex(0xd8eeff);
         hemiLight.groundColor.setHex(0x667048);
         warung.lanternGlow.color.setHex(0x887050);
         stringLightsL.bulbMat.color.setHex(0x9a9285);
+        stringLightsM.bulbMat.color.setHex(0x9a9285);
         stringLightsR.bulbMat.color.setHex(0x9a9285);
         moteMat.opacity = 0.16;
       } else {
-        skyUniforms.uTopColor.value.setHex(0x4a7fb5);
-        skyUniforms.uMidColor.value.setHex(0xdfb282);
-        skyUniforms.uBottomColor.value.setHex(0xf8d49f);
-        skyUniforms.uSunDir.value.set(-0.62, 0.3, -0.72).normalize();
-        skyUniforms.uSunColor.value.setHex(0xffe6b2);
+        skyUniforms.uTopColor.value.setHex(0x2c68ad);
+        skyUniforms.uMidColor.value.setHex(0xea9f65);
+        skyUniforms.uBottomColor.value.setHex(0xfbd498);
+        skyUniforms.uSunDir.value.set(-0.62, 0.28, -0.72).normalize();
+        skyUniforms.uSunColor.value.setHex(0xffeeb8);
+        skyUniforms.uCloudTint.value.setHex(0xfff2dc);
         if (scene.fog instanceof THREE.FogExp2) {
           scene.fog.color.setHex(0xe5be8f);
-          scene.fog.density = 0.0048;
+          scene.fog.density = 0.0020;
         }
         sunLight.color.setHex(0xffe2b4);
-        sunLight.intensity = 2.68;
-        sunLight.position.set(-22, 26, 18);
-        hemiLight.color.setHex(0xc8e0f5);
+        sunLight.intensity = 2.75;
+        sunLight.position.set(-28, 28, 22);
+        hemiLight.color.setHex(0xcce4fa);
         hemiLight.groundColor.setHex(0x6e5a3b);
         warung.lanternGlow.color.setHex(0xa88a5c);
         stringLightsL.bulbMat.color.setHex(0xd9c28a);
+        stringLightsM.bulbMat.color.setHex(0xd9c28a);
         stringLightsR.bulbMat.color.setHex(0xd9c28a);
-        moteMat.opacity = 0.42;
+        moteMat.opacity = 0.44;
       }
     };
 
@@ -3121,7 +4052,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
     if (!isSoftwareGl) renderer.compile(scene, camera);
 
-    const clock = new THREE.Clock();
+    const timer = new THREE.Timer();
     let frameId = 0;
     let disposed = false;
 
@@ -3145,11 +4076,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     let fastFrameStreak = 0;
     const tick = () => {
       if (disposed) return;
-      const rawDt = Math.min(0.04, clock.getDelta());
+      const nowMs = performance.now();
+      timer.update(nowMs);
+      const rawDt = Math.min(0.04, timer.getDelta());
       // Use measured frame time directly; smoothing the simulation clock
       // made motion lag behind rendered frames after short device stalls.
-      const dt = Math.min(1 / 30, rawDt);
-      const nowMs = performance.now();
+      const frameDt = Math.min(1 / 30, rawDt);
+      const speedScale =
+        curPhase === 'PLAYING' || curPhase === 'KICKOFF' || curPhase === 'GOAL' || curPhase === 'OUT_EVENT'
+          ? flagsRef.current.gameSpeed
+          : 1;
+      const dt = Math.min(0.05, frameDt * speedScale);
       if (perfHud && previousPerfFrameMs > 0) {
         const frameMs = nowMs - previousPerfFrameMs;
         perfFrameCount++;
@@ -3173,7 +4110,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       // simulation timing, and animation quality remain untouched.
       if (previousFrameMs > 0) {
         const frameMs = nowMs - previousFrameMs;
-        if (frameMs > 18) {
+        if (frameMs > 17.5) {
           slowFrameStreak++;
           fastFrameStreak = 0;
         } else if (frameMs < 13.5) {
@@ -3184,7 +4121,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           fastFrameStreak = 0;
         }
 
-        if (slowFrameStreak >= 8 && currentPixelRatio > minPixelRatio) {
+        if (slowFrameStreak >= 6 && currentPixelRatio > minPixelRatio) {
           currentPixelRatio = Math.max(minPixelRatio, currentPixelRatio - 0.1);
           renderer.setPixelRatio(currentPixelRatio);
           slowFrameStreak = 0;
@@ -3220,7 +4157,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         inputRef.current.command = '';
         if (cmd === 'START' || cmd === 'RESTART') {
           startNewMatch();
+        } else if (cmd === 'SKIP_REPLAY') {
+          if (curPhase === 'REPLAY' && replayPlayback) finishReplay();
         } else if (cmd === 'MENU') {
+          replayPlayback = null;
+          pendingFoulRestart = null;
+          setReplayKind(null);
           setPaused(false);
           tarkamCommentator.reset();
           hideCommentary();
@@ -3238,18 +4180,47 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           : Math.min(1, Math.max(0, 1 - curTimeLeft / Math.max(1, flagsRef.current.matchDuration)));
       updateTimeOfDay(progress);
 
-      // Gentle bamboo & coconut frond sway + spectator idle/goal bounce
+      // Gentle bamboo, coconut, corner flag, bunting & sky cloud breeze + expressive spectator cheering!
       breezeTime += dt * 1.2;
+      simTime += dt;
+      skyUniforms.uTime.value = breezeTime;
       for (const bc of bambooClumps) {
-        bc.group.rotation.z = Math.sin(breezeTime + bc.phase) * 0.018;
+        bc.group.rotation.z = Math.sin(breezeTime + bc.phase) * 0.022;
       }
       for (const ct of coconutTrees) {
-        ct.group.rotation.z = Math.sin(breezeTime * 0.9 + ct.phase) * 0.014;
+        ct.group.rotation.z = Math.sin(breezeTime * 0.9 + ct.phase) * 0.016;
       }
-      const cheerSpeed = curPhase === 'GOAL' ? 12.0 : 2.8;
-      const cheerAmp = curPhase === 'GOAL' ? 0.34 : 0.04;
+      for (let i = 0; i < cornerFlagGroups.length; i++) {
+        const cloth = cornerFlagGroups[i].userData.flag as THREE.Group | undefined;
+        if (cloth) {
+          cloth.rotation.y = Math.sin(breezeTime * 4.2 + i * 1.3) * 0.32;
+          cloth.rotation.z = Math.cos(breezeTime * 3.1 + i) * 0.06;
+        }
+      }
+      buntingL.rotation.x = Math.sin(breezeTime * 2.1) * 0.06;
+      buntingM.rotation.x = Math.sin(breezeTime * 2.1 + 1.0) * 0.06;
+      buntingR.rotation.x = Math.sin(breezeTime * 2.1 + 2.0) * 0.06;
+      const cheerSpeed = curPhase === 'GOAL' ? 12.0 : 3.2;
+      const cheerAmp = curPhase === 'GOAL' ? 0.36 : 0.045;
       for (const sp of spectators) {
-        sp.mesh.position.y = sp.baseY + Math.abs(Math.sin(breezeTime * (cheerSpeed * 0.6) + sp.phase)) * cheerAmp;
+        const wave = Math.sin(breezeTime * (cheerSpeed * 0.6) + sp.phase);
+        sp.mesh.position.y = sp.baseY + Math.abs(wave) * cheerAmp;
+        const armL = sp.mesh.userData.armL as THREE.Object3D | undefined;
+        const armR = sp.mesh.userData.armR as THREE.Object3D | undefined;
+        const hasFlag = Boolean(sp.mesh.userData.hasFlag);
+        if (curPhase === 'GOAL') {
+          if (armL) armL.rotation.x = -2.45 + Math.sin(breezeTime * 11 + sp.phase) * 0.35;
+          if (armR) armR.rotation.x = -2.45 - Math.sin(breezeTime * 11 + sp.phase) * 0.35;
+        } else if (hasFlag) {
+          if (armR) {
+            armR.rotation.x = -1.65 + Math.sin(breezeTime * 4.6 + sp.phase) * 0.25;
+            armR.rotation.z = -0.25 + Math.cos(breezeTime * 3.8 + sp.phase) * 0.28;
+          }
+          if (armL) armL.rotation.x = -0.25 + wave * 0.14;
+        } else {
+          if (armL) armL.rotation.x = -0.18 + Math.sin(breezeTime * 2.4 + sp.phase) * 0.18;
+          if (armR) armR.rotation.x = -0.22 - Math.cos(breezeTime * 2.2 + sp.phase) * 0.22;
+        }
       }
 
       goal0.triggerBox.visible = flagsRef.current.showGoalBoxes;
@@ -3265,9 +4236,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         dustCooldown = Math.max(0, dustCooldown - dt);
         trailCooldown = Math.max(0, trailCooldown - dt);
         outGraceTimer = Math.max(0, outGraceTimer - dt);
+        foulCooldownTimer = Math.max(0, foulCooldownTimer - dt);
+        handballCooldownTimer = Math.max(0, handballCooldownTimer - dt);
+        lastShotTimer = Math.max(0, lastShotTimer - dt);
         passBufferTimer = Math.max(0, passBufferTimer - dt);
         switchGraceTimer = Math.max(0, switchGraceTimer - dt);
-        shotBufferTimer = Math.max(0, shotBufferTimer - dt);
+        if (shotBufferTimer > 0) {
+          shotBufferTimer = Math.max(0, shotBufferTimer - dt);
+          if (shotBufferTimer <= 0 && !inputRef.current.charging) {
+            inputRef.current.shotMode = 'normal';
+            inputRef.current.shotAimX = 0;
+            inputRef.current.shotAimZ = 0;
+          }
+        }
         if (throwRecvTimer > 0) {
           throwRecvTimer = Math.max(0, throwRecvTimer - dt);
           if (throwRecvTimer <= 0 || ball.owner) throwRecvTarget = null;
@@ -3302,6 +4283,26 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             setBannerSub('');
             tarkamAudio.playWhistle(false);
             emitCommentary('kickoff');
+            // Mandatory kickoff pass to teammate (never dribble straight from center spot!)
+            const taker = ball.owner;
+            if (taker) {
+              const recv = players
+                .filter((pl) => pl.teamId === taker.teamId && pl !== taker && pl.role !== 'KEEPER')
+                .sort((a, b) => a.pos.distanceTo(taker.pos) - b.pos.distanceTo(taker.pos))[0];
+              if (recv) {
+                const toRecv = _vA.set(recv.pos.x - ball.pos.x, 0, recv.pos.z - ball.pos.z);
+                const d = Math.max(1.5, toRecv.length());
+                toRecv.normalize();
+                taker.facing.set(toRecv.x, 0, toRecv.z);
+                kickBall(toRecv, THREE.MathUtils.clamp(d * 2.1, 7.2, 11.5), 0.08, taker, false, false);
+                ball.passer = taker;
+                passRecvTarget = recv;
+                passRecvTimer = 1.6;
+                taker.aiKickCd = 0.6;
+                tarkamAudio.playPass();
+                if (taker.teamId === 0) assignControlled(recv);
+              }
+            }
           }
         } else if (curPhase === 'OUT_EVENT' && outEvent) {
           if (inputRef.current.charging) {
@@ -3310,6 +4311,57 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const ev = outEvent;
           ev.windup -= dt;
           stateTimer -= dt;
+
+          // Tactical set-piece controls for user team: cycle kicker & steer aim!
+          if (ev.team === 0 && !ev.released) {
+            if (inputRef.current.pendingSwitch) {
+              inputRef.current.pendingSwitch = false;
+              const candidates = ev.kind === 'GOAL_KICK'
+                ? players.filter((pl) => pl.teamId === 0)
+                : players.filter((pl) => pl.teamId === 0 && pl.role !== 'KEEPER');
+              if (candidates.length > 1) {
+                const curIdx = Math.max(0, candidates.indexOf(ev.taker));
+                const nextTaker = candidates[(curIdx + 1) % candidates.length];
+                const oldTaker = ev.taker;
+                if (nextTaker && nextTaker !== oldTaker) {
+                  const oldPos = oldTaker.pos.clone();
+                  const oldFace = oldTaker.facing.clone();
+                  oldTaker.pos.copy(nextTaker.pos);
+                  oldTaker.facing.copy(nextTaker.facing);
+                  oldTaker.aiState = 'WAIT_RESTART';
+                  nextTaker.pos.copy(oldPos);
+                  nextTaker.facing.copy(oldFace);
+                  nextTaker.aiState = 'THROW_TAKE';
+                  ev.taker = nextTaker;
+                  if (ev.receiver === nextTaker) ev.receiver = oldTaker;
+                  assignControlled(nextTaker);
+                  lastOutBannerSec = -1;
+                  showActionToast(`${nextTaker.kidName} #${nextTaker.number}`, '#F2C14E', 0.75);
+                }
+              }
+            }
+            let aimX = inputRef.current.joyX;
+            let aimY = inputRef.current.joyY;
+            const aimKeys = inputRef.current.keys;
+            if (aimKeys.has('KeyA') || aimKeys.has('ArrowLeft')) aimX -= 1;
+            if (aimKeys.has('KeyD') || aimKeys.has('ArrowRight')) aimX += 1;
+            if (aimKeys.has('KeyW') || aimKeys.has('ArrowUp')) aimY -= 1;
+            if (aimKeys.has('KeyS') || aimKeys.has('ArrowDown')) aimY += 1;
+            const joyMag = Math.hypot(aimX, aimY);
+            if (joyMag > 0.22) {
+              const worldAim = screenSwipeToPitchAim(aimX, aimY, passAimBasisRef.current);
+              const targetYaw = Math.atan2(worldAim.x, worldAim.z);
+              const curYaw = Math.atan2(ev.taker.facing.x, ev.taker.facing.z);
+              const delta = Math.atan2(Math.sin(targetYaw - curYaw), Math.cos(targetYaw - curYaw));
+              const nextYaw = curYaw + delta * Math.min(1, dt * 5.2);
+              ev.taker.facing.set(Math.sin(nextYaw), 0, Math.cos(nextYaw)).normalize();
+            }
+            const remSec = Math.max(0, Math.ceil(ev.windup));
+            if (remSec !== lastOutBannerSec) {
+              lastOutBannerSec = remSec;
+              setBannerSub(`${ev.taker.kidName} #${ev.taker.number} · Geser arah · Q/GANTI penendang · OPER/TEMBAK (${remSec}d)`);
+            }
+          }
 
           // Keep taker posed properly during overhead throw-in / set piece windup
           ev.taker.rootObj.position.copy(ev.taker.pos);
@@ -3320,45 +4372,63 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.pos.set(ev.taker.pos.x, 2.08 + Math.sin(ev.windup * 6) * 0.04, ev.taker.pos.z);
           }
 
-          // Clear visual guide line + pulsing ring so players instantly know WHO throws & WHO receives!
+          // Clear visual guide line + pulsing ring reflecting live manual aim!
+          const rawSetPieceDist = Math.hypot(ev.receiver.pos.x - ev.taker.pos.x, ev.receiver.pos.z - ev.taker.pos.z);
+          const aimDist = ev.kind === 'FREE_KICK'
+            ? Math.min(18.0, Math.max(11.5, rawSetPieceDist))
+            : ev.kind === 'PENALTY'
+              ? 11.5
+              : Math.max(4.5, rawSetPieceDist);
+          const aimEndX = ev.team === 0
+            ? THREE.MathUtils.clamp(ev.taker.pos.x + ev.taker.facing.x * aimDist, -PITCH_HALF_L + 0.8, PITCH_HALF_L - 0.8)
+            : ev.receiver.pos.x;
+          const aimEndZ = ev.team === 0
+            ? THREE.MathUtils.clamp(ev.taker.pos.z + ev.taker.facing.z * aimDist, -PITCH_HALF_W + 0.8, PITCH_HALF_W - 0.8)
+            : ev.receiver.pos.z;
           teamPressLineArr[0] = ev.taker.pos.x;
           teamPressLineArr[1] = ev.kind === 'THROW_IN' ? 1.35 : 0.25;
           teamPressLineArr[2] = ev.taker.pos.z;
-          teamPressLineArr[3] = ev.receiver.pos.x;
+          teamPressLineArr[3] = aimEndX;
           teamPressLineArr[4] = 0.25;
-          teamPressLineArr[5] = ev.receiver.pos.z;
+          teamPressLineArr[5] = aimEndZ;
           teamPressLineGeo.attributes.position.needsUpdate = true;
           teamPressLine.visible = true;
           pressLine.visible = false;
 
           throughRingAge = 0;
           throughTargetRing.visible = true;
-          throughTargetRing.position.set(ev.receiver.pos.x, 0.055, ev.receiver.pos.z);
+          throughTargetRing.position.set(aimEndX, 0.055, aimEndZ);
           throughTargetRing.scale.setScalar(1.15 + Math.sin(breezeTime * 8) * 0.22);
           throughRingMat.opacity = 0.92;
 
           const earlyReleaseInput = ev.kind === 'PENALTY'
             ? inputRef.current.pendingKick
-            : inputRef.current.pendingPass || inputRef.current.pendingThrough || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick);
-          const earlyRelease = ev.team === 0 && ev.windup < 0.9 && earlyReleaseInput;
+            : inputRef.current.pendingPass || inputRef.current.pendingThrough || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick) || (ev.kind === 'CORNER' && inputRef.current.pendingKick);
+          const earlyRelease = ev.team === 0 && ev.windup < ev.maxWindup - 0.22 && earlyReleaseInput;
           if ((ev.windup <= 0 || earlyRelease) && !ev.released) {
             ev.released = true;
+            const didKick = inputRef.current.pendingKick;
+            const didPass = inputRef.current.pendingPass;
+            const didThrough = inputRef.current.pendingThrough;
             inputRef.current.pendingPass = false;
             inputRef.current.pendingThrough = false;
+            inputRef.current.pendingKick = false;
 
             const toRecv = _vA.set(ev.receiver.pos.x - ball.pos.x, 0, ev.receiver.pos.z - ball.pos.z);
             const dist = Math.max(1.8, toRecv.length());
             toRecv.normalize();
-            ev.taker.facing.copy(toRecv);
+            const kickDir = ev.team === 0 && Math.hypot(ev.taker.facing.x, ev.taker.facing.z) > 0.2
+              ? _vA.set(ev.taker.facing.x, 0, ev.taker.facing.z).normalize()
+              : toRecv;
 
             if (ev.kind === 'THROW_IN') {
-              // Exact ballistic parabolic throw-in so ball lands directly at receiver's feet!
+              // Exact ballistic parabolic throw-in so ball lands directly at receiver's feet or aimed direction!
               const sideSign = Math.sign(ev.taker.pos.z || 1);
               const startX = ev.taker.pos.x;
               const startZ = sideSign * (PITCH_HALF_W - 0.34);
               ball.pos.set(startX, 2.02, startZ);
-              const dx = ev.receiver.pos.x - startX;
-              const dz = ev.receiver.pos.z - startZ;
+              const dx = ev.team === 0 ? kickDir.x * Math.min(9.5, dist) : ev.receiver.pos.x - startX;
+              const dz = ev.team === 0 ? kickDir.z * Math.min(9.5, dist) : ev.receiver.pos.z - startZ;
               const actualDist = Math.max(1.5, Math.hypot(dx, dz));
               const vy = 3.9;
               const flightT = getBallTimeToHeight(2.02, vy, 0.45) ?? 1.1;
@@ -3367,29 +4437,45 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ball.lastTeamTouch = ev.team;
               ball.lockTimer = 0.42;
               ball.vel.set((dx / actualDist) * horizSpd, vy, (dz / actualDist) * horizSpd);
-              // Step taker back onto the pitch after releasing the throw
               ev.taker.pos.z = sideSign * (PITCH_HALF_W - 0.65);
               if (ev.taker.rigged) {
                 ev.taker.rigged.oneShotTimer = 0;
                 playRiggedAnim(ev.taker.rigged, 'idle', 1.0, 0.12);
               }
               tarkamAudio.playThrowIn();
-            } else if (ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick)) {
+            } else if (ev.kind === 'PENALTY' || ((ev.kind === 'FREE_KICK' || ev.kind === 'CORNER') && didKick)) {
               const aim = _vA.set(inputRef.current.shotAimX, 0, inputRef.current.shotAimZ);
-              const shotDirection = aim.lengthSq() > 0.04 ? aim.normalize() : _vA.set(ev.team === 0 ? 1 : -1, 0, 0);
+              const shotDirection = aim.lengthSq() > 0.04 ? aim.normalize() : kickDir;
               const ratio = Math.max(0.45, inputRef.current.kickRatio);
-              kickBall(shotDirection, 22.5 + ratio * 6.5, 2.0 + ratio * 2.0, ev.taker, true, true);
+              const isFreeKick = ev.kind === 'FREE_KICK';
+              const lift = inputRef.current.shotMode === 'chip'
+                ? (isFreeKick ? 6.8 : 5.8) + ratio * 1.8
+                : inputRef.current.shotMode === 'driven'
+                  ? (isFreeKick ? 2.4 : 0.6) + ratio * (isFreeKick ? 1.0 : 0.4)
+                  : (isFreeKick ? 4.2 : 2.0) + ratio * (isFreeKick ? 2.8 : 2.0);
+              kickBall(shotDirection, (isFreeKick ? 22.0 : 21.5) + ratio * 6.5, lift, ev.taker, true, true);
               inputRef.current.shotAimX = 0;
               inputRef.current.shotAimZ = 0;
               inputRef.current.shotMode = 'normal';
+            } else if (ev.kind === 'FREE_KICK') {
+              // Loft free-kick deliveries over the defensive wall into the penalty box!
+              const vy = didPass && !didThrough ? 6.8 : 8.4;
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 1.25;
+              const minSpd = 14.5;
+              const maxSpd = didPass && !didThrough ? 21.5 : 24.5;
+              kickBall(kickDir, THREE.MathUtils.clamp(dist / Math.max(0.6, flightT), minSpd, maxSpd), vy, ev.taker, false, false);
             } else if (ev.kind === 'CORNER') {
-              const vy = 5.4;
-              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 5.5, 17.5), vy, ev.taker, false, false);
+              const vy = 7.4;
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 1.15;
+              kickBall(kickDir, THREE.MathUtils.clamp(dist / Math.max(0.55, flightT), 15.5, 21.5), vy, ev.taker, false, false);
+            } else if (ev.kind === 'GOAL_KICK') {
+              const vy = 7.8;
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 1.2;
+              kickBall(kickDir, THREE.MathUtils.clamp(dist / Math.max(0.6, flightT), 18.5, 23.5), vy, ev.taker, false, false);
             } else {
-              const vy = 4.4;
-              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.9;
-              kickBall(toRecv, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 5.5, 16.5), vy, ev.taker, false, false);
+              const vy = 5.4;
+              const flightT = getBallTimeToHeight(BALL_RADIUS, vy, BALL_RADIUS) ?? 0.95;
+              kickBall(kickDir, THREE.MathUtils.clamp(dist / Math.max(0.5, flightT), 8.5, 17.5), vy, ev.taker, false, false);
             }
 
             for (const pl of players) {
@@ -3400,7 +4486,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
             throwRecvTimer = ev.kind === 'PENALTY' ? 0 : 0.95;
 
-            if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && inputRef.current.pendingKick) ? ev.taker : ev.receiver);
+            if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && didKick) ? ev.taker : ev.receiver);
             inputRef.current.teamHasBall = false;
             applyPossessionUi(false, true);
             outEvent = null;
@@ -3416,16 +4502,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         } else if (curPhase === 'GOAL') {
           stateTimer -= dt;
           if (stateTimer <= 0) {
-            const nextKickoffTeam: 0 | 1 = lastGoalTeam === 0 ? 1 : 0;
-            resetPositions();
-            prepareKickoff(nextKickoffTeam);
-            curPhase = 'KICKOFF';
-            stateTimer = 1.6;
-            lastCountdownNum = 4;
-            setPhase('KICKOFF');
-            setBannerText('KICKOFF');
-            setBannerSub('SIAP');
-            tarkamAudio.playWhistle(false);
+            if (!startReplay('GOAL', 'KICKOFF')) {
+              const nextKickoffTeam: 0 | 1 = lastGoalTeam === 0 ? 1 : 0;
+              resetPositions();
+              prepareKickoff(nextKickoffTeam);
+              curPhase = 'KICKOFF';
+              stateTimer = 1.6;
+              lastCountdownNum = 4;
+              setPhase('KICKOFF');
+              setBannerText('KICKOFF');
+              setBannerSub('SIAP');
+              tarkamAudio.playWhistle(false);
+            }
+          }
+        } else if (curPhase === 'REPLAY' && replayPlayback) {
+          replayPlayback.elapsed += dt;
+          syncReplayHud(replayPlayback);
+          if (replayPlayback.elapsed >= replayPlayback.totalDuration) {
+            finishReplay();
           }
         } else if (curPhase === 'HALFTIME') {
           stateTimer -= dt;
@@ -3459,7 +4553,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.owner = null;
             clearPendingActions();
             setStats({ ...matchStats });
-            const names = teamInfo.names;
+            const names = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
             if (knockoutMode && curScore[0] === curScore[1]) {
               curPhase = 'PENALTIES';
               setPenaltyScore([0, 0]);
@@ -3531,8 +4625,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             // Keep the preview consistent with the actual kick: an aimed pass
             // only locks a teammate who is genuinely in the requested passing lane.
             passLockTarget = hasEarlyAim
-              ? findBestPassMate(activePlayer, pDirX, pDirZ, false)
-              : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false));
+              ? (findBestPassMate(activePlayer, pDirX, pDirZ, false, false) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false, true))
+              : (findOpenPassTarget(activePlayer) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false, false) ?? findBestPassMate(activePlayer, pDirX, pDirZ, false, true));
           } else if (passRecvTimer > 0 && passRecvTarget && passRecvTarget.teamId === 0 && !ball.owner) {
             passLockTarget = passRecvTarget;
           } else {
@@ -3652,7 +4746,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   inputRef.current.shotMode = 'normal';
                 } else {
                   const d = activePlayer.pos.distanceTo(ball.pos);
-                  if (ball.owner === activePlayer || d <= 2.3) {
+                  if (ball.owner === activePlayer || d <= 2.55) {
                     const goalX = activePlayer.teamId === 0 ? PITCH_HALF_L : -PITCH_HALF_L;
                     const dGoal = Math.hypot(goalX - ball.pos.x, -ball.pos.z);
                     const isLongAttempt = dGoal >= 14.5 && inputRef.current.kickRatio >= 0.55;
@@ -3676,12 +4770,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     activePlayer.aiKickCd = 0.35;
                     shotBufferTimer = 0;
                   } else {
-                    shotBufferTimer = 0.22;
+                    shotBufferTimer = 0.28;
                     shotBufferRatio = inputRef.current.kickRatio;
                   }
                 }
               }
-            } else if (shotBufferTimer > 0 && ball.owner === activePlayer && activePlayer.stunTimer <= 0) {
+            } else if (shotBufferTimer > 0 && (ball.owner === activePlayer || activePlayer.pos.distanceTo(ball.pos) <= 2.35) && activePlayer.stunTimer <= 0) {
               shotBufferTimer = 0;
               const goalX = activePlayer.teamId === 0 ? PITCH_HALF_L : -PITCH_HALF_L;
               const dGoal = Math.hypot(goalX - ball.pos.x, -ball.pos.z);
@@ -3836,24 +4930,43 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           if (p.stunTimer > 0) {
             p.stunTimer -= dt;
-            p.knockback.multiplyScalar(Math.exp(-5.8 * dt));
+            p.knockback.multiplyScalar(Math.exp(-5.4 * dt));
             p.pos.addScaledVector(p.knockback, dt);
-            p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.6, PITCH_HALF_L - 0.6);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
-            p.stunGroup.visible = true;
+            clampPlayerPosition(p);
+            const fallProg = THREE.MathUtils.clamp(1 - p.stunTimer / Math.max(0.1, p.fallDuration), 0, 1);
+            const fallPose = computeFallPose(p.fallStyle, fallProg);
+            p.stunGroup.visible = fallProg < 0.85;
             p.stunGroup.rotation.y += dt * 7;
+            if (fallPose.emitDust && dustCooldown <= 0) {
+              spawnDust(p.pos.x, 0.08, p.pos.z, 2);
+              dustCooldown = 0.075;
+            }
+            const fallAlpha = 1 - Math.exp(-16 * dt);
             if (p.rigged) {
-              playRiggedAnim(p.rigged, 'fall', 1.25, 0.1);
+              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, fallPose.rotX, fallAlpha);
+              p.rigged.modelWrap.rotation.y = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.y, fallPose.rotY, fallAlpha);
+              p.rigged.modelWrap.rotation.z = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.z, fallPose.rotZ, fallAlpha);
+              // Keep prone players visibly ON TOP of the pitch turf — never sinking below y = 0.
+              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(p.restY + 0.14, p.restY + fallPose.hipYOffset), fallAlpha);
+              p.rigged.modelWrap.position.z = THREE.MathUtils.lerp(p.rigged.modelWrap.position.z, fallPose.bodyShiftZ, fallAlpha);
+              playRiggedAnim(p.rigged, 'fall', 0.85, 0.08);
             } else if (p.visual) {
-              p.visual.bodyTilt.rotation.x = -0.35;
+              p.visual.bodyTilt.rotation.x = THREE.MathUtils.lerp(p.visual.bodyTilt.rotation.x, fallPose.rotX, fallAlpha);
+              p.visual.bodyTilt.rotation.y = THREE.MathUtils.lerp(p.visual.bodyTilt.rotation.y, fallPose.rotY, fallAlpha);
+              p.visual.bodyTilt.rotation.z = THREE.MathUtils.lerp(p.visual.bodyTilt.rotation.z, fallPose.rotZ, fallAlpha);
+              p.visual.bodyTilt.position.y = THREE.MathUtils.lerp(p.visual.bodyTilt.position.y, Math.max(0.12, fallPose.hipYOffset), fallAlpha);
+              p.visual.bodyTilt.position.z = THREE.MathUtils.lerp(p.visual.bodyTilt.position.z, fallPose.bodyShiftZ, fallAlpha);
             }
             p.aiState = 'STUNNED';
             if (p.stunTimer <= 0) {
               p.stunGroup.visible = false;
               if (p.rigged) {
+                p.rigged.modelWrap.rotation.set(0, 0, 0);
+                p.rigged.modelWrap.position.set(0, p.restY, 0);
                 playRiggedAnim(p.rigged, 'idle', 1.0, 0.14);
               } else if (p.visual) {
-                p.visual.bodyTilt.rotation.x = 0;
+                p.visual.bodyTilt.rotation.set(0, 0, 0);
+                p.visual.bodyTilt.position.set(0, 0, 0);
               }
               p.aiState = p.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
             }
@@ -3861,8 +4974,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.slideTimer -= dt;
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
-            p.pos.x = THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
+            clampPlayerPosition(p);
             if (!p.rigged && p.visual) {
               p.visual.bodyTilt.rotation.x = -0.78;
             }
@@ -3875,19 +4987,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               for (const target of players) {
                 if (target.teamId === p.teamId || target.stunTimer > 0) continue;
                 if (target.pos.distanceTo(p.pos) <= TACKLE_REACH * 0.92) {
-                  // Only a fast rearward slide that catches a player contesting the ball is a foul;
-                  // ordinary body contact and front/side ball-winning challenges remain playable.
-                  if (restartContactGraceTimer <= 0) {
+                  // Only a fast, clearly rearward slide that misses the ball first is a foul;
+                  // ordinary body contact, diagonal tackles, and ball-winning slides remain playable.
+                  if (restartContactGraceTimer <= 0 && foulCooldownTimer <= 0) {
                     const fromTargetX = p.pos.x - target.pos.x;
                     const fromTargetZ = p.pos.z - target.pos.z;
-                    const behindDot = Math.hypot(fromTargetX, fromTargetZ) > 0.001
-                      ? (fromTargetX * target.facing.x + fromTargetZ * target.facing.z) / Math.hypot(fromTargetX, fromTargetZ)
+                    const fromTargetLen = Math.hypot(fromTargetX, fromTargetZ);
+                    const behindDot = fromTargetLen > 0.001
+                      ? (fromTargetX * target.facing.x + fromTargetZ * target.facing.z) / fromTargetLen
                       : 1;
+                    const tacklerBallDist = p.pos.distanceTo(ball.pos);
+                    const targetBallDist = target.pos.distanceTo(ball.pos);
+                    const gotBallFirst = tacklerBallDist + 0.12 < targetBallDist;
                     const recklessContact = isRecklessSlideFoul(
                       behindDot,
                       p.knockback.length(),
                       ball.owner === target,
-                      target.pos.distanceTo(ball.pos)
+                      targetBallDist,
+                      gotBallFirst
                     );
                     if (recklessContact) {
                       const foulX = target.pos.x;
@@ -3899,8 +5016,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                         penaltyAwarded ? 'PENALTY' : 'FREE_KICK',
                         penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
                         penaltyAwarded
-                          ? `Penalti untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`
-                          : `Tendangan bebas untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[target.teamId]}`,
+                          ? `Penalti untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`
+                          : `Tendangan bebas untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`,
                         foulX,
                         foulZ,
                         target.teamId
@@ -3908,14 +5025,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                       break;
                     }
                   }
-                  target.stunTimer = 0.88;
-                  target.stealRecovery = 0.9;
+                  const hitFx = p.pos.x - target.pos.x;
+                  const hitFz = p.pos.z - target.pos.z;
+                  const hitLen = Math.hypot(hitFx, hitFz) || 1;
+                  const hitBehindDot = (hitFx * target.facing.x + hitFz * target.facing.z) / hitLen;
+                  const pickedFall = pickFallStyle(hitBehindDot, target.id + Math.floor(breezeTime * 17));
+                  target.fallStyle = pickedFall;
+                  target.fallDuration = pickedFall === 'njungkel' ? 1.05 : 0.92;
+                  target.stunTimer = target.fallDuration;
+                  target.stealRecovery = target.fallDuration + 0.08;
                   target.skillId = '';
                   target.skillTime = 0;
                   target.skillContactFired = false;
-                  target.knockback.set(p.facing.x * 7.2, 0, p.facing.z * 7.2);
+                  target.knockback.set(p.facing.x * 7.8, 0, p.facing.z * 7.8);
+                  target.airVy = pickedFall === 'njungkel' ? 3.8 : 2.3;
                   target.aiState = 'STUNNED';
                   target.stunGroup.visible = true;
+                  spawnDust(target.pos.x, 0.08, target.pos.z, 5);
+                  showActionToast(FALL_STYLE_LABELS[pickedFall], '#F2C14E', 0.85);
                   if (ball.owner === target) {
                     winBallCleanly(p, target, 6);
                   }
@@ -3940,9 +5067,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.gkCatchTimer <= 0 &&
               p.gkRecoveryTimer <= 0 &&
               !ball.owner &&
-              ball.vel.x * attackDir < -8.5 &&
-              Math.abs(ball.pos.x - (-attackDir * (PITCH_HALF_L - 1.25))) < 12.5 &&
-              Math.abs(ball.pos.z) < GOAL_HALF_W + 2.2
+              ball.vel.x * attackDir < -5.2 &&
+              Math.abs(ball.pos.x - (-attackDir * (PITCH_HALF_L - 1.25))) < 18.5 &&
+              Math.abs(ball.pos.z) < GOAL_HALF_W + 4.4
             ) {
               const goalLineX = -attackDir * (PITCH_HALF_L - 1.25);
               const timeToLine = Math.abs(
@@ -4087,74 +5214,174 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               // Acrobatic goalkeeper dive & fingertip parry on fast incoming shots!
               if (p.gkDiveTimer > 0) {
                 p.gkDiveTimer = Math.max(0, p.gkDiveTimer - dt);
-                if (p.gkDiveTimer === 0) p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.48);
+                if (p.gkDiveTimer === 0) p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.44);
                 dirX = 0;
                 // A save is a short lateral push, not a full-speed run across the goalmouth.
-                dirZ = p.gkDiveDir * 0.42;
+                dirZ = p.gkDiveDir * 0.48;
                 sprinting = true;
+                const keeperSaveReach = p.gkDiveTimer > 0 ? 1.18 : 0.96;
+                const ballDistXZ = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
+                const ballHeightOk = Math.abs(ball.pos.y - (p.airY + 1.02)) < 1.25;
                 if (
                   !p.gkSaveContactFired &&
                   !ball.owner &&
                   ball.lockTimer <= 0 &&
-                  ball.vel.x * attackDir < -2.5 &&
+                  ball.vel.x * attackDir < -1.5 &&
                   ball.pos.y < GOAL_HEIGHT + 0.25 &&
-                  Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z) < 1.9 &&
-                  Math.abs(ball.vel.x) > 3.5
+                  ballDistXZ <= keeperSaveReach &&
+                  ballHeightOk &&
+                  Math.abs(ball.vel.x) > 2.5
                 ) {
-                  ball.vel.x = attackDir * Math.max(7.0, Math.abs(ball.vel.x) * 0.48);
-                  ball.vel.y = Math.max(3.2, ball.vel.y * 0.5 + 2.4);
-                  ball.vel.z += p.gkDiveDir * 5.8;
-                  ball.spin.set(0, p.gkDiveDir * 3.0, 0);
+                  const shotSpeed = Math.abs(ball.vel.x);
+                  const lateralOffset = Math.abs(ball.pos.z - p.pos.z);
+                  const canCatchCleanly =
+                    shouldKeeperCatchShot(shotSpeed, lateralOffset, ball.pos.y) &&
+                    !isKeeperHandlingOutsideBox(p.teamId, p.pos.x, p.pos.z, PITCH_HALF_L);
+                  p.gkSaveContactFired = true;
+                  if (canCatchCleanly) {
+                    // Secure 2-hand catch right into the keeper's chest/gloves!
+                    possessionChallengeProgress.clear();
+                    ball.owner = p;
+                    ball.passer = null;
+                    ball.lastOwner = p;
+                    ball.lastTeamTouch = p.teamId;
+                    ball.lockTimer = 0.48;
+                    ball.vel.set(0, 0, 0);
+                    ball.spin.set(0, 0, 0);
+                    passRecvTarget = null;
+                    passRecvTimer = 0;
+                    throwRecvTarget = null;
+                    throwRecvTimer = 0;
+                    p.gkCatchTimer = 0.88;
+                    p.gkDiveTimer = 0;
+                    p.gkDiveDir = 0;
+                    p.aiKickCd = Math.max(p.aiKickCd, 0.92);
+                    spawnDust(p.pos.x, 0.08, p.pos.z, 3);
+                    trauma = Math.min(1, trauma + 0.14);
+                    tarkamAudio.playSaveParry();
+                    showActionToast('TANGKAP!', '#74E3B0', 0.95);
+                    emitCommentary('save', p.kidName);
+                  } else {
+                    ball.vel.x = attackDir * Math.max(7.2, shotSpeed * 0.52);
+                    ball.vel.y = Math.max(3.2, ball.vel.y * 0.5 + 2.4);
+                    ball.vel.z += p.gkDiveDir * 5.8;
+                    ball.spin.set(0, p.gkDiveDir * 3.0, 0);
+                    ball.lastOwner = p;
+                    ball.lastTeamTouch = p.teamId;
+                    ball.lockTimer = 0.35;
+                    // Real keeper parry recoil: knocked back & bouncing briefly!
+                    const recoilSpd = THREE.MathUtils.clamp(shotSpeed * 0.34, 4.2, 8.6);
+                    p.knockback.set(-attackDir * recoilSpd, 0, p.gkDiveDir * 3.8);
+                    p.airVy = Math.max(p.airVy, 3.2);
+                    p.gkRecoveryTimer = Math.max(p.gkRecoveryTimer, 0.54);
+                    p.fallStyle = 'gelapan';
+                    spawnDust(ball.pos.x, 0, ball.pos.z, 5);
+                    spawnDust(p.pos.x, 0, p.pos.z, 3);
+                    trauma = Math.min(1, trauma + 0.28);
+                    fovKick = Math.max(fovKick, 2.2);
+                    tarkamAudio.playSaveParry();
+                    showActionToast('TEPIS!', '#74E3B0', 0.95);
+                    emitCommentary('save', p.kidName);
+                  }
+                }
+              }
+
+              const ownGoalLineX = -attackDir * PITCH_HALF_L;
+              const oppDribbling = Boolean(ball.owner && ball.owner.teamId !== p.teamId);
+              const looseInBox = !ball.owner && ball.pos.y <= 2.3;
+              const interceptPlan = getGoalkeeperInterceptTarget({
+                goalLineX: ownGoalLineX,
+                attackDir,
+                ballX: ball.pos.x,
+                ballZ: ball.pos.z,
+                opponentHasBall: oppDribbling,
+                looseBallInBox: looseInBox,
+                goalHalfWidth: GOAL_HALF_W,
+              });
+
+              if (ball.owner === p) {
+                // Only AI-controlled keepers auto-position & distribute. Manual user control
+                // may dribble freely anywhere — including across sidelines/endlines!
+                tx = ownGoalLineX + attackDir * 2.4;
+                tz = THREE.MathUtils.clamp(p.pos.z, -GOAL_HALF_W + 0.9, GOAL_HALF_W - 0.9);
+                if (p.aiKickCd <= 0) {
+                  passRecvTarget = null;
+                  passRecvTimer = 0;
+                  const openMate = findOpenPassTarget(p);
+                  if (openMate) {
+                    const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
+                    const kSpd = getGroundPassSpeed(rawD);
+                    const flightT = getGroundPassFlightTime(
+                      rawD,
+                      kSpd,
+                      (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
+                      (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
+                    );
+                    const leadX = openMate.vel.x * (flightT * 0.42);
+                    const leadZ = openMate.vel.z * (flightT * 0.42);
+                    const leadLen = Math.hypot(leadX, leadZ);
+                    const leadScale = leadLen > 4.2 ? 4.2 / leadLen : 1;
+                    const toM = _vA.set(
+                      openMate.pos.x + leadX * leadScale - ball.pos.x,
+                      0,
+                      openMate.pos.z + leadZ * leadScale - ball.pos.z
+                    ).normalize();
+                    kickBall(toM, kSpd, 0.5, p, false, false);
+                    ball.passer = p;
+                    passRecvTarget = openMate;
+                    passRecvTimer = Math.max(1.25, flightT + 0.9);
+                  } else {
+                    kickBall(_vA.set(attackDir, 0, (Math.random() - 0.5) * 0.5), 17.5, 2.8, p, false, false);
+                    ball.passer = p;
+                  }
+                  p.aiKickCd = 0.78;
+                }
+              } else if (p.gkDiveTimer <= 0 && interceptPlan.shouldRush) {
+                // Active rush-out: close down 1v1 dribblers or sprint to claim loose balls inside the box!
+                tx = interceptPlan.targetX;
+                tz = interceptPlan.targetZ;
+                const carrier = ball.owner;
+                const dToBall = p.pos.distanceTo(ball.pos);
+                // Equal keeper intelligence & reach for both teams!
+                const interceptReach = 0.98;
+                if (
+                  oppDribbling &&
+                  carrier &&
+                  p.gkRecoveryTimer <= 0 &&
+                  p.stealRecovery <= 0 &&
+                  ball.lockTimer <= 0.14 &&
+                  dToBall <= interceptReach &&
+                  !(carrier.skillId && carrier.skillTime < carrier.skillDuration * 0.65)
+                ) {
+                  possessionChallengeProgress.clear();
+                  carrier.stealRecovery = 0.55;
+                  const rx = carrier.pos.x - p.pos.x;
+                  const rz = carrier.pos.z - p.pos.z;
+                  const rLen = Math.hypot(rx, rz) || 1;
+                  carrier.knockback.set((rx / rLen) * 2.8, 0, (rz / rLen) * 2.8);
+                  ball.owner = p;
+                  ball.passer = null;
                   ball.lastOwner = p;
                   ball.lastTeamTouch = p.teamId;
-                  ball.lockTimer = 0.35;
-                  p.gkSaveContactFired = true;
+                  ball.lockTimer = 0.4;
+                  passRecvTarget = null;
+                  passRecvTimer = 0;
+                  throwRecvTarget = null;
+                  throwRecvTimer = 0;
+                  p.gkCatchTimer = 0.65;
+                  p.gkSaveContactFired = false;
+                  p.aiKickCd = Math.max(p.aiKickCd, 0.72);
+                  p.gkDiveTimer = 0;
+                  p.gkDiveDir = 0;
+                  if (p.rigged) playRiggedAnim(p.rigged, 'save', 1.15, 0.06, true);
                   spawnDust(ball.pos.x, 0, ball.pos.z, 5);
-                  trauma = Math.min(1, trauma + 0.28);
-                  fovKick = Math.max(fovKick, 2.2);
+                  trauma = Math.min(1, trauma + 0.16);
                   tarkamAudio.playSaveParry();
-                  showActionToast('TEPIS!', '#74E3B0', 0.95);
+                  showActionToast('INTERSEP!', '#74E3B0', 0.9);
                   emitCommentary('save', p.kidName);
                 }
               }
 
-              if (ball.owner === p && p.aiKickCd <= 0) {
-                passRecvTarget = null;
-                passRecvTimer = 0;
-                const openMate = findOpenPassTarget(p);
-                if (openMate) {
-                  const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
-                  const kSpd = getGroundPassSpeed(rawD);
-                  const flightT = getGroundPassFlightTime(
-                    rawD,
-                    kSpd,
-                    (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
-                    (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
-                  );
-                  const leadX = openMate.vel.x * (flightT * 0.42);
-                  const leadZ = openMate.vel.z * (flightT * 0.42);
-                  const leadLen = Math.hypot(leadX, leadZ);
-                  const leadScale = leadLen > 4.2 ? 4.2 / leadLen : 1;
-                  const toM = _vA.set(
-                    openMate.pos.x + leadX * leadScale - ball.pos.x,
-                    0,
-                    openMate.pos.z + leadZ * leadScale - ball.pos.z
-                  ).normalize();
-                  kickBall(toM, kSpd, 0.5, p, false, false);
-                  ball.passer = p;
-                  passRecvTarget = openMate;
-                  // Keep the keeper's intended receiver committed for the full aerial/ground pass window.
-                  passRecvTimer = Math.max(1.25, flightT + 0.9);
-
-                } else {
-                  kickBall(_vA.set(attackDir, 0, (Math.random() - 0.5) * 0.5), 17.5, 2.8, p, false, false);
-                  ball.passer = p;
-                }
-                p.aiKickCd = p.teamId === 1 ? 0.95 : 0.65;
-              } else if (p.gkDiveTimer <= 0 && p.pos.distanceTo(ball.pos) < (p.teamId === 1 ? 2.6 : 3.8) && ball.pos.x * attackDir < -PITCH_HALF_L + 5.8) {
-                tx = ball.pos.x;
-                tz = ball.pos.z;
-              }
               if (p.gkDiveTimer <= 0 && p.gkRecoveryTimer > 0 && !ball.owner) {
                 // Let the keeper make a small grounded adjustment toward a nearby
                 // rebound instead of looking frozen until the get-up pose finishes.
@@ -4168,10 +5395,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const dx = tx - p.pos.x;
                 const dz = tz - p.pos.z;
                 const d = Math.hypot(dx, dz);
-                if (d > (p.teamId === 1 ? 0.5 : 0.3)) {
+                if (d > (interceptPlan.shouldRush ? 0.25 : 0.3)) {
                   dirX = dx / d;
                   dirZ = dz / d;
-                  sprinting = d > (p.teamId === 1 ? 2.8 : 1.7);
+                  sprinting = interceptPlan.shouldRush
+                    ? d > 0.85 && p.stamina > 0.04
+                    : d > 1.6;
                 }
               }
             } else if (ball.owner === p) {
@@ -4195,7 +5424,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const candidateZ = dribbleX * sn + dribbleZ * c;
                 const lookX = p.pos.x + candidateX * 4.8;
                 const lookZ = p.pos.z + candidateZ * 4.8;
-                if (Math.abs(lookZ) > PITCH_HALF_W - 1.0 || Math.abs(lookX) > PITCH_HALF_L - 1.0) continue;
+                const lookInGoalMouth = Math.abs(lookZ) < GOAL_HALF_W - 0.45 && lookX * attackDir > 0;
+                if (Math.abs(lookZ) > PITCH_HALF_W - 1.0 || (Math.abs(lookX) > PITCH_HALF_L - 1.0 && !lookInGoalMouth)) continue;
                 let nearestLaneGap = 12;
                 for (const opp of players) {
                   if (opp.teamId === p.teamId) continue;
@@ -4214,10 +5444,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 }
               }
 
-              const shotDist = isEnemy ? (diff === 1 ? 8.8 : diff === 2 ? 10.2 : 12.0) : 12.2;
-              const shotSpd = (isEnemy ? (diff === 1 ? 15.0 : diff === 2 ? 17.6 : 20.5) : 21.0) * p.attributes.finishing;
-              const shotCd = isEnemy ? (diff === 1 ? 2.1 : diff === 2 ? 1.55 : 1.15) : 1.05;
-              const useAssist = isEnemy ? diff >= 2 : true;
+              // Equal intelligence & finishing instinct for both teams!
+              const shotDist = 12.6;
+              const shotSpd = 21.0 * p.attributes.finishing;
+              const shotCd = 1.05;
+              const useAssist = true;
 
               // Check nearest opponent pressure — pass to open teammate when pressed!
               let nearestOppD = 10;
@@ -4256,7 +5487,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 // Preserve the original 60 FPS decision rate while making AI passing
                 // consistent on devices running at different frame rates.
                 1 - Math.pow(
-                  1 - (isEnemy ? 0.004 * diff : 0.012) * p.attributes.passing,
+                  1 - 0.012 * p.attributes.passing,
                   Math.max(0, dt) * 60
                 )
               ))) {
@@ -4277,22 +5508,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     0,
                     mate.pos.z + mate.vel.z * (fT * 0.42) - ball.pos.z
                   ).normalize();
+                  p.facing.set(toM.x, 0, toM.z);
                   kickBall(toM, aiSpd, rawD > 13 ? 0.45 : 0.18, p, false, false);
                   ball.passer = p;
                   passRecvTarget = mate;
                   passRecvTimer = Math.max(1.7, fT + 1.15);
 
-                  p.aiKickCd = isEnemy ? 1.35 : 0.85;
+                  p.aiKickCd = 0.85;
                   tarkamAudio.playPass();
                 } else if (d > 0.4) {
                   dirX = dribbleX;
                   dirZ = dribbleZ;
-                  sprinting = !isEnemy || diff >= 2 || d > 7.5;
+                  sprinting = true;
                 }
               } else if (d > 0.4) {
                 dirX = dribbleX;
                 dirZ = dribbleZ;
-                sprinting = !isEnemy || diff >= 2 || d > 7.5;
+                sprinting = true;
               }
             } else if (!ball.owner && passRecvTimer > 0 && passRecvTarget === p) {
               // A committed pass receiver has priority over generic ball-chaser selection.
@@ -4348,14 +5580,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dx = targetX - p.pos.x;
               const dz = targetZ - p.pos.z;
               const d = Math.hypot(dx, dz);
-              const diff = flagsRef.current.difficulty;
-              const isEnemy = p.teamId === 1;
-              if (d > (isEnemy ? 0.65 : 0.4)) {
+              // Equal chasing & tackling sharpness for both teams!
+              if (d > 0.4) {
                 dirX = dx / d;
                 dirZ = dz / d;
-                sprinting = isEnemy ? (diff === 3 ? d > 2.5 : diff === 2 ? d > 4.2 : d > 6.5) : d > 2.4;
+                sprinting = d > 2.4;
               }
-              const tackleChance = (isEnemy ? (diff === 1 ? 0.004 : diff === 2 ? 0.009 : 0.016) : 0.018) * p.attributes.tackling;
+              const tackleChance = 0.010 * p.attributes.tackling;
               if (
                 ball.owner &&
                 ball.owner.teamId !== p.teamId &&
@@ -4366,7 +5597,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 performSlideTackle(p);
               }
             } else {
-              p.aiState = 'SUPPORT_SPACE';
               const teamAttacking = Boolean(ball.owner && ball.owner.teamId === p.teamId);
               // Role-aware shape: defenders protect the space behind the ball;
               // strikers stay higher as an outlet instead of collapsing into midfield.
@@ -4376,10 +5606,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const bias = isDefender
                 ? teamAttacking ? 1.8 : -4.6
                 : isMidfielder
-                  ? teamAttacking ? 3.6 : -1.2
+                  ? teamAttacking ? 3.8 : -1.2
                   : isWinger
-                    ? teamAttacking ? 5.0 : 1.2
-                    : teamAttacking ? 8.5 : 0.4;
+                    ? teamAttacking ? 5.2 : 1.2
+                    : teamAttacking ? 8.8 : 0.4;
               const ballFollowX = isDefender
                 ? teamAttacking ? 0.2 : 0.16
                 : isMidfielder
@@ -4397,41 +5627,159 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? wingSide * wingWidth + (ball.pos.z - p.homeAnchor.z) * 0.06
                 : p.homeAnchor.z + (ball.pos.z - p.homeAnchor.z) * ballFollowZ;
 
-              // Give the attack a few distinct forward outlets instead of making
-              // every teammate converge on the ball carrier.
+              let urgentRun = false;
+              let minOppDistForCall = 14;
+              let laneBlockedFromCarrier = false;
+
               if (teamAttacking && ball.owner) {
                 if (isDefender) {
-                  // Centre-backs and full-backs provide a safe recycle outlet instead
-                  // of running beyond the carrier and leaving the counter-attack lane open.
                   const coverTarget = ball.owner.pos.x - attackDir * 3.8;
-                  tx = THREE.MathUtils.lerp(tx, coverTarget, 0.58);
+                  tx = THREE.MathUtils.lerp(tx, coverTarget, 0.52);
                   tz = THREE.MathUtils.lerp(
                     tz,
                     ball.owner.pos.z * 0.35 + p.homeAnchor.z * 0.65,
                     0.18
                   );
                 } else if (p.role === 'STRIKER') {
-                  const runTarget = ball.owner.pos.x + attackDir * 7.0;
+                  const runTarget = ball.owner.pos.x + attackDir * 7.2;
                   tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
                 } else if (isWinger) {
-                  const runTarget = ball.owner.pos.x + attackDir * 4.2;
+                  const runTarget = ball.owner.pos.x + attackDir * 4.5;
                   tx = Math.max(tx * attackDir, runTarget * attackDir) * attackDir;
                 } else if (isMidfielder) {
-                  const supportTarget = ball.owner.pos.x + attackDir * 2.8;
-                  tx = THREE.MathUtils.lerp(tx, supportTarget, 0.32);
+                  const supportTarget = ball.owner.pos.x + attackDir * 3.0;
+                  tx = THREE.MathUtils.lerp(tx, supportTarget, 0.35);
                   tz = THREE.MathUtils.lerp(tz, ball.owner.pos.z * 0.55 + p.homeAnchor.z * 0.45, 0.28);
+                }
+
+                // Active unmarking & lane-seeking so teammates constantly move into open space
+                // and call for a pass instead of standing still at their anchor!
+                let nearOppX = p.pos.x + attackDir * 10;
+                let nearOppZ = p.pos.z;
+                for (const opp of players) {
+                  if (opp.teamId === p.teamId) continue;
+                  const od = Math.hypot(opp.pos.x - p.pos.x, opp.pos.z - p.pos.z);
+                  if (od < minOppDistForCall) {
+                    minOppDistForCall = od;
+                    nearOppX = opp.pos.x;
+                    nearOppZ = opp.pos.z;
+                  }
+                }
+                laneBlockedFromCarrier = isLaneBlocked(
+                  p.teamId,
+                  ball.owner.pos.x,
+                  ball.owner.pos.z,
+                  p.pos.x,
+                  p.pos.z
+                );
+                const runOffset = computeActiveOffBallOffset({
+                  role: p.role,
+                  attackDir,
+                  time: breezeTime,
+                  playerId: p.id,
+                  playerX: p.pos.x,
+                  playerZ: p.pos.z,
+                  carrierX: ball.owner.pos.x,
+                  carrierZ: ball.owner.pos.z,
+                  nearestOppX: nearOppX,
+                  nearestOppZ: nearOppZ,
+                  nearestOppDist: minOppDistForCall,
+                  laneBlocked: laneBlockedFromCarrier,
+                });
+                tx += runOffset.dx;
+                tz += runOffset.dz;
+                urgentRun = runOffset.urgentRun;
+
+                const distToCarrier = Math.hypot(p.pos.x - ball.owner.pos.x, p.pos.z - ball.owner.pos.z);
+                const fwdGain = (p.pos.x - ball.owner.pos.x) * attackDir;
+                const openNow = evaluateTeammateCallForBall({
+                  isSameTeamAttacking: true,
+                  isBallCarrier: false,
+                  isKeeper: false,
+                  isAvailable: isAvailableToReceive(p.stunTimer, p.slideTimer),
+                  distanceToCarrier: distToCarrier,
+                  forwardGain: fwdGain,
+                  nearestOpponentDist: minOppDistForCall,
+                  laneBlocked: laneBlockedFromCarrier,
+                });
+                if (openNow) {
+                  p.wantsPass = true;
+                  p.callPassTimer = 0.6;
+                } else {
+                  p.callPassTimer = Math.max(0, p.callPassTimer - dt);
+                  p.wantsPass = p.callPassTimer > 0 && minOppDistForCall >= 2.2;
+                }
+              } else {
+                p.wantsPass = false;
+                p.callPassTimer = 0;
+              }
+
+              p.aiState = p.wantsPass && curPhase === 'PLAYING' ? 'CALL_BALL' : 'SUPPORT_SPACE';
+
+              // The second closest teammate protects the route behind the press,
+              // and remaining defenders actively close central gaps & cut passing lanes!
+              let activeDefSprint = false;
+              if (!teamAttacking && ball.owner && ball.owner.teamId !== p.teamId) {
+                const ownGoalX = -attackDir * PITCH_HALF_L;
+                const carrier = ball.owner;
+                // Check if p is the last outfield defender goal-side (closest to own goal or deepest back)
+                let deeperTeammates = 0;
+                for (const mate of players) {
+                  if (mate.teamId !== p.teamId || mate === p || mate.role === 'KEEPER') continue;
+                  const mateGoalDist = Math.abs(mate.pos.x - ownGoalX);
+                  const myGoalDist = Math.abs(p.pos.x - ownGoalX);
+                  if (mateGoalDist < myGoalDist - 0.6) deeperTeammates++;
+                }
+                const isLastOutfieldDefender = deeperTeammates === 0 && (p.role === 'DEFENDER' || p.role === 'MIDFIELDER');
+
+                // Find most dangerous unmarked opposing attacker (other than ball carrier)
+                let hasDangerousOpp = false;
+                let dangerousX = carrier.pos.x;
+                let dangerousZ = carrier.pos.z;
+                let bestThreat = Infinity;
+                for (const opp of players) {
+                  if (opp.teamId === p.teamId || opp === carrier || opp.role === 'KEEPER') continue;
+                  const threatDist = Math.abs(opp.pos.x - ownGoalX) + Math.abs(opp.pos.z) * 0.35;
+                  if (threatDist < bestThreat) {
+                    bestThreat = threatDist;
+                    dangerousX = opp.pos.x;
+                    dangerousZ = opp.pos.z;
+                    hasDangerousOpp = true;
+                  }
+                }
+
+                const defPlan = computeActiveDefenseTarget({
+                  role: p.role,
+                  attackDir,
+                  carrierX: carrier.pos.x,
+                  carrierZ: carrier.pos.z,
+                  homeX: p.homeAnchor.x,
+                  homeZ: p.homeAnchor.z,
+                  playerX: p.pos.x,
+                  playerZ: p.pos.z,
+                  pitchHalfL: PITCH_HALF_L,
+                  pitchHalfW: PITCH_HALF_W,
+                  isLastOutfieldDefender,
+                  hasDangerousOpp,
+                  mostDangerousOppX: dangerousX,
+                  mostDangerousOppZ: dangerousZ,
+                  baseTargetX: tx,
+                  baseTargetZ: tz,
+                });
+                tx = defPlan.x;
+                tz = defPlan.z;
+                activeDefSprint = defPlan.shouldSprint;
+
+                if (isSecondPressCover(p)) {
+                  const coverX = carrier.pos.x - attackDir * 3.4;
+                  const coverZ = carrier.pos.z * 0.78 + p.homeAnchor.z * 0.22;
+                  tx = THREE.MathUtils.lerp(tx, coverX, 0.55);
+                  tz = THREE.MathUtils.lerp(tz, coverZ, 0.55);
+                  activeDefSprint = true;
                 }
               }
 
-              // The second closest teammate protects the route behind the press,
-              // instead of joining the chase and leaving the middle of the pitch open.
-              if (!teamAttacking && ball.owner && ball.owner.teamId !== p.teamId && isSecondPressCover(p)) {
-                tx = ball.owner.pos.x - attackDir * 4.2;
-                tz = ball.owner.pos.z * 0.62 + p.homeAnchor.z * 0.38;
-              }
-
               // Local teammate separation prevents support players stacking on one point.
-              // The force fades smoothly with distance and never affects the controlled player.
               let separateX = 0;
               let separateZ = 0;
               for (const mate of players) {
@@ -4458,28 +5806,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const dx = tx - p.pos.x;
               const dz = tz - p.pos.z;
               const d = Math.hypot(dx, dz);
-              if (d > 0.55) {
+              if (d > 0.34) {
                 dirX = dx / d;
                 dirZ = dz / d;
-                sprinting = teamAttacking && (p.role === 'STRIKER' || p.role === 'WINGER') && d > 5.0;
+                sprinting = teamAttacking
+                  ? (urgentRun || ((p.role === 'STRIKER' || p.role === 'WINGER') && d > 3.6))
+                  : activeDefSprint;
               }
             }
 
-            const diffLevel = flagsRef.current.difficulty;
-            const aiDiffMult =
-              p.teamId === 1
-                ? p.role === 'KEEPER'
-                  ? diffLevel === 1
-                    ? 0.7
-                    : diffLevel === 2
-                      ? 0.82
-                      : 0.94
-                  : diffLevel === 1
-                    ? 0.62
-                    : diffLevel === 2
-                      ? 0.76
-                      : 0.9
-                : 1.0;
+            // Equal intelligence & pace factor for both teams (no unfair AI handicap!)
+            const aiDiffMult = 1.0;
 
             // Defender bite override ketika lawan kena tipu skill feint!
             if (p.biteTimer > 0) {
@@ -4529,15 +5866,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.knockback.multiplyScalar(Math.exp(-7.5 * dt));
             p.pos.x += (p.vel.x + p.knockback.x) * dt;
             p.pos.z += (p.vel.z + p.knockback.z) * dt;
-            // A keeper carrying the ball may retreat fully across their own goal line.
-            const keeperOwnGoalX = p.teamId === 0 ? -PITCH_HALF_L - 1.35 : PITCH_HALF_L + 1.35;
-            const canCarryIntoOwnGoal = p.role === 'KEEPER' && ball.owner === p;
-            p.pos.x = canCarryIntoOwnGoal
-              ? THREE.MathUtils.clamp(p.pos.x, p.teamId === 0 ? keeperOwnGoalX : -PITCH_HALF_L + 0.55, p.teamId === 1 ? keeperOwnGoalX : PITCH_HALF_L - 0.55)
-              : THREE.MathUtils.clamp(p.pos.x, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-            p.pos.z = canCarryIntoOwnGoal
-              ? THREE.MathUtils.clamp(p.pos.z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2)
-              : THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
+            // Any player (attacker, defender, or keeper) can carry or run into the goal mouth.
+            clampPlayerPosition(p);
 
             const moveSpd = Math.hypot(p.vel.x, p.vel.z);
             if (sprinting && dustCooldown <= 0 && moveSpd > 7.2) {
@@ -4565,7 +5895,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               passRecvTarget &&
               p.teamId === passRecvTarget.teamId &&
               (p === ball.passer || (p !== passRecvTarget && passStillFast));
-            const maxTrapHeight = isIntendedRecv ? 1.65 : 1.45;
+            const maxTrapHeight = isIntendedRecv ? 2.45 : 2.15;
             if (
               !blockedByThrowRecv &&
               !blockedByPassRecv &&
@@ -4578,12 +5908,33 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const facingBallDot = bd > 0.001
                 ? p.facing.x * ((ball.pos.x - p.pos.x) / bd) + p.facing.z * ((ball.pos.z - p.pos.z) / bd)
                 : 1;
-              const trapDist = getBallTrapRadius(isIntendedRecv, passStillFast);
-              // Fast passes are intercepted only by the committed receiver or a player
-              // who has actually turned toward and can read the incoming ball.
-              if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
+              const baseTrapDist = getBallTrapRadius(isIntendedRecv, passStillFast);
+              const keeperInOwnBox =
+                p.role === 'KEEPER' &&
+                !isKeeperHandlingOutsideBox(p.teamId, p.pos.x, p.pos.z, PITCH_HALF_L);
+              const trapDist = keeperInOwnBox ? baseTrapDist + 0.16 : baseTrapDist;
+              // AI players automatically leap & head ONLY genuinely high airborne balls —
+              // never chaining headers right after a teammate's header pass!
+              if (
+                !ball.owner &&
+                !p.isControlled &&
+                p.role !== 'KEEPER' &&
+                !ball.lastTouchWasHeader &&
+                p !== ball.passer &&
+                ball.pos.y >= 1.65 &&
+                ball.pos.y <= 2.65 &&
+                (!isIntendedRecv || ball.pos.y >= 2.0) &&
+                bd <= 2.1 &&
+                ball.lockTimer <= 0
+              ) {
+                const oppGoalX = p.teamId === 0 ? PITCH_HALF_L : -PITCH_HALF_L;
+                const dGoal = Math.hypot(oppGoalX - p.pos.x, -p.pos.z);
+                performHeader(p, dGoal <= 16.5 ? 'shot' : 'pass');
+              } else if (!ball.owner && canTrapBall(bd, trapDist, passStillFast, facingBallDot, isIntendedRecv)) {
+                const controlPart = classifyBodyControlPart(ball.pos.y);
                 possessionChallengeProgress.clear();
                 ball.owner = p;
+                ball.lastTouchWasHeader = false;
                 throwRecvTarget = null;
                 throwRecvTimer = 0;
                 ball.lastOwner = p;
@@ -4591,13 +5942,29 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ball.lastTeamTouch = p.teamId;
                 ball.lockTimer = 0.34;
                 if (p.role === 'KEEPER') {
-                  p.gkCatchTimer = 0.62;
-                  p.gkSaveContactFired = false;
-                  // Secure the catch before the keeper looks for a distribution pass.
-                  p.aiKickCd = Math.max(p.aiKickCd, 0.78);
-                  p.gkDiveTimer = 0;
-                  p.gkDiveDir = 0;
-                  showActionToast('DITANGKAP!', '#74E3B0', 0.85);
+                  if (keeperInOwnBox) {
+                    // Keeper legally catches & cradles ball with both hands inside own box!
+                    p.gkCatchTimer = 0.85;
+                    p.gkSaveContactFired = false;
+                    p.aiKickCd = Math.max(p.aiKickCd, 0.9);
+                    p.gkDiveTimer = 0;
+                    p.gkDiveDir = 0;
+                    showActionToast('TANGKAP!', '#74E3B0', 0.85);
+                  } else {
+                    // Outside own penalty box, keeper controls legally with feet (hands = foul!).
+                    p.gkCatchTimer = 0;
+                    p.gkDiveTimer = 0;
+                    p.gkDiveDir = 0;
+                  }
+                } else if (controlPart === 'head') {
+                  p.headJumpTimer = 0.36;
+                  if (p.teamId === 0) showActionToast('KONTROL KEPALA', '#74E3B0', 0.65);
+                } else if (controlPart === 'chest') {
+                  ball.vel.y = 0.6;
+                  if (p.teamId === 0) showActionToast('KONTROL DADA', '#74E3B0', 0.65);
+                } else if (controlPart === 'thigh') {
+                  ball.vel.y = 0.35;
+                  if (p.teamId === 0) showActionToast('KONTROL PAHA', '#74E3B0', 0.6);
                 }
                 passRecvTarget = null;
                 passRecvTimer = 0;
@@ -4619,30 +5986,136 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.vel.multiplyScalar(Math.exp(-9 * dt));
           }
 
-          // Teammates close the distance into a compact celebration huddle around the scorer.
+          // Varied goal celebrations (corner slide + huddle, SIUUU jump, ball under shirt, taunt opponent, team huddle)
           if (curPhase === 'GOAL' && lastGoalTeam !== -1 && p.teamId === lastGoalTeam) {
             const anchor = lastGoalScorer?.teamId === lastGoalTeam
               ? lastGoalScorer
               : players.find((member) => member.teamId === lastGoalTeam && member.role === 'STRIKER') ?? players.find((member) => member.teamId === lastGoalTeam);
-            if (anchor && anchor !== p) {
+            const isScorer = anchor === p && !lastGoalIsOwnGoal;
+            if (isScorer) {
+              celebrationElapsed += dt;
+              celebrationDustCd = Math.max(0, celebrationDustCd - dt);
+              if (activeCelebrationKind === 'corner_slide_huddle') {
+                const dx = celebrationTarget.x - p.pos.x;
+                const dz = celebrationTarget.z - p.pos.z;
+                const d = Math.hypot(dx, dz);
+                if (d > 0.65 && celebrationElapsed < 1.9) {
+                  const spd = celebrationElapsed < 1.05 ? 7.6 : 5.2;
+                  p.pos.x += (dx / d) * spd * dt;
+                  p.pos.z += (dz / d) * spd * dt;
+                  p.facing.set(dx / d, 0, dz / d);
+                  if (celebrationElapsed > 0.85 && celebrationDustCd <= 0) {
+                    spawnDust(p.pos.x, 0, p.pos.z, 2);
+                    celebrationDustCd = 0.08;
+                  }
+                }
+              } else if (activeCelebrationKind === 'sui_jump') {
+                const dx = celebrationTarget.x - p.pos.x;
+                const dz = celebrationTarget.z - p.pos.z;
+                const d = Math.hypot(dx, dz);
+                if (celebrationElapsed < 1.0 && d > 0.6) {
+                  p.pos.x += (dx / d) * 6.4 * dt;
+                  p.pos.z += (dz / d) * 6.4 * dt;
+                  p.facing.set(dx / d, 0, dz / d);
+                } else if (celebrationElapsed >= 1.0 && celebrationElapsed < 1.75) {
+                  // Slight forward arc during the iconic SIU jump-spin!
+                  p.pos.x = THREE.MathUtils.clamp(p.pos.x + p.facing.x * 1.6 * dt, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+                  p.pos.z = THREE.MathUtils.clamp(p.pos.z + p.facing.z * 1.6 * dt, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+                }
+              } else if (activeCelebrationKind === 'ball_under_shirt') {
+                if (celebrationElapsed < 0.9) {
+                  const dx = ball.pos.x - p.pos.x;
+                  const dz = ball.pos.z - p.pos.z;
+                  const d = Math.hypot(dx, dz);
+                  if (d > 0.5) {
+                    p.pos.x += (dx / d) * 6.8 * dt;
+                    p.pos.z += (dz / d) * 6.8 * dt;
+                    p.facing.set(dx / d, 0, dz / d);
+                  }
+                } else {
+                  // Ball tucked visibly inside the front of the scorer's jersey!
+                  const attDir = p.teamId === 0 ? 1 : -1;
+                  const runX = -attDir * 3.8;
+                  p.pos.x = THREE.MathUtils.lerp(p.pos.x, attDir * (PITCH_HALF_L - 8.5), 1 - Math.exp(-1.4 * dt));
+                  p.facing.set(runX >= 0 ? 1 : -1, 0, 0.35).normalize();
+                  shirtBallMesh.visible = true;
+                  shirtBallMesh.position.set(
+                    p.pos.x + p.facing.x * 0.32,
+                    p.pos.y + 1.06,
+                    p.pos.z + p.facing.z * 0.32
+                  );
+                  ball.pos.set(p.pos.x + p.facing.x * 0.32, 0.85, p.pos.z + p.facing.z * 0.32);
+                }
+              } else if (activeCelebrationKind === 'taunt_opponent' && celebrationTauntOpp) {
+                const dx = celebrationTauntOpp.pos.x - p.pos.x;
+                const dz = celebrationTauntOpp.pos.z - p.pos.z;
+                const d = Math.hypot(dx, dz);
+                if (d > 2.6) {
+                  p.pos.x += (dx / d) * 5.6 * dt;
+                  p.pos.z += (dz / d) * 5.6 * dt;
+                }
+                if (d > 0.1) p.facing.set(dx / d, 0, dz / d);
+              }
+            } else if (anchor && anchor !== p) {
+              // Teammates gather in a lively huddle around the scorer (especially tight for corner slide & huddle!)
               const slot = p.id * 2.399963229728653;
-              const targetX = anchor.pos.x + Math.cos(slot) * 1.65;
-              const targetZ = anchor.pos.z + Math.sin(slot) * 1.65;
-              const gatherAlpha = 1 - Math.exp(-1.7 * dt);
+              const radius = activeCelebrationKind === 'corner_slide_huddle' || activeCelebrationKind === 'team_huddle' ? 1.45 : 2.35;
+              const targetX = THREE.MathUtils.clamp(anchor.pos.x + Math.cos(slot) * radius, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+              const targetZ = THREE.MathUtils.clamp(anchor.pos.z + Math.sin(slot) * radius, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+              const gatherRate = activeCelebrationKind === 'corner_slide_huddle' ? 2.4 : 1.75;
+              const gatherAlpha = 1 - Math.exp(-gatherRate * dt);
               p.pos.x = THREE.MathUtils.lerp(p.pos.x, targetX, gatherAlpha);
               p.pos.z = THREE.MathUtils.lerp(p.pos.z, targetZ, gatherAlpha);
               p.facing.set(anchor.pos.x - p.pos.x, 0, anchor.pos.z - p.pos.z).normalize();
             }
           }
+
+          // Update call-for-ball ground ring strictly on open human-team teammates
+          if (curPhase === 'PLAYING' && p.teamId === 0 && !p.isControlled && p.wantsPass && p.stunTimer <= 0) {
+            p.callRing.visible = true;
+            const cPulse = 0.94 + Math.sin(breezeTime * 9.5 + p.id) * 0.14;
+            p.callRing.scale.setScalar(cPulse);
+            (p.callRing.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(breezeTime * 9.5 + p.id) * 0.25;
+          } else {
+            p.callRing.visible = false;
+            if (curPhase !== 'PLAYING') {
+              p.wantsPass = false;
+              p.callPassTimer = 0;
+            }
+          }
+
+          // Integrate real airborne height physics so dives, parry recoils & knockdowns leave the turf!
+          if (p.airY > 0 || p.airVy !== 0) {
+            p.airVy -= 22.0 * dt;
+            p.airY += p.airVy * dt;
+            if (p.airY <= 0) {
+              if (p.airVy < -3.6) spawnDust(p.pos.x, 0, p.pos.z, 2);
+              p.airY = 0;
+              p.airVy = 0;
+            }
+          }
+          // Apply lateral recoil slide during keeper recovery after parrying a shot
+          if (p.gkRecoveryTimer > 0 && p.knockback.lengthSq() > 0.04) {
+            p.knockback.multiplyScalar(Math.exp(-5.0 * dt));
+            p.pos.addScaledVector(p.knockback, dt);
+            clampPlayerPosition(p);
+          }
+          const diveLeapY = p.gkDiveTimer > 0
+            ? getKeeperDiveArcHeight(THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1), p.gkDiveHeight)
+            : 0;
+          const displayAirY = Math.max(p.airY, diveLeapY);
+
           // Update visual transforms & real skeletal AnimationMixer clips (smooth football feel!)
-          p.rootObj.position.copy(p.pos);
+          p.rootObj.position.set(p.pos.x, displayAirY, p.pos.z);
           p.rootObj.rotation.y = Math.atan2(p.facing.x, p.facing.z);
-          const nearSurfaceDetail = p.pos.distanceToSquared(camera.position) < 34 * 34;
-          const surfaceDetailLevel = nearSurfaceDetail ? 1 : 0;
-          if (p.visualDetailLevel !== surfaceDetailLevel) {
-            p.visualDetailLevel = surfaceDetailLevel;
-            p.visual?.setSurfaceDetail(nearSurfaceDetail);
-            p.rigged?.setSurfaceDetail(nearSurfaceDetail);
+          if (!isCompactViewport) {
+            const nearSurfaceDetail = p.pos.distanceToSquared(camera.position) < 34 * 34;
+            const surfaceDetailLevel = nearSurfaceDetail ? 1 : 0;
+            if (p.visualDetailLevel !== surfaceDetailLevel) {
+              p.visualDetailLevel = surfaceDetailLevel;
+              p.visual?.setSurfaceDetail(nearSurfaceDetail);
+              p.rigged?.setSurfaceDetail(nearSurfaceDetail);
+            }
           }
 
           if (p.rigged) {
@@ -4656,15 +6129,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             let targetRotZ = 0;
 
             if (p.headJumpTimer > 0) {
-              // Athletic aerial header jump arc!
               const jt = 1 - p.headJumpTimer / 0.42;
               const arc = Math.sin(jt * Math.PI);
               targetY = p.restY + arc * 0.68;
               targetRotX = (jt < 0.45 ? -0.22 : 0.32) * arc;
               playRiggedAnim(rig, 'idle', 1.0, 0.08);
             } else if (p.gkCatchTimer > 0) {
-              // Cushion the ball into the chest: bend slightly, bring both hands
-              // inward, then settle back to a balanced keeper stance.
               const catchT = THREE.MathUtils.clamp(1 - p.gkCatchTimer / 0.62, 0, 1);
               const gather = Math.sin(catchT * Math.PI);
               targetRotX = -0.12 - gather * 0.12;
@@ -4677,31 +6147,67 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               targetY = p.restY - 0.08 * recovery;
               playRiggedAnim(rig, 'idle', 0.72 + (1 - recovery) * 0.18, 0.12);
             } else if (p.gkDiveTimer > 0) {
-              // Ease through a readable push-off, full extension
-              // instead of holding one rigid sideways pose for the whole save.
               const diveT = THREE.MathUtils.clamp(1 - p.gkDiveTimer / 0.42, 0, 1);
               const extension = Math.sin(diveT * Math.PI);
               const highReach = p.gkDiveHeight;
               targetRotZ = getKeeperDiveBodyRoll(diveT, 0, p.gkDiveDir);
               targetRotX = -0.08 - extension * (0.28 - highReach * 0.18);
-              // Keep the keeper's torso low through the dive; arm reach supplies the save height, not a floating root.
               targetY = p.restY + getGroundedKeeperDiveOffset(extension, highReach);
               playRiggedAnim(rig, 'save', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
-              // Low athletic bent-knee slide tackle — smoothly eased, NO stiff plank or somersault!
               targetRotX = -0.44;
               targetY = p.restY - 0.14;
               playRiggedAnim(rig, 'run', 0.26, 0.08);
             } else if (p.stunTimer > 0) {
-              targetRotX = 0;
+              // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
+              rig.mixer.update(dt);
+              updateLabelSprite(p);
+              continue;
             } else if (curPhase === 'GOAL' && lastGoalTeam !== -1) {
               if (p.teamId === lastGoalTeam) {
+                const isScorer = lastGoalScorer === p && !lastGoalIsOwnGoal;
                 const celebration = getCharacterCelebrationStyle(p.kidName);
                 const celebrationPhase = breezeTime * (5.2 + celebration.speed) + p.id * 0.73;
-                targetY = p.restY + Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
-                targetRotY = Math.sin(celebrationPhase * 0.5) * celebration.spin;
-                targetRotZ = Math.sin(celebrationPhase) * celebration.lean;
-                playRiggedAnim(rig, celebration.animation, celebration.speed, 0.14);
+                if (isScorer && activeCelebrationKind === 'corner_slide_huddle') {
+                  if (celebrationElapsed < 0.85) {
+                    playRiggedAnim(rig, 'run', 1.45, 0.1);
+                  } else if (celebrationElapsed < 1.85) {
+                    targetRotX = -0.46;
+                    targetY = p.restY - 0.22;
+                    playRiggedAnim(rig, 'run', 0.22, 0.08);
+                  } else {
+                    targetY = p.restY + Math.abs(Math.sin(celebrationPhase)) * 0.24;
+                    playRiggedAnim(rig, 'wave', 1.35, 0.12);
+                  }
+                } else if (isScorer && activeCelebrationKind === 'sui_jump') {
+                  if (celebrationElapsed < 1.0) {
+                    playRiggedAnim(rig, 'run', 1.4, 0.1);
+                  } else if (celebrationElapsed < 1.72) {
+                    const jt = (celebrationElapsed - 1.0) / 0.72;
+                    targetY = p.restY + Math.sin(jt * Math.PI) * 0.92;
+                    targetRotY = jt * Math.PI;
+                    playRiggedAnim(rig, 'wave', 1.15, 0.08);
+                  } else {
+                    targetRotY = Math.PI;
+                    targetRotX = -0.14;
+                    targetY = p.restY - 0.04;
+                    playRiggedAnim(rig, 'wave', 0.35, 0.12);
+                  }
+                } else if (isScorer && activeCelebrationKind === 'ball_under_shirt') {
+                  targetY = p.restY + Math.abs(Math.sin(celebrationPhase * 0.85)) * 0.14;
+                  targetRotZ = Math.sin(celebrationPhase * 0.6) * 0.1;
+                  playRiggedAnim(rig, 'walk', 1.25, 0.12);
+                } else if (isScorer && activeCelebrationKind === 'taunt_opponent') {
+                  targetY = p.restY + Math.abs(Math.sin(celebrationPhase)) * 0.12;
+                  targetRotY = Math.sin(celebrationPhase * 0.9) * 0.45;
+                  targetRotZ = Math.sin(celebrationPhase * 1.1) * 0.18;
+                  playRiggedAnim(rig, 'wave', 1.45, 0.1);
+                } else {
+                  targetY = p.restY + Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
+                  targetRotY = Math.sin(celebrationPhase * 0.5) * celebration.spin;
+                  targetRotZ = Math.sin(celebrationPhase) * celebration.lean;
+                  playRiggedAnim(rig, celebration.animation, celebration.speed, 0.14);
+                }
               } else {
                 playRiggedAnim(rig, 'idle', 1.0, 0.18);
               }
@@ -4716,9 +6222,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               } else if (p.skillId === 'roulette') {
                 targetRotY = t * Math.PI * 2;
               }
+            } else if (p.wantsPass && curPhase === 'PLAYING' && Math.hypot(p.vel.x, p.vel.z) < 2.2) {
+              // Open teammate visibly waves for the ball when checking into space!
+              playRiggedAnim(rig, 'wave', 1.25, 0.14);
             } else {
               if (p.stealLeanTimer > 0) {
-                // Subtle natural forward lean while cushioning a clean standing steal
                 targetRotX = 0.14 * Math.sin((p.stealLeanTimer / 0.22) * Math.PI);
               }
               if (rig.oneShotTimer <= 0) {
@@ -4732,10 +6240,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 }
               }
             }
-            // A keeper's feet may travel laterally while the torso tracks the ball.
-            // Align the rig with its movement vector to avoid a forward-walk cycle sliding sideways.
-            // Keeper tracking is expressed by root facing, not a sideways torso twist.
-            // All roles now share the same walk/run clip and body orientation.
             const poseAlpha = 1 - Math.exp(-16 * dt);
             rig.modelWrap.rotation.x = p.skillId === 'roulette' ? 0 : THREE.MathUtils.lerp(rig.modelWrap.rotation.x, targetRotX, poseAlpha);
             rig.modelWrap.rotation.y = p.skillId === 'roulette' || curPhase === 'GOAL' ? THREE.MathUtils.lerp(rig.modelWrap.rotation.y, targetRotY, poseAlpha) : THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, poseAlpha);
@@ -4744,18 +6248,40 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             rig.mixer.update(dt);
           } else if (p.visual && p.stunTimer <= 0 && p.slideTimer <= 0) {
             if (curPhase === 'GOAL' && lastGoalTeam !== -1 && p.teamId === lastGoalTeam) {
+              const isScorer = lastGoalScorer === p && !lastGoalIsOwnGoal;
               const celebration = getCharacterCelebrationStyle(p.kidName);
               const celebrationPhase = breezeTime * (5.2 + celebration.speed) + p.id * 0.73;
-              p.visual.bodyTilt.position.y = Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
-              p.visual.bodyTilt.rotation.y = Math.sin(celebrationPhase * 0.5) * celebration.spin;
-              p.visual.bodyTilt.rotation.z = Math.sin(celebrationPhase) * celebration.lean;
-              const armPump = celebration.animation === 'wave' ? 0.5 : celebration.animation === 'run' ? 0.34 : 0.22;
-              p.visual.armL.rotation.x = -0.78 - Math.sin(celebrationPhase) * armPump;
-              p.visual.armR.rotation.x = -0.78 + Math.sin(celebrationPhase * 0.82) * (armPump + 0.12);
-              p.visual.armL.rotation.z = -0.22 - celebration.lean * 0.4;
-              p.visual.armR.rotation.z = 0.22 + celebration.lean * 0.4;
-              p.visual.legL.rotation.x = Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
-              p.visual.legR.rotation.x = -Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
+              if (isScorer && activeCelebrationKind === 'corner_slide_huddle' && celebrationElapsed >= 0.85 && celebrationElapsed < 1.85) {
+                p.visual.bodyTilt.position.y = -0.22;
+                p.visual.bodyTilt.rotation.x = -0.45;
+                p.visual.armL.rotation.x = -1.1;
+                p.visual.armR.rotation.x = -1.1;
+              } else if (isScorer && activeCelebrationKind === 'sui_jump' && celebrationElapsed >= 1.0 && celebrationElapsed < 1.72) {
+                const jt = (celebrationElapsed - 1.0) / 0.72;
+                p.visual.bodyTilt.position.y = Math.sin(jt * Math.PI) * 0.9;
+                p.visual.bodyTilt.rotation.y = jt * Math.PI;
+                p.visual.armL.rotation.z = -0.85;
+                p.visual.armR.rotation.z = 0.85;
+              } else if (isScorer && activeCelebrationKind === 'sui_jump' && celebrationElapsed >= 1.72) {
+                p.visual.bodyTilt.position.y = 0;
+                p.visual.bodyTilt.rotation.y = Math.PI;
+                p.visual.bodyTilt.rotation.x = -0.14;
+                p.visual.armL.rotation.x = 0.5;
+                p.visual.armR.rotation.x = 0.5;
+                p.visual.armL.rotation.z = -0.78;
+                p.visual.armR.rotation.z = 0.78;
+              } else {
+                p.visual.bodyTilt.position.y = Math.abs(Math.sin(celebrationPhase)) * celebration.bounce;
+                p.visual.bodyTilt.rotation.y = Math.sin(celebrationPhase * 0.5) * celebration.spin;
+                p.visual.bodyTilt.rotation.z = Math.sin(celebrationPhase) * celebration.lean;
+                const armPump = celebration.animation === 'wave' ? 0.5 : celebration.animation === 'run' ? 0.34 : 0.22;
+                p.visual.armL.rotation.x = -0.78 - Math.sin(celebrationPhase) * armPump;
+                p.visual.armR.rotation.x = -0.78 + Math.sin(celebrationPhase * 0.82) * (armPump + 0.12);
+                p.visual.armL.rotation.z = -0.22 - celebration.lean * 0.4;
+                p.visual.armR.rotation.z = 0.22 + celebration.lean * 0.4;
+                p.visual.legL.rotation.x = Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
+                p.visual.legR.rotation.x = -Math.sin(celebrationPhase * 1.4) * (0.3 + celebration.bounce * 0.35);
+              }
             } else if (p.gkCatchTimer > 0) {
               // Hands meet in front of the chest and softly draw the ball inward.
               const catchT = THREE.MathUtils.clamp(1 - p.gkCatchTimer / 0.62, 0, 1);
@@ -4844,22 +6370,27 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
               const spd = Math.hypot(p.vel.x, p.vel.z);
               if (spd > 0.35) {
-                p.animPhase += dt * spd * 1.95;
-                const swing = Math.sin(p.animPhase) * Math.min(0.95, spd * 0.108);
+                p.animPhase += dt * spd * 2.15;
+                const sprintNorm = THREE.MathUtils.clamp((spd - 3.5) / 6.5, 0, 1);
+                const swing = Math.sin(p.animPhase) * Math.min(1.02, spd * 0.118);
                 p.visual.legL.rotation.x = swing;
                 p.visual.legR.rotation.x = -swing;
-                p.visual.armL.rotation.x = -swing * 0.82;
-                p.visual.armR.rotation.x = swing * 0.82;
-                p.visual.bodyTilt.rotation.x = Math.min(0.24, spd * 0.024);
-                p.visual.bodyTilt.position.y = Math.abs(Math.sin(p.animPhase)) * Math.min(0.085, spd * 0.008);
+                p.visual.armL.rotation.x = -swing * (0.86 + sprintNorm * 0.18);
+                p.visual.armR.rotation.x = swing * (0.86 + sprintNorm * 0.18);
+                p.visual.bodyTilt.rotation.x = Math.min(0.28, spd * 0.028);
+                // Crisp athletic hip bob & subtle counter-sway while sprinting
+                p.visual.bodyTilt.rotation.z = Math.sin(p.animPhase) * (0.045 + sprintNorm * 0.04);
+                p.visual.bodyTilt.position.y = Math.abs(Math.sin(p.animPhase)) * Math.min(0.11, spd * 0.011);
               } else {
-                const breath = Math.sin(breezeTime * 2.2 + p.id) * 0.025;
+                const breath = Math.sin(breezeTime * 2.5 + p.id) * 0.032;
+                const shift = Math.sin(breezeTime * 1.15 + p.id * 1.7) * 0.035;
                 p.visual.legL.rotation.x *= 0.84;
                 p.visual.legR.rotation.x *= 0.84;
                 p.visual.armL.rotation.x *= 0.84;
                 p.visual.armR.rotation.x *= 0.84;
-                p.visual.bodyTilt.rotation.x = breath * 0.6;
-                p.visual.bodyTilt.position.y = Math.max(0, breath * 0.5);
+                p.visual.bodyTilt.rotation.x = breath * 0.7;
+                p.visual.bodyTilt.rotation.z = shift;
+                p.visual.bodyTilt.position.y = Math.max(0, breath * 0.55);
               }
             }
           }
@@ -4909,10 +6440,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const invD = d > 0.01 ? 1 / d : 0;
                 const nx = d > 0.01 ? dx * invD : ((i + j) % 2 === 0 ? 1 : -1);
                 const nz = d > 0.01 ? dz * invD : 0;
-                a.pos.x = THREE.MathUtils.clamp(a.pos.x - nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                a.pos.z = THREE.MathUtils.clamp(a.pos.z - nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
-                b.pos.x = THREE.MathUtils.clamp(b.pos.x + nx * push, -PITCH_HALF_L + 0.55, PITCH_HALF_L - 0.55);
-                b.pos.z = THREE.MathUtils.clamp(b.pos.z + nz * push, -PITCH_HALF_W - 2.0, PITCH_HALF_W + 2.0);
+                a.pos.x -= nx * push;
+                a.pos.z -= nz * push;
+                b.pos.x += nx * push;
+                b.pos.z += nz * push;
+                clampPlayerPosition(a);
+                clampPlayerPosition(b);
                 a.rootObj.position.set(a.pos.x, a.pos.y, a.pos.z);
                 b.rootObj.position.set(b.pos.x, b.pos.y, b.pos.z);
               }
@@ -4924,34 +6457,101 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (ball.lockTimer > 0) ball.lockTimer = Math.max(0, ball.lockTimer - dt);
 
         if (ball.owner) {
-          // Natural stride-synced foot dribble slightly ahead of running player
-          const ownerSpd = Math.hypot(ball.owner.vel.x, ball.owner.vel.z);
-          const strideBounce = ownerSpd > 0.8 ? Math.sin(breezeTime * 11.5) * Math.min(0.14, ownerSpd * 0.015) : 0;
-          const leadDist = 0.66 + Math.min(0.24, ownerSpd * 0.025);
-          const anchorX = ball.owner.pos.x + ball.owner.facing.x * leadDist - ball.owner.facing.z * strideBounce;
-          const anchorZ = ball.owner.pos.z + ball.owner.facing.z * leadDist + ball.owner.facing.x * strideBounce;
-          const ballAlpha = 1 - Math.exp(-20 * dt);
-          ball.pos.x = THREE.MathUtils.lerp(ball.pos.x, anchorX, ballAlpha);
-          ball.pos.z = THREE.MathUtils.lerp(ball.pos.z, anchorZ, ballAlpha);
-          ball.pos.y = THREE.MathUtils.lerp(ball.pos.y, BALL_RADIUS, 1 - Math.exp(-16 * dt));
-          ball.vel.copy(ball.owner.vel);
-          // A player may carry the ball beyond the touchline. The restart is
-          // awarded only once the entire ball has crossed the line.
+          const ownerIsHoldingKeeper = ball.owner.role === 'KEEPER' && ball.owner.gkCatchTimer > 0;
+          // Enforce rule: keeper handling the ball with hands OUTSIDE their own penalty box = FREE KICK!
           if (
             curPhase === 'PLAYING' &&
+            ownerIsHoldingKeeper &&
+            foulCooldownTimer <= 0 &&
+            isKeeperHandlingOutsideBox(ball.owner.teamId, ball.owner.pos.x, ball.owner.pos.z, PITCH_HALF_L)
+          ) {
+            const offendingTeam = ball.owner.teamId;
+            const oppTeam: 0 | 1 = offendingTeam === 0 ? 1 : 0;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+            showActionToast('HANDBALL KIPER!', '#FF7B54', 1.2);
+            triggerOutRestart(
+              'FREE_KICK',
+              'HANDBALL KIPER · TENDANGAN BEBAS',
+              `Kiper memegang bola di luar kotak penalti! Tendangan bebas untuk ${activeNames[oppTeam]}`,
+              ball.owner.pos.x,
+              ball.owner.pos.z,
+              oppTeam
+            );
+          }
+          if (ball.owner) {
+            // Natural 2-hand chest hold for keepers catching the ball, or stride-synced foot dribble for outfielders!
+            const ownerSpd = Math.hypot(ball.owner.vel.x, ball.owner.vel.z);
+            const strideBounce = ownerSpd > 0.8 ? Math.sin(breezeTime * 11.5) * Math.min(0.14, ownerSpd * 0.015) : 0;
+            // Tight realistic contact: boots kiss the ball on dribble; gloves cradle flush to chest!
+            const leadDist = ownerIsHoldingKeeper ? 0.36 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
+            const anchorX = ball.owner.pos.x + ball.owner.facing.x * leadDist - (ownerIsHoldingKeeper ? 0 : ball.owner.facing.z * strideBounce);
+            const anchorZ = ball.owner.pos.z + ball.owner.facing.z * leadDist + (ownerIsHoldingKeeper ? 0 : ball.owner.facing.x * strideBounce);
+            const anchorY = ownerIsHoldingKeeper ? 1.16 + Math.sin(breezeTime * 8) * 0.02 : BALL_RADIUS;
+            const ballAlpha = 1 - Math.exp((ownerIsHoldingKeeper ? -32 : -26) * dt);
+            ball.pos.x = THREE.MathUtils.lerp(ball.pos.x, anchorX, ballAlpha);
+            ball.pos.z = THREE.MathUtils.lerp(ball.pos.z, anchorZ, ballAlpha);
+            ball.pos.y = THREE.MathUtils.lerp(ball.pos.y, anchorY, 1 - Math.exp((ownerIsHoldingKeeper ? -32 : -20) * dt));
+            ball.vel.copy(ball.owner.vel);
+            // Allow dribbling straight across the goal line (scores normal goal or own goal!).
+            const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
+            if (curPhase === 'PLAYING' && !ball.goalGuard && carrierInGoalMouthZ) {
+              if (ball.pos.x < -PITCH_HALF_L - 0.18) {
+                awardGoal(1, ball.owner);
+              } else if (ball.pos.x > PITCH_HALF_L + 0.18) {
+                awardGoal(0, ball.owner);
+              }
+            }
+          }
+          const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
+          // A player or keeper may carry the ball across ANY touchline or endline.
+          // Natural throw-in, corner kick, or goal kick triggers the moment the ball crosses!
+          if (
+            curPhase === 'PLAYING' &&
+            !ball.goalGuard &&
             outGraceTimer <= 0 &&
             Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS
           ) {
-            const lastTouchTeam = ball.owner.teamId;
+            const lastTouchTeam = ball.owner ? ball.owner.teamId : ball.lastTeamTouch;
             const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
             triggerOutRestart(
               'THROW_IN',
               'LEMPARAN KE DALAM',
-              `Throw-in untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[lastTouchTeam === 0 ? 1 : 0]}`,
+              `Throw-in untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[lastTouchTeam === 0 ? 1 : 0]}`,
               THREE.MathUtils.clamp(ball.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
               sideZ,
               lastTouchTeam === 0 ? 1 : 0
             );
+          } else if (
+            curPhase === 'PLAYING' &&
+            !ball.goalGuard &&
+            outGraceTimer <= 0 &&
+            !carrierInGoalMouthZ &&
+            Math.abs(ball.pos.x) > PITCH_HALF_L + BALL_RADIUS
+          ) {
+            const lastTouchTeam = ball.owner ? ball.owner.teamId : ball.lastTeamTouch;
+            const sideLeft = ball.pos.x < 0;
+            const defenderTeam: 0 | 1 = sideLeft ? 0 : 1;
+            const attackerTeam: 0 | 1 = sideLeft ? 1 : 0;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+            if (lastTouchTeam === defenderTeam) {
+              triggerOutRestart(
+                'CORNER',
+                'TENDANGAN SUDUT',
+                `Sepak pojok untuk ${activeNames[attackerTeam]}`,
+                sideLeft ? -PITCH_HALF_L : PITCH_HALF_L,
+                Math.sign(ball.pos.z || 1) * PITCH_HALF_W,
+                attackerTeam
+              );
+            } else {
+              triggerOutRestart(
+                'GOAL_KICK',
+                'TENDANGAN GAWANG',
+                `Goal kick untuk ${activeNames[defenderTeam]}`,
+                sideLeft ? -PITCH_HALF_L + 1.5 : PITCH_HALF_L - 1.5,
+                0,
+                defenderTeam
+              );
+            }
           }
           ballMesh.rotation.x += ball.vel.z * dt * 4.1;
           ballMesh.rotation.z -= ball.vel.x * dt * 4.1;
@@ -4992,6 +6592,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           if (ball.pos.y < BALL_RADIUS) {
             ball.pos.y = BALL_RADIUS;
+            ball.lastTouchWasHeader = false;
             // Village pitches are rarely perfectly level. A deterministic, low-amplitude
             // surface profile makes rebounds and roll-outs vary by location without random frame jitter.
             const surfaceWave = (
@@ -5017,26 +6618,147 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.vel.z *= friction;
           }
 
+          // Physical ball-to-outfield-player deflection & knockback on hard kicked balls!
           const bSpd = ball.vel.length();
           if (bSpd > MAX_BALL_SPEED) ball.vel.multiplyScalar(MAX_BALL_SPEED / bSpd);
-
-          // Bamboo goalpost & crossbar deflection bounce (+ hollow bamboo KLOK SFX & hitstop!)
-          if (curPhase === 'PLAYING' && !ball.goalGuard && Math.abs(ball.pos.x) >= PITCH_HALF_L - 0.25 && Math.abs(ball.pos.x) <= PITCH_HALF_L + 0.35) {
-            const nearPost = Math.abs(Math.abs(ball.pos.z) - GOAL_HALF_W) < 0.34 && ball.pos.y <= GOAL_HEIGHT + 0.14;
-            const nearCrossbar = Math.abs(ball.pos.y - GOAL_HEIGHT) < 0.24 && Math.abs(ball.pos.z) <= GOAL_HALF_W + 0.1;
-            if (nearPost || nearCrossbar) {
-              ball.pos.x = Math.sign(ball.pos.x) * (PITCH_HALF_L - 0.28);
-              ball.vel.x = -Math.sign(ball.pos.x) * Math.max(5.2, Math.abs(ball.vel.x) * 0.72);
-              ball.spin.multiplyScalar(-0.4);
-              if (nearCrossbar) {
-                ball.vel.y = -Math.abs(ball.vel.y) * 0.58;
-              } else {
-                ball.vel.z *= 0.8;
+          if (curPhase === 'PLAYING' && !ball.owner && bSpd > 6.0 && ball.pos.y <= 1.95) {
+            for (const p of players) {
+              if (p.role === 'KEEPER' || (ball.lastOwner === p && ball.lockTimer > 0)) continue;
+              // Never knock down or bounce off the intended pass/throw-in receiver!
+              const isIntendedTarget =
+                (passRecvTimer > 0 && passRecvTarget === p) ||
+                (throwRecvTimer > 0 && throwRecvTarget === p);
+              if (isIntendedTarget) continue;
+              const dx = ball.pos.x - p.pos.x;
+              const dz = ball.pos.z - p.pos.z;
+              const distXZ = Math.hypot(dx, dz);
+              // Check realistic arm/handball contact (side arm span at arm/torso height, not central chest!)
+              const lateralOffset = -p.facing.z * dx + p.facing.x * dz;
+              if (
+                foulCooldownTimer <= 0 &&
+                restartContactGraceTimer <= 0 &&
+                isOutfieldHandballContact({
+                  isKeeper: false,
+                  ballHeight: ball.pos.y,
+                  distXZ,
+                  lateralOffset,
+                  ballSpeed: bSpd,
+                  roll: Math.random(),
+                  cooldownRemaining: handballCooldownTimer,
+                })
+              ) {
+                handballCooldownTimer = 11.0;
+                const oppTeam: 0 | 1 = p.teamId === 0 ? 1 : 0;
+                const restartKind = getFoulRestartKind(p.teamId, ball.pos.x, ball.pos.z, PITCH_HALF_L);
+                const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+                showActionToast('HANDBALL!', '#FF7B54', 1.15);
+                triggerOutRestart(
+                  restartKind,
+                  restartKind === 'PENALTY' ? 'HANDBALL · TENDANGAN PENALTI' : 'HANDBALL · TENDANGAN BEBAS',
+                  restartKind === 'PENALTY'
+                    ? `Handball di kotak penalti! Penalti untuk ${activeNames[oppTeam]}`
+                    : `Bola mengenai tangan! Tendangan bebas untuk ${activeNames[oppTeam]}`,
+                  ball.pos.x,
+                  ball.pos.z,
+                  oppTeam
+                );
+                break;
               }
+              if (bSpd <= 10.5) continue;
+              if (p.teamId === ball.lastTeamTouch && bSpd <= 15.5) continue;
+              if (distXZ < 0.56) {
+                const nx = distXZ > 0.001 ? dx / distXZ : -ball.vel.x / bSpd;
+                const nz = distXZ > 0.001 ? dz / distXZ : -ball.vel.z / bSpd;
+                const pushSpd = THREE.MathUtils.clamp(bSpd * 0.28, 2.2, 5.8);
+                p.knockback.set(-nx * pushSpd, 0, -nz * pushSpd);
+                // Players brace and stay standing when blocking/absorbing a ball — ball rebounds cleanly!
+                // Only an extreme point-blank rocket (>26.5 m/s) has a small stumble chance.
+                if (bSpd > 26.5 && p.stunTimer <= 0 && Math.random() < 0.18) {
+                  const picked = pickFallStyle(-1, p.id + Math.floor(breezeTime * 13));
+                  p.fallStyle = picked;
+                  p.fallDuration = 0.65;
+                  p.stunTimer = 0.65;
+                  p.stealRecovery = 0.72;
+                  p.aiState = 'STUNNED';
+                  p.airVy = Math.max(p.airVy, 1.8);
+                  spawnDust(p.pos.x, 0.08, p.pos.z, 4);
+                  showActionToast('TERPENTAL!', '#F2C14E', 0.8);
+                } else {
+                  p.stealLeanTimer = 0.22;
+                  spawnDust(p.pos.x, 0.06, p.pos.z, 2);
+                  showActionToast(bSpd > 16 ? 'BLOK!' : 'TAHAN!', '#F3EFE8', 0.55);
+                }
+                // Reflect ball visibly off the player's body along contact normal
+                ball.pos.x = p.pos.x + nx * 0.56;
+                ball.pos.z = p.pos.z + nz * 0.56;
+                const dot = ball.vel.x * nx + ball.vel.z * nz;
+                if (dot < 0) {
+                  ball.vel.x = (ball.vel.x - 1.55 * dot * nx) * 0.62;
+                  ball.vel.z = (ball.vel.z - 1.55 * dot * nz) * 0.62;
+                  ball.vel.y = Math.max(1.8, ball.vel.y * 0.55 + 1.4);
+                }
+                ball.lastOwner = p;
+                ball.lastTeamTouch = p.teamId;
+                ball.lockTimer = 0.14;
+                spawnDust(ball.pos.x, ball.pos.y * 0.35, ball.pos.z, 3);
+                trauma = Math.min(1, trauma + 0.14);
+                break;
+              }
+            }
+          }
+
+          // Exact 2D circle-to-post/crossbar bamboo collision (r = 0.11m + BALL_RADIUS = 0.30m)
+          if (curPhase === 'PLAYING' && !ball.goalGuard) {
+            const POST_HIT_R = 0.11 + BALL_RADIUS;
+            const postX = Math.sign(ball.pos.x) * PITCH_HALF_L;
+            let hitPost = false;
+            let hitCrossbar = false;
+            if (Math.abs(ball.pos.x - postX) < POST_HIT_R + 0.08) {
+              if (ball.pos.y <= GOAL_HEIGHT + 0.06) {
+                for (const postZ of [-GOAL_HALF_W, GOAL_HALF_W]) {
+                  const dx = ball.pos.x - postX;
+                  const dz = ball.pos.z - postZ;
+                  const d = Math.hypot(dx, dz);
+                  if (d < POST_HIT_R) {
+                    const nx = d > 0.001 ? dx / d : -Math.sign(postX);
+                    const nz = d > 0.001 ? dz / d : 0;
+                    ball.pos.x = postX + nx * (POST_HIT_R + 0.01);
+                    ball.pos.z = postZ + nz * (POST_HIT_R + 0.01);
+                    const vn = ball.vel.x * nx + ball.vel.z * nz;
+                    if (vn < 0) {
+                      ball.vel.x -= 1.72 * vn * nx;
+                      ball.vel.z -= 1.72 * vn * nz;
+                    }
+                    ball.spin.multiplyScalar(-0.4);
+                    hitPost = true;
+                    break;
+                  }
+                }
+              }
+              if (!hitPost && Math.abs(ball.pos.z) <= GOAL_HALF_W + 0.06) {
+                const dx = ball.pos.x - postX;
+                const dy = ball.pos.y - GOAL_HEIGHT;
+                const d = Math.hypot(dx, dy);
+                if (d < POST_HIT_R) {
+                  const nx = d > 0.001 ? dx / d : -Math.sign(postX);
+                  const ny = d > 0.001 ? dy / d : 1;
+                  ball.pos.x = postX + nx * (POST_HIT_R + 0.01);
+                  ball.pos.y = GOAL_HEIGHT + ny * (POST_HIT_R + 0.01);
+                  const vn = ball.vel.x * nx + ball.vel.y * ny;
+                  if (vn < 0) {
+                    ball.vel.x -= 1.65 * vn * nx;
+                    ball.vel.y -= 1.65 * vn * ny;
+                  }
+                  ball.spin.multiplyScalar(-0.4);
+                  hitCrossbar = true;
+                }
+              }
+            }
+            if (hitPost || hitCrossbar) {
               trauma = Math.min(1, trauma + 0.34);
               fovKick = Math.max(fovKick, 2.0);
               tarkamAudio.playPostHit();
-              showActionToast(nearCrossbar ? 'MISTAR!' : 'TIANG!', '#F2C14E', 0.9);
+              showActionToast(hitCrossbar ? 'MISTAR!' : 'TIANG!', '#F2C14E', 0.9);
               emitCommentary('post');
             }
           }
@@ -5044,53 +6766,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const inGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
           if (curPhase === 'PLAYING' && !ball.goalGuard && inGoalMouthZ) {
             if (ball.pos.x < -PITCH_HALF_L - 0.18) {
-              ball.goalGuard = true;
-              lastGoalTeam = 1;
-              const ownGoalPlayer = ball.lastOwner?.teamId === 0 ? ball.lastOwner : null;
-              lastGoalScorer = ball.lastOwner?.teamId === 1 ? ball.lastOwner : null;
-              goalShake0 = 1.0;
-              curScore = [curScore[0], curScore[1] + 1];
-              setScore([curScore[0], curScore[1]]);
-              const scorer = ownGoalPlayer ? ownGoalPlayer.kidName + ' #' + ownGoalPlayer.number + ' (Gol Bunuh Diri)' : lastGoalScorer ? lastGoalScorer.kidName + ' #' + lastGoalScorer.number : 'Tim Salak';
-              matchStats.lastScorer = scorer;
-              actionToastTimer = 0;
-              if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
-              clearPendingActions();
-              spawnGoalConfetti(-PITCH_HALF_L, 1.35, ball.pos.z);
-              curPhase = 'GOAL';
-              startReplay('GOAL');
-              stateTimer = 2.6;
-              setPhase('GOAL');
-              setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[1]}`);
-              setBannerSub(ownGoalPlayer ? 'GOL BUNUH DIRI · ' + ownGoalPlayer.kidName : 'Dicetak oleh ' + scorer);
-              trauma = 0.85;
-              fovKick = 5.2;
-              tarkamAudio.playGoalCheer();
-              emitCommentary('goal', lastGoalScorer?.kidName ?? scorer);
+              awardGoal(1, ball.lastOwner);
             } else if (ball.pos.x > PITCH_HALF_L + 0.18) {
-              ball.goalGuard = true;
-              lastGoalTeam = 0;
-              const ownGoalPlayer = ball.lastOwner?.teamId === 1 ? ball.lastOwner : null;
-              lastGoalScorer = ball.lastOwner?.teamId === 0 ? ball.lastOwner : null;
-              goalShake1 = 1.0;
-              curScore = [curScore[0] + 1, curScore[1]];
-              setScore([curScore[0], curScore[1]]);
-              const scorer = ownGoalPlayer ? ownGoalPlayer.kidName + ' #' + ownGoalPlayer.number + ' (Gol Bunuh Diri)' : lastGoalScorer ? lastGoalScorer.kidName + ' #' + lastGoalScorer.number : 'Tim Manggis';
-              matchStats.lastScorer = scorer;
-              actionToastTimer = 0;
-              if (actionToastRef.current) actionToastRef.current.style.opacity = '0';
-              clearPendingActions();
-              spawnGoalConfetti(PITCH_HALF_L, 1.35, ball.pos.z);
-              curPhase = 'GOAL';
-              startReplay('GOAL');
-              stateTimer = 2.6;
-              setPhase('GOAL');
-              setBannerText(`GOL! ${TEAM_PRESETS[flagsRef.current.teamPreset].names[0]}`);
-              setBannerSub(ownGoalPlayer ? 'GOL BUNUH DIRI · ' + ownGoalPlayer.kidName : 'Dicetak oleh ' + scorer);
-              trauma = 0.85;
-              fovKick = 5.2;
-              tarkamAudio.playGoalCheer();
-              emitCommentary('goal', lastGoalScorer?.kidName ?? scorer);
+              awardGoal(0, ball.lastOwner);
             }
           }
 
@@ -5115,10 +6793,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           if (curPhase === 'PLAYING' && outGraceTimer <= 0 && Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS) {
             const nextTeam: 0 | 1 = ball.lastTeamTouch === 0 ? 1 : 0;
             const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
             triggerOutRestart(
               'THROW_IN',
               'LEMPARAN KE DALAM',
-              `Throw-in untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[nextTeam]}`,
+              `Throw-in untuk ${activeNames[nextTeam]}`,
               THREE.MathUtils.clamp(ball.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
               sideZ,
               nextTeam
@@ -5127,11 +6806,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const sideLeft = ball.pos.x < 0;
             const defenderTeam: 0 | 1 = sideLeft ? 0 : 1;
             const attackerTeam: 0 | 1 = sideLeft ? 1 : 0;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
             if (ball.lastTeamTouch === attackerTeam) {
               triggerOutRestart(
                 'GOAL_KICK',
                 'TENDANGAN GAWANG',
-                `Bola untuk kiper ${TEAM_PRESETS[flagsRef.current.teamPreset].names[defenderTeam]}`,
+                `Bola untuk kiper ${activeNames[defenderTeam]}`,
                 sideLeft ? -PITCH_HALF_L + 2.6 : PITCH_HALF_L - 2.6,
                 0,
                 defenderTeam
@@ -5140,7 +6820,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               triggerOutRestart(
                 'CORNER',
                 'TENDANGAN SUDUT',
-                `Corner untuk ${TEAM_PRESETS[flagsRef.current.teamPreset].names[attackerTeam]}`,
+                `Corner untuk ${activeNames[attackerTeam]}`,
                 sideLeft ? -PITCH_HALF_L + 0.8 : PITCH_HALF_L - 0.8,
                 Math.sign(ball.pos.z || 1) * (PITCH_HALF_W - 0.8),
                 attackerTeam
@@ -5255,7 +6935,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       } else {
         pressLine.visible = false;
         teamPressLine.visible = false;
-        if (!flagsRef.current.paused) {
+        // Do NOT force idle during REPLAY — replayPlayback drives grounded walk/run/slide/save clips!
+        if (!flagsRef.current.paused && curPhase !== 'REPLAY') {
           for (const p of players) {
             if (p.rigged) {
               playRiggedAnim(p.rigged, 'idle', 1.0, 0.2);
@@ -5265,12 +6946,48 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         }
       }
 
-      ballMesh.position.copy(ball.pos);
-      const hScale = THREE.MathUtils.clamp(1 - (ball.pos.y - BALL_RADIUS) * 0.14, 0.45, 1.0);
-      ballShadow.position.set(ball.pos.x, 0.022, ball.pos.z);
-      ballShadow.scale.setScalar(hScale);
+      // Auto-switch user cursor to the nearest available defender on ANY turnover (steal, interception, keeper catch)
+      if (curPhase === 'PLAYING') {
+        const curOwnerTeam: 0 | 1 | -1 = ball.owner ? ball.owner.teamId : -1;
+        if (prevBallOwnerTeam === 0 && curOwnerTeam === 1 && ball.owner) {
+          turnoverCandidates.length = 0;
+          for (let i = 0; i < players.length; i++) {
+            const pl = players[i];
+            turnoverCandidates.push({
+              id: pl.id,
+              teamId: pl.teamId,
+              role: pl.role,
+              x: pl.pos.x,
+              z: pl.pos.z,
+              stunTimer: pl.stunTimer,
+              slideTimer: pl.slideTimer,
+            });
+          }
+          const nextId = findNearestTurnoverDefenderId(
+            turnoverCandidates,
+            0,
+            ball.owner.pos.x,
+            ball.owner.pos.z,
+            -PITCH_HALF_L
+          );
+          if (nextId !== null && players[nextId] && !players[nextId].isControlled) {
+            assignControlled(players[nextId]);
+            switchGraceTimer = 0.22;
+          }
+        }
+        if (curOwnerTeam !== -1) prevBallOwnerTeam = curOwnerTeam;
+      } else {
+        prevBallOwnerTeam = -1;
+      }
 
-      // Camera Choreography (Menu Orbit / Goal Zoom / Total Football / Isometric / Pro Dekat)
+      if (curPhase !== 'REPLAY') {
+        ballMesh.position.copy(ball.pos);
+        const hScale = THREE.MathUtils.clamp(1 - (ball.pos.y - BALL_RADIUS) * 0.14, 0.45, 1.0);
+        ballShadow.position.set(ball.pos.x, 0.022, ball.pos.z);
+        ballShadow.scale.setScalar(hScale);
+      }
+
+      // Camera Choreography (Menu Orbit / Replay / Goal Zoom / Total Football / Isometric / Pro Dekat)
       if (curPhase === 'MENU') {
         menuOrbitAngle += dt * 0.16;
         const rx = Math.sin(menuOrbitAngle) * 16.5;
@@ -5279,6 +6996,153 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         _camFocus.set(0, 0.9, 0);
         camera.position.lerp(_camTarget, 1 - Math.exp(-3.5 * dt));
         camera.lookAt(_camFocus);
+      } else if (curPhase === 'REPLAY' && replayPlayback && replayPlayback.frames.length > 1) {
+        const frames = replayPlayback.frames;
+        const inIntroBumper = replayPlayback.elapsed < REPLAY_INTRO_SEC;
+        const playbackTime = THREE.MathUtils.clamp(
+          replayPlayback.elapsed - REPLAY_INTRO_SEC,
+          0,
+          replayPlayback.duration
+        );
+        const ratio = playbackTime / Math.max(0.1, replayPlayback.duration);
+        const framePosition = ratio * (frames.length - 1);
+        const frameIndex = Math.floor(framePosition);
+        const blend = framePosition - frameIndex;
+        const from = frames[frameIndex];
+        const to = frames[Math.min(frames.length - 1, frameIndex + 1)];
+        if (from && to) {
+          const bx = THREE.MathUtils.lerp(from.ball.x, to.ball.x, blend);
+          const by = THREE.MathUtils.lerp(from.ball.y, to.ball.y, blend);
+          const bz = THREE.MathUtils.lerp(from.ball.z, to.ball.z, blend);
+          ballMesh.position.set(bx, by, bz);
+          ballMesh.rotation.set(
+            THREE.MathUtils.lerp(from.ball.rx, to.ball.rx, blend),
+            THREE.MathUtils.lerp(from.ball.ry, to.ball.ry, blend),
+            THREE.MathUtils.lerp(from.ball.rz, to.ball.rz, blend)
+          );
+          const rhScale = THREE.MathUtils.clamp(1 - (by - BALL_RADIUS) * 0.14, 0.45, 1.0);
+          ballShadow.position.set(bx, 0.022, bz);
+          ballShadow.scale.setScalar(rhScale);
+
+          // True 3D glowing volumetric spectral rainbow ribbon (never reads as a 2nd ball!)
+          if (!inIntroBumper && (replayPlayback.kind === 'GOAL' || replayPlayback.kind === 'MISS')) {
+            updateRainbowRibbon(frames, framePosition, replayPlayback.elapsed);
+          } else {
+            hideRainbowTrail();
+          }
+
+          const deltaT = Math.max(0.03, (to.t ?? 0) - (from.t ?? 0) || 0.075);
+          const totalSimSpan = Math.max(0.25, (frames[frames.length - 1].t ?? 0) - (frames[0].t ?? 0) || (frames.length - 1) * 0.075);
+          const replayTimeScale = inIntroBumper ? 0 : totalSimSpan / Math.max(0.1, replayPlayback.duration);
+
+          for (const snapshot of from.players) {
+            const next = to.players.find((entry) => entry.id === snapshot.id);
+            const player = players[snapshot.id];
+            if (!player || !next) continue;
+            const px = THREE.MathUtils.lerp(snapshot.x, next.x, blend);
+            const pz = THREE.MathUtils.lerp(snapshot.z, next.z, blend);
+            const py = THREE.MathUtils.lerp(snapshot.airY ?? 0, next.airY ?? 0, blend);
+            player.rootObj.position.set(px, py, pz);
+            const yawDelta = Math.atan2(Math.sin(next.yaw - snapshot.yaw), Math.cos(next.yaw - snapshot.yaw));
+            player.rootObj.rotation.y = snapshot.yaw + yawDelta * blend;
+            player.labelSprite.visible = flagsRef.current.showAiLabels && (player === lastGoalScorer || (player.role === 'KEEPER' && (next.anim ?? snapshot.anim) === 'save'));
+
+            const dispSpd = Math.hypot(next.x - snapshot.x, next.z - snapshot.z) / deltaT;
+            const rawSpd = Math.max(dispSpd, THREE.MathUtils.lerp(snapshot.spd, next.spd, blend) * 0.85);
+            const prevSmoothedSpd = replaySpeedByPlayer.get(snapshot.id) ?? rawSpd;
+            const smoothSpd = THREE.MathUtils.lerp(prevSmoothedSpd, rawSpd, 1 - Math.exp(-12 * frameDt));
+            replaySpeedByPlayer.set(snapshot.id, smoothSpd);
+
+            const animKey = next.anim ?? snapshot.anim;
+            const prevClip = replayClipByPlayer.get(snapshot.id) ?? 'idle';
+            const chosenClip = pickReplayClipKey(prevClip, smoothSpd, animKey === 'fall' ? 'idle' : animKey);
+            replayClipByPlayer.set(snapshot.id, chosenClip);
+
+            // Distance-synced stride phase guarantees legs move proportionally with zero sliding!
+            const prevStride = replayStrideByPlayer.get(snapshot.id) ?? 0;
+            const phaseRate = chosenClip === 'run' ? 0.24 : chosenClip === 'walk' ? 0.42 : 1.0;
+            const nextStride = prevStride + (inIntroBumper ? 0 : (chosenClip === 'idle' ? frameDt * 0.85 : frameDt * replayTimeScale * Math.max(0.85, smoothSpd) * phaseRate));
+            replayStrideByPlayer.set(snapshot.id, nextStride);
+
+            const groundedOffset = THREE.MathUtils.lerp(snapshot.bodyYOffset ?? 0, next.bodyYOffset ?? 0, blend);
+            const isFalling = animKey === 'fall' && snapshot.fallStyle;
+            const fallProg = THREE.MathUtils.lerp(snapshot.fallProgress ?? 0, next.fallProgress ?? snapshot.fallProgress ?? 0, blend);
+            const fPose = isFalling ? computeFallPose(snapshot.fallStyle!, fallProg) : null;
+
+            const rFallAlpha = 1 - Math.exp(-15 * frameDt);
+            if (player.rigged) {
+              const rig = player.rigged;
+              if (fPose) {
+                rig.modelWrap.rotation.x = THREE.MathUtils.lerp(rig.modelWrap.rotation.x, fPose.rotX, rFallAlpha);
+                rig.modelWrap.rotation.y = THREE.MathUtils.lerp(rig.modelWrap.rotation.y, fPose.rotY, rFallAlpha);
+                rig.modelWrap.rotation.z = THREE.MathUtils.lerp(rig.modelWrap.rotation.z, fPose.rotZ, rFallAlpha);
+                rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, Math.max(player.restY + 0.14, player.restY + fPose.hipYOffset), rFallAlpha);
+                rig.modelWrap.position.z = THREE.MathUtils.lerp(rig.modelWrap.position.z, fPose.bodyShiftZ, rFallAlpha);
+                setReplayRigPose(rig, 'fall', fallProg * 0.85, true);
+              } else {
+                let rRotX = 0;
+                let rY = player.restY + (groundedOffset > 0.08 ? Math.min(0.62, groundedOffset) : 0);
+                if (animKey === 'slide') {
+                  rRotX = -0.44;
+                  rY = player.restY + 0.08;
+                  setReplayRigPose(rig, 'run', 0.2, true);
+                } else if (chosenClip === 'save') {
+                  setReplayRigPose(rig, 'save', nextStride, false);
+                } else if (chosenClip === 'run') {
+                  setReplayRigPose(rig, 'run', nextStride, false);
+                } else if (chosenClip === 'walk') {
+                  setReplayRigPose(rig, 'walk', nextStride, false);
+                } else {
+                  setReplayRigPose(rig, 'idle', nextStride, false);
+                }
+                rig.modelWrap.rotation.x = THREE.MathUtils.lerp(rig.modelWrap.rotation.x, rRotX, 1 - Math.exp(-12 * frameDt));
+                rig.modelWrap.rotation.y = THREE.MathUtils.lerp(rig.modelWrap.rotation.y, 0, 1 - Math.exp(-12 * frameDt));
+                rig.modelWrap.rotation.z = THREE.MathUtils.lerp(rig.modelWrap.rotation.z, 0, 1 - Math.exp(-12 * frameDt));
+                rig.modelWrap.position.y = THREE.MathUtils.lerp(rig.modelWrap.position.y, rY, 1 - Math.exp(-16 * frameDt));
+                rig.modelWrap.position.z = THREE.MathUtils.lerp(rig.modelWrap.position.z, 0, 1 - Math.exp(-14 * frameDt));
+              }
+            } else if (player.visual) {
+              if (fPose) {
+                player.visual.bodyTilt.rotation.x = THREE.MathUtils.lerp(player.visual.bodyTilt.rotation.x, fPose.rotX, rFallAlpha);
+                player.visual.bodyTilt.rotation.y = THREE.MathUtils.lerp(player.visual.bodyTilt.rotation.y, fPose.rotY, rFallAlpha);
+                player.visual.bodyTilt.rotation.z = THREE.MathUtils.lerp(player.visual.bodyTilt.rotation.z, fPose.rotZ, rFallAlpha);
+                player.visual.bodyTilt.position.y = THREE.MathUtils.lerp(player.visual.bodyTilt.position.y, Math.max(0.12, fPose.hipYOffset), rFallAlpha);
+                player.visual.bodyTilt.position.z = THREE.MathUtils.lerp(player.visual.bodyTilt.position.z, fPose.bodyShiftZ, rFallAlpha);
+              } else {
+                player.visual.bodyTilt.position.z = 0;
+                player.visual.bodyTilt.position.y = groundedOffset > 0.08 ? Math.min(0.6, groundedOffset) : 0;
+                if (animKey === 'slide') {
+                  player.visual.bodyTilt.rotation.x = -0.44;
+                  player.visual.bodyTilt.position.y = 0.08;
+                } else if (smoothSpd > 0.38) {
+                  player.animPhase += frameDt * replayTimeScale * smoothSpd * 2.0;
+                  const swing = Math.sin(player.animPhase) * Math.min(0.9, smoothSpd * 0.105);
+                  player.visual.legL.rotation.x = swing;
+                  player.visual.legR.rotation.x = -swing;
+                  player.visual.armL.rotation.x = -swing * 0.8;
+                  player.visual.armR.rotation.x = swing * 0.8;
+                  player.visual.bodyTilt.rotation.x = Math.min(0.22, smoothSpd * 0.022);
+                } else {
+                  player.visual.legL.rotation.x *= 0.84;
+                  player.visual.legR.rotation.x *= 0.84;
+                  player.visual.armL.rotation.x *= 0.84;
+                  player.visual.armR.rotation.x *= 0.84;
+                  player.visual.bodyTilt.rotation.x *= 0.84;
+                }
+              }
+            }
+          }
+          // Cinematic PES 2013 smooth side-dolly replay camera following the ball smoothly
+          const sideSign = bx >= 0 ? -1 : 1;
+          const dollyX = bx + sideSign * (10.5 - ratio * 2.6);
+          const dollyY = 5.8 - ratio * 1.2;
+          const dollyZ = bz + (bz >= 0 ? -12.0 : 12.0);
+          _camTarget.set(dollyX, Math.max(4.2, dollyY), THREE.MathUtils.clamp(dollyZ, -PITCH_HALF_W + 2.0, PITCH_HALF_W + 10.5));
+          _camFocus.set(bx, Math.max(0.75, by + 0.35), bz);
+          camera.position.lerp(_camTarget, inIntroBumper ? 1 : 1 - Math.exp(-5.0 * frameDt));
+          camSmoothFocus.lerp(_camFocus, inIntroBumper ? 1 : 1 - Math.exp(-6.5 * frameDt));
+          camera.lookAt(camSmoothFocus);
+        }
       } else if (curPhase === 'GOAL') {
         const focusP = lastGoalScorer ?? activePlayer;
         const gx = focusP ? focusP.pos.x : ball.pos.x;
@@ -5290,38 +7154,37 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         camera.lookAt(_camFocus);
       } else {
         const preset = flagsRef.current.camPreset;
-        // Pure ball-focused PlayStation wide broadcast camera — NEVER snaps when active player switches!
+        // Balanced PES 2013 broadcast camera scaled cleanly for 72x46m pitch!
         const leadAlpha = 1 - Math.exp(-3.0 * dt);
-        const desiredLeadX = THREE.MathUtils.clamp(ball.vel.x * 0.28, -5.5, 5.5);
-        const desiredLeadZ = THREE.MathUtils.clamp(ball.vel.z * 0.16, -2.4, 2.4);
+        const desiredLeadX = THREE.MathUtils.clamp(ball.vel.x * 0.28, -6.2, 6.2);
+        const desiredLeadZ = THREE.MathUtils.clamp(ball.vel.z * 0.16, -2.8, 2.8);
         camLeadX = THREE.MathUtils.lerp(camLeadX, desiredLeadX, leadAlpha);
         camLeadZ = THREE.MathUtils.lerp(camLeadZ, desiredLeadZ, leadAlpha);
 
-        const nearBoxBoost = Math.max(0, (Math.abs(ball.pos.x) - 19) / 12);
+        const nearBoxBoost = Math.max(0, (Math.abs(ball.pos.x) - 22) / 14);
 
         let offX = 0;
-        let offY = 19.2 - nearBoxBoost * 1.4;
-        let offZ = 34.5 - nearBoxBoost * 2.6;
+        let offY = 19.6 - nearBoxBoost * 1.6;
+        let offZ = 36.2 - nearBoxBoost * 3.0;
 
         if (preset === 'broadcast') {
-          // Wide PlayStation FIFA/PES sideline broadcast view showing passing lanes & ball destination
-          offX = -ball.pos.x * 0.12;
-          offY = 19.2 - nearBoxBoost * 1.2;
-          offZ = 34.5 - nearBoxBoost * 2.4;
+          offX = -ball.pos.x * 0.14;
+          offY = 19.6 - nearBoxBoost * 1.4;
+          offZ = 36.2 - nearBoxBoost * 2.8;
         } else if (preset === 'total') {
-          offY = 17.0 - nearBoxBoost * 1.8;
-          offZ = 29.0 - nearBoxBoost * 2.4;
+          offY = 18.2 - nearBoxBoost * 1.8;
+          offZ = 31.8 - nearBoxBoost * 2.6;
         } else if (preset === 'isometric') {
-          offY = 24.5;
-          offZ = 29.5;
+          offY = 25.5;
+          offZ = 32.0;
         } else if (preset === 'pro') {
-          offX = -5.8;
-          offY = 8.4;
-          offZ = 15.2;
+          offX = -6.2;
+          offY = 8.6;
+          offZ = 15.8;
         }
 
-        const fx = THREE.MathUtils.clamp(ball.pos.x + camLeadX, -19.5, 19.5);
-        const fz = THREE.MathUtils.clamp(ball.pos.z + camLeadZ, -10.5, 10.5);
+        const fx = THREE.MathUtils.clamp(ball.pos.x + camLeadX, -24.0, 24.0);
+        const fz = THREE.MathUtils.clamp(ball.pos.z + camLeadZ, -13.0, 13.0);
         _camFocus.set(fx, preset === 'pro' ? 0.85 : 0.25, fz);
         _camTarget.set(fx + offX, offY, fz + offZ);
         applyCameraOrbit(_camFocus, _camTarget);
@@ -5345,41 +7208,53 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         camera.lookAt(camSmoothFocus);
       }
 
-      // Record a short low-allocation match window for goal/foul replays.
+      // Record a short low-allocation match window for goal/foul replays (PLAYING only).
       replayCaptureTimer -= dt;
       if (curPhase === 'PLAYING' && !replayPlayback && replayCaptureTimer <= 0) {
         replayCaptureTimer = 0.075;
         replayFrames.push({
+          t: simTime,
           ball: { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z, rx: ballMesh.rotation.x, ry: ballMesh.rotation.y, rz: ballMesh.rotation.z },
           camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: camSmoothFocus.x, fy: camSmoothFocus.y, fz: camSmoothFocus.z },
-          players: players.map((player) => ({ id: player.id, x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.rootObj.rotation.y })),
+          players: players.map((player) => {
+            const spd = Math.hypot(player.vel.x, player.vel.z);
+            const anim: ReplayFrame['players'][number]['anim'] =
+              player.stunTimer > 0
+                ? 'fall'
+                : player.slideTimer > 0
+                  ? 'slide'
+                  : player.gkDiveTimer > 0
+                    ? 'save'
+                    : spd >= 4.2
+                      ? 'run'
+                      : spd >= 0.45
+                        ? 'walk'
+                        : 'idle';
+            const bodyYOffset = player.headJumpTimer > 0
+              ? Math.sin((1 - player.headJumpTimer / 0.42) * Math.PI) * 0.6
+              : 0;
+            const diveArc = player.gkDiveTimer > 0
+              ? getKeeperDiveArcHeight(THREE.MathUtils.clamp(1 - player.gkDiveTimer / 0.42, 0, 1), player.gkDiveHeight)
+              : 0;
+            const fallProgress = player.stunTimer > 0
+              ? THREE.MathUtils.clamp(1 - player.stunTimer / Math.max(0.1, player.fallDuration), 0, 1)
+              : undefined;
+            return {
+              id: player.id,
+              x: player.pos.x,
+              y: 0,
+              z: player.pos.z,
+              yaw: player.rootObj.rotation.y,
+              anim,
+              spd,
+              bodyYOffset,
+              airY: Math.max(player.airY, diveArc),
+              fallStyle: player.stunTimer > 0 ? player.fallStyle : undefined,
+              fallProgress,
+            };
+          }),
         });
-        if (replayFrames.length > 28) replayFrames.shift();
-      }
-
-      // Replay the captured moment in slow motion, including all player roots, ball and camera.
-      if (replayPlayback && replayPlayback.frames.length > 1) {
-        replayPlayback.elapsed += dt * 0.62;
-        const frames = replayPlayback.frames;
-        const framePosition = Math.min(frames.length - 1, replayPlayback.elapsed * 18);
-        const frameIndex = Math.floor(framePosition);
-        const blend = framePosition - frameIndex;
-        const from = frames[frameIndex];
-        const to = frames[Math.min(frames.length - 1, frameIndex + 1)];
-        if (from && to) {
-          ballMesh.position.set(THREE.MathUtils.lerp(from.ball.x, to.ball.x, blend), THREE.MathUtils.lerp(from.ball.y, to.ball.y, blend), THREE.MathUtils.lerp(from.ball.z, to.ball.z, blend));
-          ballMesh.rotation.set(THREE.MathUtils.lerp(from.ball.rx, to.ball.rx, blend), THREE.MathUtils.lerp(from.ball.ry, to.ball.ry, blend), THREE.MathUtils.lerp(from.ball.rz, to.ball.rz, blend));
-          for (const snapshot of from.players) {
-            const next = to.players.find((entry) => entry.id === snapshot.id);
-            const player = players[snapshot.id];
-            if (!player || !next) continue;
-            player.rootObj.position.set(THREE.MathUtils.lerp(snapshot.x, next.x, blend), THREE.MathUtils.lerp(snapshot.y, next.y, blend), THREE.MathUtils.lerp(snapshot.z, next.z, blend));
-            player.rootObj.rotation.y = THREE.MathUtils.lerp(snapshot.yaw, next.yaw, blend);
-          }
-          camera.position.set(THREE.MathUtils.lerp(from.camera.x, to.camera.x, blend), THREE.MathUtils.lerp(from.camera.y, to.camera.y, blend), THREE.MathUtils.lerp(from.camera.z, to.camera.z, blend));
-          camera.lookAt(THREE.MathUtils.lerp(from.camera.fx, to.camera.fx, blend), THREE.MathUtils.lerp(from.camera.fy, to.camera.fy, blend), THREE.MathUtils.lerp(from.camera.fz, to.camera.fz, blend));
-        }
-        if (replayPlayback.elapsed >= (frames.length - 1) / 18) replayPlayback = null;
+        if (replayFrames.length > 42) replayFrames.shift();
       }
 
       // Dynamic smooth FOV kick for thunderous shots & goals (throttled updateProjectionMatrix)
@@ -5436,7 +7311,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const ctrlId = activePlayer?.id ?? -1;
         const ctrlChanged = ctrlId !== radarLastCtrlRef.current;
         if (ctrlChanged) radarLastCtrlRef.current = ctrlId;
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 12; i++) {
           const el = radarDotRefs.current[i];
           if (!el) continue;
           const pl = players[i];
@@ -5467,8 +7342,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         }
       }
 
-      // Direct-ref possession toggle (zero React unmount/remount hitch on ball steals!)
-      const hasTeamBall = ball.owner?.teamId === 0 || (curPhase === 'OUT_EVENT' && outEvent?.team === 0);
+      // Direct-ref possession toggle (keep attack buttons up for incoming passes & loose rebounds!)
+      const receivingTeamPass =
+        !ball.owner &&
+        passRecvTimer > 0 &&
+        passRecvTarget !== null &&
+        passRecvTarget.teamId === 0;
+      const userNearLooseBall =
+        !ball.owner &&
+        activePlayer !== null &&
+        activePlayer.stunTimer <= 0 &&
+        activePlayer.pos.distanceTo(ball.pos) <= 2.8 &&
+        ball.pos.y <= 2.4;
+      const hasTeamBall =
+        ball.owner?.teamId === 0 ||
+        receivingTeamPass ||
+        userNearLooseBall ||
+        (curPhase === 'OUT_EVENT' && outEvent?.team === 0);
       inputRef.current.teamHasBall = hasTeamBall;
       applyPossessionUi(hasTeamBall);
 
@@ -5535,6 +7425,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       confettiMats.forEach((m) => m.dispose());
       trailGeo.dispose();
       trailPool.forEach((td) => td.mat.dispose());
+      rainbowRibbonGeo.dispose();
+      rainbowRibbonMat.dispose();
+      callRingGeo.dispose();
+      callRingBaseMat.dispose();
+      shirtBallGeo.dispose();
+      shirtBallMat.dispose();
       skyGeo.dispose();
       skyMat.dispose();
       moteGeo.dispose();
@@ -5576,12 +7472,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
+  const safeSetPointerCapture = (e: ReactPointerEvent<HTMLElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic pointer events or WebViews without capture support.
+    }
+  };
   const shotGestureRef = useRef<{ x: number; y: number } | null>(null);
   const startShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
     if ((flagsRef.current.phase !== 'PLAYING' && flagsRef.current.phase !== 'OUT_EVENT') || flagsRef.current.paused) return;
     tarkamAudio.unlock();
     if (e) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      safeSetPointerCapture(e);
       shotGestureRef.current = { x: e.clientX, y: e.clientY };
     }
     inputRef.current.charging = true;
@@ -5609,23 +7512,48 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     setChargeUi(0);
   };
 
+  // lostpointercapture fires right after pointerup on Chrome/Android/Safari.
+  // Only clean up if the pointer never reached releaseShotCharge (charging still true);
+  // NEVER wipe pendingKick that releaseShotCharge just queued!
+  const handleShotLostCapture = () => {
+    shotGestureRef.current = null;
+    if (inputRef.current.charging) {
+      inputRef.current.charging = false;
+      inputRef.current.chargeTime = 0;
+      setChargeUi(0);
+    }
+  };
+
   const releaseShotCharge = (e?: ReactPointerEvent<HTMLButtonElement>) => {
     const start = shotGestureRef.current;
+    let resolvedShotMode: 'normal' | 'chip' | 'driven' = 'normal';
+    let aimX = 0;
+    let aimZ = 0;
     if (e && start) {
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
-      const length = Math.hypot(dx, dy);
-      if (length >= 28) {
+      const swipe = classifyActionSwipe(dx, dy, 24, 1.05);
+      if (swipe === 'up') {
+        resolvedShotMode = 'chip';
+      } else if (swipe === 'down') {
+        resolvedShotMode = 'driven';
+      } else if (swipe !== 'tap') {
         const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
-        inputRef.current.shotAimX = aim.x;
-        inputRef.current.shotAimZ = aim.z;
+        aimX = aim.x;
+        aimZ = aim.z;
       }
+    }
+    if (shotModeLabelRef.current) {
+      shotModeLabelRef.current.textContent =
+        resolvedShotMode === 'chip' ? 'CUNGKIL!' : resolvedShotMode === 'driven' ? 'DATAR KERAS!' : '↑ CUNGKIL · ↓ DATAR';
     }
     shotGestureRef.current = null;
     if (inputRef.current.charging) {
       if ((flagsRef.current.phase === 'PLAYING' || flagsRef.current.phase === 'OUT_EVENT') && !flagsRef.current.paused) {
         inputRef.current.pendingKick = true;
-        inputRef.current.shotMode = 'normal';
+        inputRef.current.shotMode = resolvedShotMode;
+        inputRef.current.shotAimX = aimX;
+        inputRef.current.shotAimZ = aimZ;
         inputRef.current.kickRatio = Math.min(1, inputRef.current.chargeTime / SHOT_MAX_CHARGE);
       }
       inputRef.current.charging = false;
@@ -5687,8 +7615,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {(['3v3', '5v5'] as FormatPreset[]).map((f) => (
+              <div className="grid grid-cols-4 gap-2">
+                {(['3v3', '5v5', '6v6'] as FormatPreset[]).map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -5753,32 +7681,45 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </button>
                 ))}
               </div>
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-[#A89F94]">Kecepatan Game</span>
+                <div className="grid grid-cols-4 gap-1 flex-1 max-w-[200px]">
+                  {([0.75, 1, 1.25, 1.5] as const).map((spd) => (
+                    <button
+                      key={spd}
+                      type="button"
+                      onClick={() => setGameSpeed(spd)}
+                      className={`py-1 rounded border text-[10px] font-bold transition-colors cursor-pointer ${
+                        gameSpeed === spd
+                          ? 'bg-[#2C2418] border-[#F2C14E] text-[#F2C14E]'
+                          : 'bg-[#1D1916] border-[#332C26] text-[#A89F94] hover:text-[#F3EFE8]'
+                      }`}
+                    >
+                      {spd}x
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <button type="button" onClick={() => setShowMenuControlSettings(v => !v)} className="w-full py-2 rounded-md border border-[#6B5840] bg-[#211B15] text-xs font-bold text-[#F2C14E]">⚙ PENGATURAN TOMBOL {showMenuControlSettings ? '▲' : '▼'}</button>
             {showMenuControlSettings && <div className="rounded-lg border border-[#514335] bg-[#100E0C]/95 p-3 space-y-2 text-left">
-              <p className="text-[10px] font-bold text-[#F2C14E]">TATA LETAK KONTROL</p>
               <p className="text-[10px] font-bold text-[#F2C14E]">PRESET TATA LETAK</p>
               <div className="grid grid-cols-3 gap-1">
                 <button type="button" onClick={() => applyControlPreset('balanced')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">SEIMBANG</button>
                 <button type="button" onClick={() => applyControlPreset('compact')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">RINGKAS</button>
                 <button type="button" onClick={() => applyControlPreset('wide')} className="rounded border border-[#6B5840] bg-[#29231D] px-1 py-2 text-[9px] font-bold text-[#F3EFE8]">LEBAR</button>
               </div>
-              <p className="text-[9px] text-[#A89F94]">Pilih preset sebagai titik awal, lalu sesuaikan ukuran, jarak, opasitas, atau geser tombol secara manual.</p>
+              <p className="text-[9px] text-[#A89F94]">Saat bermain, buka ⚙ KONTROL → Atur Posisi untuk menggeser tiap tombol langsung dengan jari (bukan tukar tempat).</p>
 
               <button type="button" onClick={() => setEditControlLayout(v => !v)} className={`w-full rounded px-2 py-2 text-[10px] font-bold border ${editControlLayout ? 'border-[#F2C14E] bg-[#4A351A] text-[#FFE6A0]' : 'border-[#514335] bg-[#29231D] text-[#F3EFE8]'}`}>
-                {editControlLayout ? 'SELESAI ATUR POSISI' : 'GESER TOMBOL DENGAN JARI'}
+                {editControlLayout ? 'SELESAI ATUR POSISI' : 'ATUR POSISI TIAP TOMBOL'}
               </button>
-              <p className="text-[9px] text-[#A89F94]">{editControlLayout ? 'Tarik pegangan kuning pada joystick atau kelompok tombol.' : 'Aktifkan mode geser untuk memindahkan kontrol langsung.'}</p>
               <label className="block text-[10px] text-[#CFC8BE]">Opasitas {Math.round(controlOpacity*100)}%<input aria-label="Opasitas tombol" className="w-full accent-[#F2C14E]" type="range" min="0.25" max="1" step="0.05" value={controlOpacity} onChange={e=>setControlOpacity(Number(e.target.value))}/></label>
               <label className="block text-[10px] text-[#CFC8BE]">Ukuran tombol {Math.round(controlButtonScale*100)}%<input aria-label="Ukuran tombol" className="w-full accent-[#F2C14E]" type="range" min="0.8" max="1.3" step="0.05" value={controlButtonScale} onChange={e=>setControlButtonScale(Number(e.target.value))}/></label>
               <label className="block text-[10px] text-[#CFC8BE]">Jarak tombol {Math.round(controlSpacingScale*100)}%<input aria-label="Jarak tombol" className="w-full accent-[#F2C14E]" type="range" min="0.75" max="1.3" step="0.05" value={controlSpacingScale} onChange={e=>setControlSpacingScale(Number(e.target.value))}/></label>
-              <label className="block text-[10px] text-[#CFC8BE]">Posisi tombol horizontal {controlOffsetX}px<input aria-label="Posisi tombol horizontal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={controlOffsetX} onChange={e=>setControlOffsetX(Number(e.target.value))}/></label>
-              <label className="block text-[10px] text-[#CFC8BE]">Posisi tombol vertikal {controlOffsetY}px<input aria-label="Posisi tombol vertikal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={controlOffsetY} onChange={e=>setControlOffsetY(Number(e.target.value))}/></label>
               <label className="block text-[10px] text-[#CFC8BE]">Ukuran joystick {Math.round(joystickSize*100)}%<input aria-label="Ukuran joystick" className="w-full accent-[#F2C14E]" type="range" min="0.8" max="1.25" step="0.05" value={joystickSize} onChange={e=>setJoystickSize(Number(e.target.value))}/></label>
-              <label className="block text-[10px] text-[#CFC8BE]">Posisi joystick horizontal {joystickOffsetX}px<input aria-label="Posisi joystick horizontal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={joystickOffsetX} onChange={e=>setJoystickOffsetX(Number(e.target.value))}/></label>
-              <label className="block text-[10px] text-[#CFC8BE]">Posisi joystick vertikal {joystickOffsetY}px<input aria-label="Posisi joystick vertikal" className="w-full accent-[#F2C14E]" type="range" min="-60" max="60" step="5" value={joystickOffsetY} onChange={e=>setJoystickOffsetY(Number(e.target.value))}/></label>
-              <button type="button" onClick={()=>{setControlButtonScale(1);setControlSpacingScale(1);setControlOpacity(0.82);setControlOffsetX(0);setControlOffsetY(0);setJoystickSize(1);setJoystickOffsetX(0);setJoystickOffsetY(0)}} className="w-full rounded px-2 py-2 text-[10px] bg-[#29231D] text-[#F3EFE8]">RESET TATA LETAK</button>
+              <button type="button" onClick={resetAllButtonPositions} className="w-full rounded px-2 py-2 text-[10px] bg-[#29231D] text-[#F3EFE8]">RESET SEMUA POSISI</button>
               <p className="text-[9px] text-[#A89F94]">Tersimpan otomatis di perangkat ini.</p>
             </div>}
             <button
@@ -5842,9 +7783,91 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         </div>
       )}
 
+      {/* REPLAY BROADCAST OVERLAY (100% separated from live gameplay!) */}
+      {phase === 'REPLAY' && (
+        <div className="absolute inset-0 z-30 pointer-events-none select-none flex flex-col justify-between">
+          {/* Subtle top letterbox bar with broadcast badge & countdown */}
+          <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-gradient-to-b from-[#090807]/90 via-[#090807]/65 to-transparent">
+            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border border-[#F2C14E]/60 bg-[#15110E]/92 shadow-lg">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E0533C] animate-pulse" aria-hidden="true" />
+              <span className="font-mono text-xs font-extrabold tracking-widest uppercase text-[#F3EFE8]">
+                {replayKind === 'FOUL'
+                  ? 'REPLAY · PELANGGARAN'
+                  : replayKind === 'MISS'
+                    ? 'REPLAY · TEMBAKAN MELESET'
+                    : 'REPLAY · GOL'}
+              </span>
+              <span className="h-3 w-px bg-white/25" aria-hidden="true" />
+              <span
+                ref={replayTimeRef}
+                className="font-mono text-xs font-bold tabular-nums text-[#F2C14E] min-w-[38px] text-right"
+              >
+                3 dtk
+              </span>
+            </div>
+            <span className="hidden sm:inline-block font-mono text-[10px] tracking-widest uppercase text-[#CFC8BE]/90">
+              MODE TAYANGAN ULANG
+            </span>
+          </div>
+
+          {/* Full-screen separator bumper (intro & outro transition back to live match) */}
+          <div
+            ref={replayIntroRef}
+            className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#0C0A08]/92 transition-opacity duration-200"
+            style={{ opacity: 0, pointerEvents: 'none' }}
+          >
+            <div className="text-center space-y-2 px-6">
+              <div className="mx-auto h-1 w-24 rounded-full bg-[#F2C14E]" />
+              <p
+                ref={replayIntroLabelRef}
+                className="font-display text-4xl sm:text-5xl font-extrabold tracking-widest text-[#F3EFE8]"
+              >
+                TAYANGAN ULANG
+              </p>
+              <p
+                ref={replayIntroSubRef}
+                className="font-mono text-xs sm:text-sm font-semibold tracking-widest uppercase text-[#F2C14E]"
+              >
+                {replayKind === 'FOUL'
+                  ? 'REPLAY · PELANGGARAN'
+                  : replayKind === 'MISS'
+                    ? 'REPLAY · TEMBAKAN MELESET'
+                    : 'REPLAY · GOL'}
+              </p>
+            </div>
+          </div>
+
+          {/* Bottom letterbox bar with progress bar & Skip Replay button */}
+          <div className="relative z-50 pointer-events-auto flex flex-col gap-2.5 px-4 sm:px-6 pb-4 pt-6 bg-gradient-to-t from-[#090807]/95 via-[#090807]/75 to-transparent">
+            <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+              <div
+                ref={replayBarRef}
+                className="h-full w-full origin-left bg-[#F2C14E]"
+                style={{ transform: 'scaleX(0)' }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-mono text-[10px] sm:text-xs text-[#CFC8BE]">
+                Otomatis kembali ke pertandingan setelah selesai
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  inputRef.current.command = 'SKIP_REPLAY';
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#F2C14E]/80 bg-[#2A2016]/95 hover:bg-[#3A2B1D] text-xs font-bold tracking-wide text-[#FFE6A0] shadow-lg cursor-pointer"
+              >
+                <span>Lewati Replay</span>
+                <span aria-hidden="true">⏭</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TOP HUD (Scoreboard + Pause & Audio buttons) */}
       {phase !== 'MENU' && (
-        <>
+        <div className={phase === 'REPLAY' ? 'hidden' : 'contents'}>
           <div className="pointer-events-none absolute top-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center rounded-lg overflow-hidden border border-[#3B332C] bg-[#161311]/94 shadow-lg">
             <div className="flex items-center gap-2.5 px-3.5 py-2 border-r border-[#2D2925]">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#C83E2B]" aria-hidden="true" />
@@ -5896,7 +7919,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
             </button>
           </div>
-        </>
+        </div>
       )}
 
       {/* EVENT BANNER (Kickoff / Gol / Turun Minum / Lemparan / Sudut / Tendangan Gawang) */}
@@ -5933,7 +7956,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       {/* Lightweight GPU-composited Broadcast Commentator Ticker (zero JS animate/getAnimations!) */}
       <div
         ref={commWrapRef}
-        className="pointer-events-none absolute top-[72px] sm:top-auto sm:bottom-[122px] left-1/2 z-20 max-w-[90vw] sm:max-w-[440px] flex items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-[#14110F]/92 shadow-lg overflow-hidden tarkam-hud-layer tarkam-comm-hide"
+        className={`${phase === 'REPLAY' ? 'hidden' : 'flex'} pointer-events-none absolute top-[72px] sm:top-auto sm:bottom-[122px] left-1/2 z-20 max-w-[90vw] sm:max-w-[440px] items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-[#14110F]/92 shadow-lg overflow-hidden tarkam-hud-layer tarkam-comm-hide`}
         style={{ borderColor: 'rgba(242,193,78,0.55)' }}
       >
         <span
@@ -5957,6 +7980,36 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0D0A08]/68 p-6">
           <div className="w-full max-w-xs rounded-xl border border-[#463A30] bg-[#181512] p-6 space-y-3 text-center shadow-2xl">
             <h2 className="font-display text-3xl font-bold text-[#F3EFE8]">JEDA</h2>
+            <div className="space-y-1.5 text-left rounded-lg border border-[#322B24] bg-[#120F0D] p-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#A89F94]">Kecepatan Permainan</p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {([0.75, 1, 1.25, 1.5] as const).map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setGameSpeed(spd)}
+                    className={`py-1.5 rounded border text-xs font-bold cursor-pointer ${
+                      gameSpeed === spd
+                        ? 'bg-[#2C2418] border-[#F2C14E] text-[#F2C14E]'
+                        : 'bg-[#1D1916] border-[#332C26] text-[#A89F94]'
+                    }`}
+                  >
+                    {spd}x
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPaused(false);
+                setShowControlSettings(false);
+                setEditControlLayout(true);
+              }}
+              className="w-full py-2 rounded-md border border-[#6B5840] bg-[#261F18] hover:border-[#F2C14E] text-xs font-bold text-[#F2C14E] cursor-pointer"
+            >
+              Atur Posisi Tombol (Geser Langsung)
+            </button>
             <button
               type="button"
               onClick={() => setPaused(false)}
@@ -6050,9 +8103,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
       {/* LIVE PLAYING HUD: Classic Football Thumbstick, Mini Radar & Arc Action Gamepad */}
       {phase !== 'MENU' && (
-        <>
+        <div className={phase === 'REPLAY' ? 'hidden' : 'contents'}>
           {/* Active kid name + stamina + shot-charge bar (above joystick) */}
-          <div className="pointer-events-none absolute bottom-[162px] left-5 z-10 w-36 space-y-1">
+          <div
+            className="pointer-events-none absolute z-10 w-36 space-y-1"
+            style={{
+              left: `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`,
+              bottom: `calc(env(safe-area-inset-bottom, 0px) + ${Math.round(128 * joystickSize) + 34 + joystickOffsetY}px)`,
+            }}
+          >
             <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
               <span ref={activeKidNameRef} className="font-semibold text-[#F3EFE8] drop-shadow truncate">
                 Rizky #10
@@ -6081,14 +8140,113 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             </div>
           </div>
 
+          {/* Floating top bar when clicking/dragging individual buttons with live size & opacity sliders */}
+          {editControlLayout && (
+            <div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 w-[min(94vw,520px)] flex flex-col gap-2 rounded-xl border border-[#F2C14E]/80 bg-[#14110E]/96 px-3.5 py-2.5 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[10px] font-bold text-[#FFE6A0] whitespace-nowrap">
+                  {selectedControlKey
+                    ? `Dipilih: ${CONTROL_KEY_LABELS[selectedControlKey]} · Geser untuk pindah`
+                    : 'Klik & geser tombol untuk atur posisi'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <div className="inline-flex rounded border border-[#514335] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setEditClusterTab('attack')}
+                      className={`px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                        editClusterTab === 'attack' ? 'bg-[#1D4A38] text-[#8FE0B9]' : 'bg-[#211C17] text-[#A89F94]'
+                      }`}
+                    >
+                      Serang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditClusterTab('defense')}
+                      className={`px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                        editClusterTab === 'defense' ? 'bg-[#4A351A] text-[#F2C14E]' : 'bg-[#211C17] text-[#A89F94]'
+                      }`}
+                    >
+                      Bertahan
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={resetAllButtonPositions}
+                    className="px-2 py-1 rounded border border-[#514335] bg-[#29231D] text-[10px] font-bold text-[#CFC8BE] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setEditControlLayout(false); setSelectedControlKey(null); }}
+                    className="px-2.5 py-1 rounded bg-[#D95333] text-[10px] font-bold text-white cursor-pointer"
+                  >
+                    Selesai
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-[10px] text-[#E6DDD1]">
+                <label className="flex flex-col gap-0.5">
+                  <span>
+                    Ukuran {selectedControlKey ? CONTROL_KEY_LABELS[selectedControlKey] : 'Semua'}:{' '}
+                    <strong>{Math.round((selectedControlKey ? (buttonScales[selectedControlKey] ?? 1) : controlButtonScale) * 100)}%</strong>
+                  </span>
+                  <input
+                    type="range"
+                    min="0.65"
+                    max="1.55"
+                    step="0.05"
+                    className="w-full accent-[#F2C14E]"
+                    value={selectedControlKey ? (buttonScales[selectedControlKey] ?? 1) : controlButtonScale}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (selectedControlKey) {
+                        setButtonScales((prev) => ({ ...prev, [selectedControlKey]: val }));
+                      } else {
+                        setControlButtonScale(val);
+                      }
+                    }}
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span>
+                    Transparansi {selectedControlKey ? CONTROL_KEY_LABELS[selectedControlKey] : 'Semua'}:{' '}
+                    <strong>{Math.round((selectedControlKey ? (buttonOpacities[selectedControlKey] ?? controlOpacity) : controlOpacity) * 100)}%</strong>
+                  </span>
+                  <input
+                    type="range"
+                    min="0.25"
+                    max="1"
+                    step="0.05"
+                    className="w-full accent-[#F2C14E]"
+                    value={selectedControlKey ? (buttonOpacities[selectedControlKey] ?? controlOpacity) : controlOpacity}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (selectedControlKey) {
+                        setButtonOpacities((prev) => ({ ...prev, [selectedControlKey]: val }));
+                      } else {
+                        setControlOpacity(val);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
           {/* Left Classic Virtual Analog Thumbstick (eFootball / Total Football VNG style) */}
           <div
             ref={joyZoneRef}
             onPointerDown={(e) => {
+              if (editControlLayout) {
+                beginBtnDrag('joystick', e);
+                return;
+              }
               if (flagsRef.current.paused || flagsRef.current.phase === 'ENDED') return;
               tarkamAudio.unlock();
               joyPointerId.current = e.pointerId;
-              e.currentTarget.setPointerCapture(e.pointerId);
+              safeSetPointerCapture(e);
               if (joystickMode === 'dynamic') {
                 const parent = e.currentTarget.parentElement;
                 const bounds = parent?.getBoundingClientRect();
@@ -6101,48 +8259,60 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               handleJoyUpdate(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
+              if (editControlLayout) {
+                moveBtnDrag(e);
+                return;
+              }
               if (flagsRef.current.paused || flagsRef.current.phase === 'ENDED') return;
               if (joyPointerId.current === e.pointerId) handleJoyUpdate(e.clientX, e.clientY);
             }}
             onPointerUp={(e) => {
+              if (editControlLayout) {
+                endBtnDrag(e);
+                return;
+              }
               if (joyPointerId.current === e.pointerId) {
                 joyPointerId.current = null;
                 inputRef.current.joyX = 0;
                 inputRef.current.joyY = 0;
                 setJoyThumbVisual(0, 0);
-                e.currentTarget.style.removeProperty('left');
+                e.currentTarget.style.left = `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`;
+                e.currentTarget.style.bottom = `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)`;
                 e.currentTarget.style.removeProperty('top');
-                e.currentTarget.style.removeProperty('bottom');
               }
             }}
             onPointerCancel={(e) => {
-              e.currentTarget.style.removeProperty('left');
+              if (editControlLayout) {
+                endBtnDrag(e);
+                return;
+              }
+              e.currentTarget.style.left = `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`;
+              e.currentTarget.style.bottom = `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)`;
               e.currentTarget.style.removeProperty('top');
-              e.currentTarget.style.removeProperty('bottom');
               joyPointerId.current = null;
               inputRef.current.joyX = 0;
               inputRef.current.joyY = 0;
               setJoyThumbVisual(0, 0);
             }}
             onLostPointerCapture={(e) => {
-              e.currentTarget.style.removeProperty('left');
+              if (editControlLayout) {
+                endBtnDrag(e);
+                return;
+              }
+              e.currentTarget.style.left = `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`;
+              e.currentTarget.style.bottom = `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)`;
               e.currentTarget.style.removeProperty('top');
-              e.currentTarget.style.removeProperty('bottom');
               joyPointerId.current = null;
               inputRef.current.joyX = 0;
               inputRef.current.joyY = 0;
               setJoyThumbVisual(0, 0);
             }}
-            className="absolute bottom-6 left-5 z-10 w-32 h-32 rounded-full border-2 border-white/35 bg-[#12100E]/42 shadow-inner touch-none flex items-center justify-center cursor-grab active:cursor-grabbing select-none"
+            className={`absolute bottom-6 left-5 z-10 w-32 h-32 rounded-full border-2 bg-[#12100E]/42 shadow-inner touch-none flex items-center justify-center select-none ${
+              editControlLayout ? 'border-dashed border-[#FFE6A0] ring-2 ring-[#F2C14E]/60 cursor-move z-40' : 'border-white/35 cursor-grab active:cursor-grabbing'
+            }`}
             aria-label="Joystick Arah"
-            style={{ opacity: controlOpacity, width: `${128 * joystickSize}px`, height: `${128 * joystickSize}px`, left: `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)` }}
+            style={{ opacity: editControlLayout ? 1 : controlOpacity, width: `${128 * joystickSize}px`, height: `${128 * joystickSize}px`, left: `calc(env(safe-area-inset-left, 0px) + ${20 + joystickOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${24 + joystickOffsetY}px)`, ...getBtnTransform('joystick') }}
           >
-            {editControlLayout && <div
-              role="button" aria-label="Geser posisi joystick" title="Tarik untuk memindahkan joystick"
-              onPointerDown={e => beginControlDrag('joystick', e)} onPointerMove={moveControlDrag}
-              onPointerUp={endControlDrag} onPointerCancel={endControlDrag} onLostPointerCapture={endControlDrag}
-              className="absolute -top-3 -right-3 z-30 w-10 h-10 rounded-full border-2 border-[#FFE6A0] bg-[#9A6424] text-white flex items-center justify-center shadow-lg cursor-move touch-none select-none"
-            ><span className="text-lg leading-none">✥</span></div>}
                         {/* Subtle directional ticks */}
             <div className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 w-1 h-2 rounded-full bg-white/40" />
             <div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 w-1 h-2 rounded-full bg-white/40" />
@@ -6165,7 +8335,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           <div className="pointer-events-none hidden sm:block absolute bottom-9 left-1/2 -translate-x-1/2 z-10 w-[132px] h-[78px] rounded-md border border-[#F3EFE8]/30 bg-[#1B3322]/78 overflow-hidden">
             <div className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
             <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border border-white/25" />
-            {Array.from({ length: 10 }).map((_, i) => (
+            {Array.from({ length: 12 }).map((_, i) => (
               <div
                 key={i}
                 ref={(el) => {
@@ -6183,23 +8353,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           </div>
 
           {/* Right Classic Mobile Football Arc Gamepad (BOTH clusters stay mounted — zero steal hitch!) */}
-          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none" style={{ opacity: controlOpacity, right: `calc(env(safe-area-inset-right, 0px) + ${20 - controlOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${20 + controlOffsetY}px)` }}>
-            {editControlLayout && <div
-              role="button" aria-label="Geser kelompok tombol aksi" title="Tarik untuk memindahkan tombol aksi"
-              onPointerDown={e => beginControlDrag('actions', e)} onPointerMove={moveControlDrag}
-              onPointerUp={endControlDrag} onPointerCancel={endControlDrag} onLostPointerCapture={endControlDrag}
-              className="absolute -top-3 -left-3 z-40 w-10 h-10 rounded-full border-2 border-[#FFE6A0] bg-[#9A6424] text-white flex items-center justify-center shadow-lg cursor-move touch-none select-none"
-            ><span className="text-lg leading-none">✥</span></div>}
+          <div className="absolute bottom-5 right-5 z-10 w-[236px] h-[186px] touch-none select-none" style={{ opacity: editControlLayout ? 1 : controlOpacity, right: `calc(env(safe-area-inset-right, 0px) + ${20 - controlOffsetX}px)`, bottom: `calc(env(safe-area-inset-bottom, 0px) + ${20 + controlOffsetY}px)` }}>
             {/* Small tactical GANTI button (top-left of arc, toggled via DOM ref when attacking) */}
             <button
               ref={gantiTopBtnRef}
               type="button"
               title="Ganti pemain (Tab)"
-              onPointerDown={() => {
+              onPointerDown={(e) => {
+                if (editControlLayout) { beginBtnDrag('ganti_top', e); return; }
                 tarkamAudio.unlock();
                 inputRef.current.pendingSwitch = true;
               }}
-              className="hidden absolute top-2 left-[52px] w-11 h-11 rounded-full border-2 border-[#89B7E5]/85 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+              onPointerMove={editControlLayout ? moveBtnDrag : undefined}
+              onPointerUp={editControlLayout ? endBtnDrag : undefined}
+              onPointerCancel={editControlLayout ? endBtnDrag : undefined}
+              onLostPointerCapture={editControlLayout ? endBtnDrag : undefined}
+              style={getBtnTransform('ganti_top')}
+              className={`hidden absolute top-2 left-[52px] w-11 h-11 rounded-full border-2 border-[#89B7E5]/85 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
             >
               <ArrowRightLeft className="w-3.5 h-3.5 text-[#89B7E5]" />
               <span className="text-[7px] font-bold leading-none mt-0.5">GANTI</span>
@@ -6210,28 +8380,35 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ref={sprintBtnElRef}
               type="button"
               title="Lari cepat (Shift)"
-              onPointerDown={() => {
+              onPointerDown={(e) => {
+                if (editControlLayout) { beginBtnDrag('lari', e); return; }
                 tarkamAudio.unlock();
+                safeSetPointerCapture(e);
                 inputRef.current.sprintBtn = true;
                 setSprintVisual(true);
               }}
-              onPointerUp={() => {
+              onPointerMove={editControlLayout ? moveBtnDrag : undefined}
+              onPointerUp={(e) => {
+                if (editControlLayout) { endBtnDrag(e); return; }
                 inputRef.current.sprintBtn = false;
                 setSprintVisual(false);
               }}
-              onPointerLeave={() => {
+              onPointerCancel={(e) => {
+                if (editControlLayout) { endBtnDrag(e); return; }
                 inputRef.current.sprintBtn = false;
                 setSprintVisual(false);
               }}
-              onPointerCancel={() => {
+              onLostPointerCapture={(e) => {
+                if (editControlLayout) { endBtnDrag(e); return; }
                 inputRef.current.sprintBtn = false;
                 setSprintVisual(false);
               }}
-              className={`absolute bottom-1.5 left-0 w-[56px] h-[56px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer ${controlMode === 'three' ? 'hidden' : ''}`}
+              className={`absolute bottom-1.5 left-0 w-[56px] h-[56px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'} ${controlMode === 'three' && !editControlLayout ? 'hidden' : ''}`}
               style={{
                 borderColor: 'rgba(255,255,255,0.5)',
                 backgroundColor: 'rgba(20,23,21,0.68)',
                 color: '#F3EFE8',
+                ...getBtnTransform('lari'),
               }}
             >
               <span ref={sprintIconRef} style={{ color: '#F2C14E' }}>
@@ -6242,41 +8419,78 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
             {/* Attack Cluster (permanently mounted, toggled via DOM ref!) */}
             <div ref={attackClusterRef} style={{ zoom: controlSpacingScale, '--control-button-scale': controlButtonScale / controlSpacingScale } as React.CSSProperties} className="hidden absolute inset-0 pointer-events-none [&>button]:pointer-events-auto [&>button]:[scale:var(--control-button-scale)]">
-              {/* TEROBOS (upper-left arc) */}
+              {/* TEROBOS (upper-left arc) — tap = datar, ↑ = lambung, ↓ = akurat, samping/diagonal = arah */}
               <button
                 type="button"
-                title="Ketuk = umpan datar; swipe = umpan akurat; tahan 0,32 detik lalu swipe = umpan lambung"
+                title="Ketuk = datar; ↑ geser atas = lambung; ↓ geser bawah = akurat; samping/diagonal = arah"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('terobos', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   throughGestureRef.current = { x: e.clientX, y: e.clientY, startedAt: Date.now() };
                 }}
+                onPointerMove={(e) => {
+                  if (editControlLayout) { moveBtnDrag(e); return; }
+                  const start = throughGestureRef.current;
+                  if (start && throughModeLabelRef.current) {
+                    const swipe = classifyActionSwipe(e.clientX - start.x, e.clientY - start.y, 24, 1.05);
+                    throughModeLabelRef.current.textContent =
+                      swipe === 'up' ? '↑ LAMBUNG' : swipe === 'down' ? '↓ AKURAT' : swipe === 'tap' ? 'DATAR' : 'ARAH →';
+                  }
+                }}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = throughGestureRef.current;
                   if (start) {
                     const dx = e.clientX - start.x;
                     const dy = e.clientY - start.y;
                     const length = Math.hypot(dx, dy);
-                    const mode = getThroughGestureMode(length, Date.now() - start.startedAt);
-                    if (length >= 28) {
+                    const swipe = classifyActionSwipe(dx, dy, 24, 1.05);
+                    const holdMode = getThroughGestureMode(length, Date.now() - start.startedAt);
+                    let mode: 'ground' | 'lob' | 'accurate' = 'ground';
+                    if (swipe === 'up' || holdMode === 'lob') {
+                      mode = 'lob';
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
+                    } else if (swipe === 'down') {
+                      mode = 'accurate';
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
+                    } else if (swipe !== 'tap') {
+                      mode = 'accurate';
                       const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
                       inputRef.current.passAimX = aim.x;
                       inputRef.current.passAimZ = aim.z;
+                    } else {
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
                     }
                     inputRef.current.pendingThroughLob = mode === 'lob';
                     inputRef.current.pendingThroughAccurate = mode === 'accurate';
-                    if (throughModeLabelRef.current) throughModeLabelRef.current.textContent = mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT';
+                    if (throughModeLabelRef.current) {
+                      throughModeLabelRef.current.textContent =
+                        mode === 'ground' ? 'DATAR' : mode === 'lob' ? 'LAMBUNG' : 'AKURAT';
+                    }
                   }
                   throughGestureRef.current = null;
                   inputRef.current.pendingThrough = true;
                 }}
-                onPointerCancel={() => { throughGestureRef.current = null; inputRef.current.passAimX = 0; inputRef.current.passAimZ = 0; }}
-                onLostPointerCapture={() => { throughGestureRef.current = null; }}
-                className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+                onPointerCancel={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  throughGestureRef.current = null;
+                  inputRef.current.passAimX = 0;
+                  inputRef.current.passAimZ = 0;
+                }}
+                onLostPointerCapture={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  throughGestureRef.current = null;
+                }}
+                style={getBtnTransform('terobos')}
+                className={`absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#66D9B8]/90 bg-[#102924]/76 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <Send className="w-4 h-4 text-[#8FE0B9]" />
                 <span className="text-[8.5px] font-bold tracking-wide leading-none mt-0.5">TEROBOS</span>
-                <span ref={throughModeLabelRef} className="text-[6px] font-bold text-[#8FE0B9]">TAP / SWIPE</span>
+                <span ref={throughModeLabelRef} className="text-[5.5px] font-bold text-[#8FE0B9]">↑LOB ↓AKURAT</span>
               </button>
 
               {/* JURUS (top-right arc) */}
@@ -6284,11 +8498,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Jurus / Skill (E / L)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('jurus', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   skillGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = skillGestureRef.current;
                   if (start) {
                     const direction = getSwipeDirection(start, e.clientX, e.clientY);
@@ -6303,9 +8520,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   skillGestureRef.current = null;
                   inputRef.current.pendingSkill = true;
                 }}
-                onPointerCancel={() => { skillGestureRef.current = null; }}
-                onLostPointerCapture={() => { skillGestureRef.current = null; }}
-                className="absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
+                onPointerCancel={(e) => { if (editControlLayout) { endBtnDrag(e); return; } skillGestureRef.current = null; }}
+                onLostPointerCapture={(e) => { if (editControlLayout) { endBtnDrag(e); return; } skillGestureRef.current = null; }}
+                style={getBtnTransform('jurus')}
+                className={`absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform overflow-hidden ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <div
                   ref={skillCdFillRef}
@@ -6316,47 +8534,118 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 <span ref={skillLabelRef} className="relative text-[8.5px] font-bold tracking-wide leading-none mt-0.5">JURUS</span>
               </button>
 
-              {/* OPER (bottom-middle arc) */}
+              {/* OPER (bottom-middle arc) — tap = pendek, ↑ = lambung, ↓ = 1-2 cepat, samping/diagonal = arah */}
               <button
                 type="button"
-                title="Tap untuk umpan pendek; geser ke arah rekan"
+                title="Ketuk = oper pendek; ↑ geser atas = lambung; ↓ geser bawah = 1-2; samping/diagonal = arah"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('oper', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   passGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerMove={(e) => {
+                  if (editControlLayout) { moveBtnDrag(e); return; }
+                  const start = passGestureRef.current;
+                  if (start && passModeLabelRef.current) {
+                    const swipe = classifyActionSwipe(e.clientX - start.x, e.clientY - start.y, 24, 1.05);
+                    passModeLabelRef.current.textContent =
+                      swipe === 'up' ? '↑ LAMBUNG' : swipe === 'down' ? '↓ UMPAN 1-2' : swipe === 'tap' ? 'OPER PENDEK' : 'ARAH →';
+                  }
+                }}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = passGestureRef.current;
                   if (start) {
                     const dx = e.clientX - start.x;
                     const dy = e.clientY - start.y;
-                    const length = Math.hypot(dx, dy);
-                    if (length >= 28) {
+                    const swipe = classifyActionSwipe(dx, dy, 24, 1.05);
+                    if (swipe === 'up') {
+                      inputRef.current.pendingPassLob = true;
+                      inputRef.current.pendingOneTwo = false;
+                      inputRef.current.pendingLowCross = false;
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
+                      if (passModeLabelRef.current) passModeLabelRef.current.textContent = 'LAMBUNG!';
+                    } else if (swipe === 'down') {
+                      inputRef.current.pendingPassLob = false;
+                      inputRef.current.pendingOneTwo = true;
+                      inputRef.current.pendingLowCross = true;
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
+                      if (passModeLabelRef.current) passModeLabelRef.current.textContent = 'UMPAN 1-2!';
+                    } else if (swipe !== 'tap') {
+                      inputRef.current.pendingPassLob = false;
+                      inputRef.current.pendingOneTwo = false;
+                      inputRef.current.pendingLowCross = false;
                       const aim = screenSwipeToPitchAim(dx, dy, passAimBasisRef.current);
                       inputRef.current.passAimX = aim.x;
                       inputRef.current.passAimZ = aim.z;
+                      if (passModeLabelRef.current) passModeLabelRef.current.textContent = 'ARAH UMPAN';
+                    } else {
+                      inputRef.current.pendingPassLob = false;
+                      inputRef.current.pendingOneTwo = false;
+                      inputRef.current.pendingLowCross = false;
+                      inputRef.current.passAimX = 0;
+                      inputRef.current.passAimZ = 0;
+                      if (passModeLabelRef.current) passModeLabelRef.current.textContent = '↑LOB ↓1-2';
                     }
                   }
                   passGestureRef.current = null;
                   inputRef.current.pendingPass = true;
                 }}
-                onPointerCancel={() => { passGestureRef.current = null; inputRef.current.passAimX = 0; inputRef.current.passAimZ = 0; }}
-                onLostPointerCapture={() => { passGestureRef.current = null; }}
-                className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 border-[#55C78E]/95 bg-[#112A1F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
+                onPointerCancel={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  passGestureRef.current = null;
+                  inputRef.current.passAimX = 0;
+                  inputRef.current.passAimZ = 0;
+                  inputRef.current.pendingPassLob = false;
+                  inputRef.current.pendingOneTwo = false;
+                  inputRef.current.pendingLowCross = false;
+                }}
+                onLostPointerCapture={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  passGestureRef.current = null;
+                }}
+                style={getBtnTransform('oper')}
+                className={`absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 border-[#55C78E]/95 bg-[#112A1F]/80 text-[#F3EFE8] flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <Footprints className="w-5 h-5 text-[#74E3B0]" />
                 <span className="text-[10px] font-bold tracking-wide leading-none mt-0.5">OPER</span>
-                <span className="text-[6px] font-semibold opacity-85 whitespace-nowrap">GESER = ARAH UMPAN</span>
+                <span ref={passModeLabelRef} className="text-[5.5px] font-semibold opacity-85 whitespace-nowrap">↑LOB ↓1-2</span>
               </button>
 
-              {/* TEMBAK (primary large bottom-right, hold-to-charge) */}
+              {/* TEMBAK (primary large bottom-right, hold-to-charge + swipe up chip / down driven / side aim) */}
               <button
                 type="button"
-                title="Tahan untuk mengisi tenaga; geser untuk mengarahkan tembakan"
-                onPointerDown={startShotCharge}
-                onPointerUp={releaseShotCharge}
-                onPointerCancel={cancelShotCharge}
-                className="absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform cursor-pointer overflow-hidden"
+                title="Tahan untuk tenaga; geser atas = cungkil, bawah = datar keras, samping/diagonal = arah"
+                onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('tembak', e); return; }
+                  startShotCharge(e);
+                }}
+                onPointerMove={(e) => {
+                  if (editControlLayout) { moveBtnDrag(e); return; }
+                  const start = shotGestureRef.current;
+                  if (start && shotModeLabelRef.current) {
+                    const swipe = classifyActionSwipe(e.clientX - start.x, e.clientY - start.y, 24, 1.05);
+                    shotModeLabelRef.current.textContent =
+                      swipe === 'up' ? '↑ CUNGKIL' : swipe === 'down' ? '↓ DATAR KERAS' : swipe === 'tap' ? '↑ CUNGKIL · ↓ DATAR' : 'ARAH →';
+                  }
+                }}
+                onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  releaseShotCharge(e);
+                }}
+                onPointerCancel={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  cancelShotCharge();
+                }}
+                onLostPointerCapture={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
+                  handleShotLostCapture();
+                }}
+                style={getBtnTransform('tembak')}
+                className={`absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform overflow-hidden ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <div
                   ref={shotFillRef}
@@ -6368,7 +8657,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   TEMBAK
                 </span>
                 <span className="relative text-[6px] font-semibold opacity-85 whitespace-nowrap">TAHAN = TENAGA</span>
-                <span className="relative text-[6px] font-semibold opacity-75">GESER = ARAH</span>
+                <span ref={shotModeLabelRef} className="relative text-[5.5px] font-semibold opacity-80 whitespace-nowrap">↑ CUNGKIL · ↓ DATAR</span>
               </button>
             </div>
 
@@ -6379,11 +8668,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Ganti pemain (Q / Tab)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('ganti', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   switchGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = switchGestureRef.current;
                   if (start) {
                     const dx = e.clientX - start.x;
@@ -6398,9 +8690,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   switchGestureRef.current = null;
                   inputRef.current.pendingSwitch = true;
                 }}
-                onPointerCancel={() => { switchGestureRef.current = null; }}
-                onLostPointerCapture={() => { switchGestureRef.current = null; }}
-                className="absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#89B7E5]/90 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+                onPointerCancel={(e) => { if (editControlLayout) { endBtnDrag(e); return; } switchGestureRef.current = null; }}
+                onLostPointerCapture={(e) => { if (editControlLayout) { endBtnDrag(e); return; } switchGestureRef.current = null; }}
+                style={getBtnTransform('ganti')}
+                className={`absolute top-[52px] left-[36px] w-[60px] h-[60px] rounded-full border-2 border-[#89B7E5]/90 bg-[#12202E]/78 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <ArrowRightLeft className="w-4 h-4 text-[#89B7E5]" />
                 <span className="text-[9px] font-bold tracking-wide leading-none mt-0.5">GANTI</span>
@@ -6412,25 +8705,30 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Panggil rekan mengejar bola (E / L)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('pres2', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   inputRef.current.teamPressBtn = true;
                   setTeamPressVisual(true);
                 }}
-                onPointerUp={() => {
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
+                onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   inputRef.current.teamPressBtn = false;
                   setTeamPressVisual(false);
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   inputRef.current.teamPressBtn = false;
                   setTeamPressVisual(false);
                 }}
-                onLostPointerCapture={() => { inputRef.current.teamPressBtn = false; setTeamPressVisual(false); }}
-                className="absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer"
+                onLostPointerCapture={(e) => { if (editControlLayout) { endBtnDrag(e); return; } inputRef.current.teamPressBtn = false; setTeamPressVisual(false); }}
+                className={`absolute top-1.5 right-3 w-[60px] h-[60px] rounded-full border-2 flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
                 style={{
                   borderColor: 'rgba(110,197,160,0.9)',
                   backgroundColor: 'rgba(19,41,32,0.78)',
                   color: '#F3EFE8',
+                  ...getBtnTransform('pres2'),
                 }}
               >
                 <span ref={teamPressIconRef} style={{ color: '#8FE0B9' }}>
@@ -6445,15 +8743,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Tahan untuk pressing otomatis (Space)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('tekan', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   pressGestureRef.current = { x: e.clientX, y: e.clientY };
                   inputRef.current.pressBtn = true;
                   inputRef.current.sprintBtn = true;
                   setSprintVisual(true);
                   setPressVisual(true);
                 }}
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = pressGestureRef.current;
                   if (start) {
                     const dx = e.clientX - start.x;
@@ -6469,19 +8770,21 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   setSprintVisual(false);
                   setPressVisual(false);
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   pressGestureRef.current = null;
                   inputRef.current.pressBtn = false;
                   inputRef.current.sprintBtn = false;
                   setSprintVisual(false);
                   setPressVisual(false);
                 }}
-                onLostPointerCapture={() => { pressGestureRef.current = null; inputRef.current.pressBtn = false; inputRef.current.sprintBtn = false; setSprintVisual(false); setPressVisual(false); }}
-                className="absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform cursor-pointer"
+                onLostPointerCapture={(e) => { if (editControlLayout) { endBtnDrag(e); return; } pressGestureRef.current = null; inputRef.current.pressBtn = false; inputRef.current.sprintBtn = false; setSprintVisual(false); setPressVisual(false); }}
+                className={`absolute bottom-2 left-[76px] w-[66px] h-[66px] rounded-full border-2 flex flex-col items-center justify-center shadow-xl active:scale-90 transition-transform ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
                 style={{
                   borderColor: 'rgba(242,193,78,0.95)',
                   backgroundColor: 'rgba(42,32,16,0.80)',
                   color: '#F3EFE8',
+                  ...getBtnTransform('tekan'),
                 }}
               >
                 <span ref={pressIconRef} style={{ color: '#F2C14E' }}>
@@ -6495,11 +8798,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Jurus khas pemain (geser untuk memilih jurus)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('jurus_def', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   skillGestureRef.current = { x: e.clientX, y: e.clientY };
                 }}
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
                 onPointerUp={(e) => {
+                  if (editControlLayout) { endBtnDrag(e); return; }
                   const start = skillGestureRef.current;
                   if (start) {
                     const direction = getSwipeDirection(start, e.clientX, e.clientY);
@@ -6511,9 +8817,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   skillGestureRef.current = null;
                   inputRef.current.pendingSkill = true;
                 }}
-                onPointerCancel={() => { skillGestureRef.current = null; }}
-                onLostPointerCapture={() => { skillGestureRef.current = null; }}
-                className="absolute top-[52px] right-[76px] w-[52px] h-[52px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/88 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform cursor-pointer overflow-hidden"
+                onPointerCancel={(e) => { if (editControlLayout) { endBtnDrag(e); return; } skillGestureRef.current = null; }}
+                onLostPointerCapture={(e) => { if (editControlLayout) { endBtnDrag(e); return; } skillGestureRef.current = null; }}
+                style={getBtnTransform('jurus_def')}
+                className={`absolute top-[52px] right-[76px] w-[52px] h-[52px] rounded-full border-2 border-[#F2C14E]/95 bg-[#291F0F]/88 text-[#F3EFE8] flex flex-col items-center justify-center shadow-lg active:scale-90 transition-transform overflow-hidden ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <div ref={defenseSkillCdFillRef} className="absolute inset-0 origin-bottom bg-black/70" style={{ transform: 'scaleY(0)' }} />
                 <Sparkles className="relative w-4 h-4 text-[#F2C14E]" />
@@ -6525,14 +8832,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 type="button"
                 title="Slide tackle (K)"
                 onPointerDown={(e) => {
+                  if (editControlLayout) { beginBtnDrag('tekel', e); return; }
                   tarkamAudio.unlock();
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  safeSetPointerCapture(e);
                   inputRef.current.pendingTackle = true;
                 }}
-                onPointerUp={() => { inputRef.current.pendingTackle = false; }}
-                onPointerCancel={() => { inputRef.current.pendingTackle = false; }}
-                onLostPointerCapture={() => { inputRef.current.pendingTackle = false; }}
-                className="absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform cursor-pointer overflow-hidden"
+                onPointerMove={editControlLayout ? moveBtnDrag : undefined}
+                onPointerUp={editControlLayout ? endBtnDrag : undefined}
+                onPointerCancel={(e) => { if (editControlLayout) { endBtnDrag(e); return; } inputRef.current.pendingTackle = false; }}
+                onLostPointerCapture={editControlLayout ? endBtnDrag : undefined}
+                style={getBtnTransform('tekel')}
+                className={`absolute bottom-1 right-0 w-[82px] h-[82px] rounded-full border-[3px] border-[#F06444] bg-[#3A1711]/86 text-white flex flex-col items-center justify-center shadow-2xl active:scale-92 transition-transform overflow-hidden ${editControlLayout ? 'ring-2 ring-dashed ring-[#FFE6A0] cursor-move z-40' : 'cursor-pointer'}`}
               >
                 <div
                   ref={tackleCdFillRef}
@@ -6558,6 +8868,38 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   <p className="text-[9px] text-[#A89F94] mt-1">3 tombol: dorong joystick hingga penuh untuk sprint. 4 tombol: gunakan tombol LARI.</p>
                 </div>
                 <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowControlSettings(false);
+                      setEditControlLayout((v) => !v);
+                    }}
+                    className={`w-full rounded px-2 py-2 text-[10px] font-bold border ${
+                      editControlLayout
+                        ? 'border-[#F2C14E] bg-[#4A351A] text-[#FFE6A0]'
+                        : 'border-[#6B5840] bg-[#29231D] text-[#F2C14E]'
+                    }`}
+                  >
+                    {editControlLayout ? 'SELESAI ATUR POSISI' : 'ATUR POSISI TIAP TOMBOL (GESER)'}
+                  </button>
+                  <p className="text-[9px] text-[#A89F94] mt-1">Tarik langsung setiap tombol dengan jari ke posisi bebas (tidak ditukar).</p>
+                </div>
+                <div>
+                  <p className="text-[10px] text-[#A89F94] mb-1">KECEPATAN GAME</p>
+                  <div className="grid grid-cols-4 gap-1">
+                    {([0.75, 1, 1.25, 1.5] as const).map((spd) => (
+                      <button
+                        key={spd}
+                        type="button"
+                        onClick={() => setGameSpeed(spd)}
+                        className={`rounded px-1 py-1.5 text-[10px] font-bold ${gameSpeed === spd ? 'bg-[#604323] text-[#FFE6A0]' : 'bg-[#29231D] text-[#CFC8BE]'}`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
                   <div className="flex items-center justify-between mb-1">
                     <label htmlFor="tarkam-button-scale" className="text-[10px] text-[#A89F94]">UKURAN TOMBOL</label>
                     <span className="text-[10px] text-[#F2C14E]">{Math.round(controlButtonScale * 100)}%</span>
@@ -6570,7 +8912,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     <span className="text-[10px] text-[#F2C14E]">{Math.round(controlSpacingScale * 100)}%</span>
                   </div>
                   <input id="tarkam-control-spacing" type="range" min="0.8" max="1.25" step="0.05" value={controlSpacingScale} onChange={(e) => setControlSpacingScale(Number(e.target.value))} className="w-full accent-[#F2C14E]" />
-                  <button type="button" onClick={() => { setControlButtonScale(1); setControlSpacingScale(1); }} className="mt-1 w-full rounded px-2 py-1.5 text-[10px] bg-[#29231D] text-[#CFC8BE]">Reset tata letak kontrol</button>
+                  <button type="button" onClick={resetAllButtonPositions} className="mt-1 w-full rounded px-2 py-1.5 text-[10px] bg-[#29231D] text-[#CFC8BE]">Reset semua posisi & ukuran</button>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#A89F94] mb-1">POSISI JOYSTICK</p>
@@ -6586,7 +8928,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   </select>
                   <p className={`text-[10px] mt-1 ${gamepadConnected ? 'text-[#8FE0B9]' : 'text-[#CFC8BE]'}`}>{gamepadConnected ? 'Stik terhubung · input aktif' : 'Stik belum terdeteksi · sambungkan Bluetooth lalu tekan tombol stik'}</p>
                 </div>
-                <p className="text-[9px] text-[#A89F94]">JOYSTICK: arah gerak. OPER: tap = umpan pendek, geser = arah umpan. TEROBOS: tap/geser = umpan terobosan ke arah geser. TEMBAK: tahan = tambah tenaga, geser = arah tembakan; juga untuk tendangan bebas/penalti. JURUS: tap = jurus khas saat dekat bola, tekel saat jauh; geser = pilih jurus. GANTI: tap = pemain terdekat, geser = pilih arah pemain. TEKAN: tahan = pressing otomatis; geser kiri/kanan = match-up. TEKEL: tap = tekel geser. GESER area lapangan = putar kamera.</p>
+                <p className="text-[9px] text-[#A89F94]">OPER: tap = pendek, ↑ = lambung, ↓ = 1-2, samping/diagonal = arah. TEROBOS: tap = datar, ↑ = lambung, ↓ = akurat, samping/diagonal = arah. TEMBAK: tahan = tenaga, ↑ = cungkil, ↓ = datar keras, samping/diagonal = arah. JURUS: tap/geser pilih skill. GANTI: tap/geser arah pemain. TEKAN: tahan = pressing, geser kiri/kanan = match-up.</p>
               </div>
             )}
           </div>
@@ -6673,6 +9015,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 <button
                   type="button"
                   onClick={() =>
+                    setGameSpeed((s) => (s === 0.75 ? 1 : s === 1 ? 1.25 : s === 1.25 ? 1.5 : 0.75))
+                  }
+                  className="px-2.5 py-1 text-xs rounded-md border border-[#F2C14E]/60 bg-[#2C2418] text-[#F2C14E] font-bold whitespace-nowrap cursor-pointer"
+                >
+                  Cepat {gameSpeed}x
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
                     setTimeOfDay((t) => (t === 'maghrib' ? 'sore' : t === 'sore' ? 'siang' : 'maghrib'))
                   }
                   className="px-2.5 py-1 text-xs rounded-md border border-[#35302B] bg-[#211E1B] text-[#F3EFE8] whitespace-nowrap cursor-pointer"
@@ -6682,7 +9033,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

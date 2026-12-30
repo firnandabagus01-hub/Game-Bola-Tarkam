@@ -38,8 +38,8 @@ export function shouldGoalkeeperDiveAtShot(threat: GoalkeeperShotThreat): boolea
   const offset = Math.abs(threat.lateralOffset);
   const height = Math.max(0, threat.ballHeight);
   const speed = Math.max(0, threat.planarSpeed);
-  const standingReach = height > 1.55 ? 0.72 : 1.05;
-  return time >= 0.04 && time <= 0.82 && speed >= 8 && offset > standingReach && offset <= 4.55;
+  const standingReach = height > 1.5 ? 0.56 : 0.82;
+  return time >= 0.03 && time <= 0.68 && speed >= 6.0 && offset > standingReach && offset <= 4.6;
 }
 
 /** Small body roll accompanies the lateral leap; it must not look like a foot-pivot fall. */
@@ -56,3 +56,78 @@ export function getKeeperDiveBodyRoll(
   if (progress <= 0 || progress >= 1) return 0;
   return -Math.sign(direction) * 0.34 * Math.sin(progress * Math.PI);
 }
+
+/**
+ * Parabolic airborne leap height (meters) for a diving goalkeeper so the feet
+ * visibly leave the turf on mid/high saves and return flush on landing.
+ */
+export function getKeeperDiveArcHeight(
+  diveProgress: number,
+  ballHeightNorm: number
+): number {
+  if (!Number.isFinite(diveProgress)) return 0;
+  const progress = Math.max(0, Math.min(1, diveProgress));
+  if (progress <= 0 || progress >= 1) return 0;
+  const safeHeight = Number.isFinite(ballHeightNorm) ? Math.max(0, Math.min(1, ballHeightNorm)) : 0.4;
+  const peak = 0.38 + safeHeight * 0.48;
+  return peak * Math.sin(progress * Math.PI);
+}
+
+export interface GoalkeeperInterceptInput {
+  goalLineX: number;
+  attackDir: 1 | -1;
+  ballX: number;
+  ballZ: number;
+  opponentHasBall: boolean;
+  looseBallInBox: boolean;
+  goalHalfWidth: number;
+}
+
+export interface GoalkeeperInterceptResult {
+  shouldRush: boolean;
+  targetX: number;
+  targetZ: number;
+}
+
+/**
+ * Computes a composed sweeper-keeper intercept point: keepers hold their
+ * goalmouth angle calmly and only rush out once danger enters close box range.
+ */
+export function getGoalkeeperInterceptTarget(
+  input: GoalkeeperInterceptInput,
+): GoalkeeperInterceptResult {
+  const { goalLineX, attackDir, ballX, ballZ, opponentHasBall, looseBallInBox, goalHalfWidth } = input;
+  if (![goalLineX, ballX, ballZ, goalHalfWidth].every(Number.isFinite)) {
+    return { shouldRush: false, targetX: goalLineX + attackDir * 1.4, targetZ: 0 };
+  }
+  const distFromGoalLine = (ballX - goalLineX) * attackDir;
+  const maxWidth = Math.max(2, goalHalfWidth);
+  const clampZ = (z: number, limit: number) => Math.max(-limit, Math.min(limit, z));
+
+  if (looseBallInBox && distFromGoalLine >= -0.6 && distFromGoalLine <= 11.4 && Math.abs(ballZ) <= maxWidth + 4.8) {
+    return {
+      shouldRush: true,
+      targetX: goalLineX + attackDir * Math.max(0.45, Math.min(10.8, distFromGoalLine)),
+      targetZ: clampZ(ballZ, maxWidth + 4.2),
+    };
+  }
+
+  if (opponentHasBall && distFromGoalLine >= -0.6 && distFromGoalLine <= 10.6 && Math.abs(ballZ) <= maxWidth + 4.4) {
+    // Smart sweeper angle narrowing: step out smoothly to cut down 1v1 shooting angles.
+    const rushDepth = Math.max(0.75, Math.min(6.2, distFromGoalLine * 0.66));
+    const ratio = distFromGoalLine > 0.2 ? Math.max(0, Math.min(1, rushDepth / distFromGoalLine)) : 1;
+    return {
+      shouldRush: true,
+      targetX: goalLineX + attackDir * rushDepth,
+      targetZ: clampZ(ballZ * ratio, maxWidth + 2.4),
+    };
+  }
+
+  return {
+    shouldRush: false,
+    targetX: goalLineX + attackDir * 1.35,
+    targetZ: clampZ(ballZ * 0.65, Math.max(0.6, maxWidth - 0.55)),
+  };
+}
+
+

@@ -44,6 +44,10 @@ var _pointer_targets: Dictionary = {}
 var _paused := false
 var _match_finished := false
 var _mouse_down := false
+var _team_0_short := "MANGGIS"
+var _team_1_short := "SALAK"
+var _last_score_0 := 0
+var _last_score_1 := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -175,44 +179,62 @@ func _add_panel_label(panel: Panel, caption: String, font_size: int) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(label)
 
+func _get_safe_insets(viewport_size: Vector2) -> Dictionary:
+	var window_size := Vector2(DisplayServer.window_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if window_size.x <= 0.0 or window_size.y <= 0.0 or safe.size.x <= 0.0 or safe.size.y <= 0.0:
+		return {"left": safe_margin, "right": safe_margin, "top": safe_margin * 0.55, "bottom": safe_margin}
+	var sx := viewport_size.x / window_size.x
+	var sy := viewport_size.y / window_size.y
+	return {
+		"left": maxf(safe_margin, safe.position.x * sx + 8.0),
+		"right": maxf(safe_margin, (window_size.x - safe.end.x) * sx + 8.0),
+		"top": maxf(safe_margin * 0.55, safe.position.y * sy + 6.0),
+		"bottom": maxf(safe_margin, (window_size.y - safe.end.y) * sy + 8.0),
+	}
+
 func _layout_hud() -> void:
 	if _root == null:
 		return
 	var size := get_viewport().get_visible_rect().size
-	var margin := safe_margin
+	var insets := _get_safe_insets(size)
+	var left_pad: float = insets["left"]
+	var right_pad: float = insets["right"]
+	var top_pad: float = insets["top"]
+	var bottom_pad: float = insets["bottom"]
 	var action := action_button_size
-	_score_label.position = Vector2(size.x * 0.5 - 105.0, margin * 0.55)
+	_score_label.position = Vector2(size.x * 0.5 - 105.0, top_pad)
 	_score_label.size = Vector2(210.0, 34.0)
-	_crest_left.position = Vector2(size.x * 0.5 - 150.0, margin * 0.55)
-	_crest_right.position = Vector2(size.x * 0.5 + 120.0, margin * 0.55)
+	_crest_left.position = Vector2(size.x * 0.5 - 150.0, top_pad)
+	_crest_right.position = Vector2(size.x * 0.5 + 120.0, top_pad)
 	_crest_left.size = Vector2(28.0, 28.0)
 	_crest_right.size = Vector2(28.0, 28.0)
-	_score_label.text = "MANGGIS  0  -  0  SALAK"
-	_timer_label.position = Vector2(size.x * 0.5 - 55.0, margin + 31.0)
+	_score_label.text = "%s  %d  -  %d  %s" % [_team_0_short, _last_score_0, _last_score_1, _team_1_short]
+	_timer_label.position = Vector2(size.x * 0.5 - 55.0, top_pad + 34.0)
 	_timer_label.size = Vector2(110.0, 28.0)
 	_goal_banner.position = Vector2(size.x * 0.5 - 180.0, size.y * 0.22)
 	_goal_banner.size = Vector2(360.0, 42.0)
 
 	var joy := minf(joystick_size, size.y * 0.27)
-	_joystick_base.position = Vector2(margin, size.y - joy - margin)
+	_joystick_base.position = Vector2(left_pad, size.y - joy - bottom_pad)
 	_joystick_base.size = Vector2(joy, joy)
 	var knob := joy * 0.38
 	_joystick_knob.size = Vector2(knob, knob)
 	_joystick_knob.position = Vector2((joy - knob) * 0.5, (joy - knob) * 0.5)
 
-	var right := size.x - margin
-	var bottom := size.y - margin
+	var right := size.x - right_pad
+	var bottom := size.y - bottom_pad
 	var pass_size := action * 0.88
 	var shoot_size := action * 1.12
 	var skill_size := action * 0.78
 	_buttons["shoot"].size = Vector2(shoot_size, shoot_size)
 	_buttons["shoot"].position = Vector2(right - shoot_size, bottom - shoot_size)
 	_buttons["pass"].size = Vector2(pass_size, pass_size)
-	_buttons["pass"].position = Vector2(right - shoot_size - pass_size * 0.58, bottom - pass_size * 0.72)
+	_buttons["pass"].position = Vector2(right - shoot_size - pass_size * 0.64, bottom - pass_size * 0.72)
 	_buttons["skill"].size = Vector2(skill_size, skill_size)
-	_buttons["skill"].position = Vector2(right - shoot_size - skill_size * 0.55, bottom - shoot_size - skill_size * 0.78)
+	_buttons["skill"].position = Vector2(right - shoot_size - skill_size * 0.60, bottom - shoot_size - skill_size * 0.82)
 	_buttons["pause"].size = Vector2(48.0, 42.0)
-	_buttons["pause"].position = Vector2(size.x - 58.0 - margin * 0.25, margin)
+	_buttons["pause"].position = Vector2(size.x - 48.0 - right_pad, top_pad)
 
 	_charge_bar.position = Vector2(right - shoot_size, bottom - shoot_size - 14.0)
 	_charge_bar.size = Vector2(shoot_size, 8.0)
@@ -251,12 +273,25 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _mouse_down:
 		_pointer_move(-1, (event as InputEventMouseMotion).position)
 
+func get_active_pointer_count() -> int:
+	return _pointer_targets.size()
+
+func _is_target_held(target_name: String) -> bool:
+	for held in _pointer_targets.values():
+		if held == target_name:
+			return true
+	return false
+
 func _pointer_down(pointer_id: int, position: Vector2) -> bool:
 	if _pointer_targets.has(pointer_id):
 		return true
 	var target := _hit_test(position)
 	if target.is_empty():
 		return false
+	if target == "joystick" and _is_target_held("joystick"):
+		return true
+	if target == "shoot" and _is_target_held("shoot"):
+		return true
 	_pointer_targets[pointer_id] = target
 	match target:
 		"joystick":
@@ -342,8 +377,16 @@ func _show_modal(title: String) -> void:
 	if _modal.visible:
 		_modal.move_to_front()
 
+func set_team_labels(team_0_short: String, team_1_short: String) -> void:
+	_team_0_short = team_0_short.to_upper()
+	_team_1_short = team_1_short.to_upper()
+	if _score_label != null:
+		_score_label.text = "%s  %d  -  %d  %s" % [_team_0_short, _last_score_0, _last_score_1, _team_1_short]
+
 func update_score(team_0_score: int, team_1_score: int) -> void:
-	_score_label.text = "MANGGIS  %d  -  %d  SALAK" % [team_0_score, team_1_score]
+	_last_score_0 = team_0_score
+	_last_score_1 = team_1_score
+	_score_label.text = "%s  %d  -  %d  %s" % [_team_0_short, team_0_score, team_1_score, _team_1_short]
 
 func update_timer(seconds_left: float) -> void:
 	var total := maxi(0, int(ceil(seconds_left)))
@@ -370,7 +413,7 @@ func show_goal_banner(scoring_team: int, team_name: String) -> void:
 func show_match_end(winner_team: int) -> void:
 	_match_finished = true
 	_paused = true
-	_modal_title.text = "PERTANDINGAN SELESAI\n" + ("SERI" if winner_team < 0 else ("MANGGIS MENANG" if winner_team == 0 else "SALAK MENANG"))
+	_modal_title.text = "PERTANDINGAN SELESAI\n" + ("SERI" if winner_team < 0 else (_team_0_short + " MENANG" if winner_team == 0 else _team_1_short + " MENANG"))
 	_resume_button.visible = false
 	_modal.visible = true
 	_modal.move_to_front()

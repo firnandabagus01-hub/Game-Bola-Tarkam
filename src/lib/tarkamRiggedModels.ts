@@ -50,11 +50,12 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   kickR: ['CharacterArmature|Kick_Right', 'Kick_Right'],
   kickL: ['CharacterArmature|Kick_Left', 'Kick_Left'],
   roll: ['CharacterArmature|Roll', 'Roll'],
-  fall: ['CharacterArmature|Death', 'Death'],
+  // Do NOT map fall to Death — Death translates hips into -Y causing underground clipping!
+  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'CharacterArmature|Idle', 'Idle'],
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
-  save: ['Goalkeeper Save 01', 'Goalkeeper_Save_01', 'GoalkeeperSave01', 'Goalkeeper Save', 'Keeper_Save'],
+  save: ['Goalkeeper Save 01', 'Goalkeeper_Save_01', 'GoalkeeperSave01', 'Goalkeeper Save', 'Keeper_Save', 'CharacterArmature|Roll', 'Roll'],
 };
 
 const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', 'interact', 'save']);
@@ -191,19 +192,20 @@ export function buildRiggedPlayerModel(
   const modelWrap = new THREE.Group();
   modelWrap.add(cloned);
 
-  // Prepare woven team fabrics from TARKAM SORE CharacterMaterials
+  // Vivid high-contrast team kits so players pop sharply in Full HD broadcast view
+  const isCompactGpu = typeof window !== 'undefined' && (window.innerWidth < 900 || Boolean(window.matchMedia?.('(pointer: coarse)').matches));
   const jerseyHex = isKeeper
-    ? teamId === 0 ? '#E09F2D' : '#2C7FB8'
-    : teamId === 0 ? '#C83E2B' : '#2E7D54';
-  const accentHex = teamId === 0 ? '#F2C14E' : '#EAE4D8';
-  const shortsHex = teamId === 0 ? '#271A18' : '#18281F';
-  const shoeHex = isKeeper ? '#1D1D1D' : teamId === 0 ? '#EFECE6' : '#1E2421';
+    ? teamId === 0 ? '#F5A623' : '#1E90FF'
+    : teamId === 0 ? '#DC3522' : '#0FA968';
+  const accentHex = teamId === 0 ? '#FFE066' : '#FFFFFF';
+  const shortsHex = teamId === 0 ? '#1F2D42' : '#E6ECF0';
+  const shoeHex = isKeeper ? '#181818' : teamId === 0 ? '#F5F2EB' : '#1B2220';
 
   const jerseyPattern = teamId === 0 ? 0 : 1;
   const jerseyTex = getSharedFabricTexture(jerseyHex, jerseyPattern);
   const shortsTex = getSharedFabricTexture(shortsHex, 2);
-  const jerseyBump = getSharedFabricBumpTexture(jerseyPattern);
-  const shortsBump = getSharedFabricBumpTexture(2);
+  const jerseyBump = isCompactGpu ? null : getSharedFabricBumpTexture(jerseyPattern);
+  const shortsBump = isCompactGpu ? null : getSharedFabricBumpTexture(2);
   const accentColor = new THREE.Color(accentHex);
   const skinColor = new THREE.Color(appearance.skinHex);
   const shoeColor = new THREE.Color(shoeHex);
@@ -237,18 +239,22 @@ export function buildRiggedPlayerModel(
         std.roughness = 0.78;
       } else {
         std.map = jerseyTex;
-        std.bumpMap = jerseyBump;
-        std.bumpScale = 0.024;
+        if (jerseyBump) {
+          std.bumpMap = jerseyBump;
+          std.bumpScale = 0.022;
+        }
         std.color.setHex(0xffffff);
-        std.roughness = 0.86;
+        std.roughness = 0.82;
       }
       std.metalness = 0.02;
     } else if (isLegsMesh(mName)) {
       std.map = shortsTex;
-      std.bumpMap = shortsBump;
-      std.bumpScale = 0.02;
+      if (shortsBump) {
+        std.bumpMap = shortsBump;
+        std.bumpScale = 0.018;
+      }
       std.color.setHex(0xffffff);
-      std.roughness = 0.9;
+      std.roughness = 0.86;
     } else if (isFeetMesh(mName)) {
       std.color.copy(shoeColor);
       std.roughness = 0.52;
@@ -371,6 +377,8 @@ export function playRiggedAnim(
   }
   const prev = rig.actions[rig.currentKey];
   next.reset();
+  next.enabled = true;
+  next.paused = false;
   next.setEffectiveTimeScale(speed);
   next.setEffectiveWeight(1);
   next.play();
@@ -385,3 +393,70 @@ export function playRiggedAnim(
     rig.oneShotTimer = key === 'kickL' ? Math.min(0.26, dur * 0.56) : Math.min(0.38, dur * 0.68);
   }
 }
+
+export function resetRigToClip(
+  rig: RiggedPlayerVisual,
+  key: RiggedAnimKey,
+  speed = 1.0,
+  startTimeFrac = 0
+) {
+  const next = rig.actions[key];
+  if (!next) return;
+  rig.mixer.stopAllAction();
+  rig.oneShotTimer = 0;
+  next.reset();
+  next.enabled = true;
+  next.paused = false;
+  next.setEffectiveTimeScale(speed);
+  next.setEffectiveWeight(1);
+  const clipDur = next.getClip().duration;
+  if (clipDur > 0 && startTimeFrac > 0) {
+    next.time = (startTimeFrac % 1) * clipDur;
+  }
+  next.play();
+  rig.currentKey = key;
+  rig.modelWrap.rotation.set(0, 0, 0);
+}
+
+/**
+ * Evaluates a single exact skeletal clip pose at `phaseTimeSec` with zero
+ * lingering crossfade blend. Driving replay walk/run from cumulative distance
+ * traveled guarantees natural footwork with zero sliding or dragging.
+ */
+export function setReplayRigPose(
+  rig: RiggedPlayerVisual,
+  key: RiggedAnimKey,
+  phaseTimeSec: number,
+  clampOneShot = false
+) {
+  const target = rig.actions[key] ?? rig.actions.idle;
+  if (!target) return;
+  const clipDur = target.getClip().duration;
+  const safeTime = Number.isFinite(phaseTimeSec) ? Math.max(0, phaseTimeSec) : 0;
+
+  for (const actKey of Object.keys(rig.actions) as RiggedAnimKey[]) {
+    const act = rig.actions[actKey];
+    if (!act) continue;
+    if (act === target) {
+      act.enabled = true;
+      act.paused = false;
+      act.setEffectiveWeight(1);
+      act.setEffectiveTimeScale(0);
+      if (!act.isRunning()) act.play();
+    } else {
+      act.setEffectiveWeight(0);
+      act.enabled = false;
+    }
+  }
+
+  if (clipDur > 0.001) {
+    target.time = clampOneShot
+      ? Math.min(clipDur - 0.001, safeTime)
+      : safeTime % clipDur;
+  } else {
+    target.time = 0;
+  }
+  rig.currentKey = key;
+  rig.mixer.update(0);
+}
+

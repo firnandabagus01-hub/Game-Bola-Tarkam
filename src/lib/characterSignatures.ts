@@ -10,8 +10,8 @@ export interface CharacterCelebrationStyle {
 }
 
 const SIGNATURE_SKILLS: Record<string, TarkamSkillId> = {
-  Budi: 'keeper_distribution', Udin: 'nutmeg', Rizky: 'rainbow_flick', Dika: 'step_over', Bagas: 'power_shot',
-  Joko: 'heel_flick', Asep: 'elastico', Tono: 'roulette', Farhan: 'bicycle_kick', Gilang: 'body_feint',
+  Budi: 'keeper_distribution', Udin: 'nutmeg', Rizky: 'rainbow_flick', Dika: 'step_over', Bagas: 'power_shot', Rendi: 'rabona',
+  Joko: 'heel_flick', Asep: 'elastico', Tono: 'roulette', Farhan: 'bicycle_kick', Gilang: 'body_feint', Wahyu: 'croqueta',
 };
 
 const CELEBRATIONS: Record<string, CharacterCelebrationStyle> = {
@@ -20,11 +20,13 @@ const CELEBRATIONS: Record<string, CharacterCelebrationStyle> = {
   Rizky: { animation: 'run', bounce: 0.28, spin: 0.55, lean: 0.06, speed: 1.24 },
   Dika: { animation: 'runBack', bounce: 0.16, spin: -0.42, lean: -0.1, speed: 1.08 },
   Bagas: { animation: 'wave', bounce: 0.2, spin: 0.9, lean: 0.03, speed: 1.34 },
+  Rendi: { animation: 'run', bounce: 0.21, spin: -0.68, lean: 0.09, speed: 1.18 },
   Joko: { animation: 'walk', bounce: 0.22, spin: -0.82, lean: 0.1, speed: 1.1 },
   Asep: { animation: 'run', bounce: 0.12, spin: 1.18, lean: -0.08, speed: 1.06 },
   Tono: { animation: 'runBack', bounce: 0.25, spin: -1.02, lean: 0.12, speed: 1.2 },
   Farhan: { animation: 'wave', bounce: 0.3, spin: 1.55, lean: -0.12, speed: 1.26 },
   Gilang: { animation: 'walk', bounce: 0.19, spin: -1.42, lean: 0.1, speed: 0.96 },
+  Wahyu: { animation: 'runBack', bounce: 0.18, spin: 0.72, lean: -0.06, speed: 1.12 },
 };
 
 export function getCharacterSignatureSkill(name: string, role?: string): TarkamSkillId {
@@ -34,6 +36,35 @@ export function getCharacterSignatureSkill(name: string, role?: string): TarkamS
   const available = Object.values(SIGNATURE_SKILLS);
   const hash = Array.from(name).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
   return available[hash % available.length] ?? 'step_over';
+}
+
+export type GoalCelebrationKind =
+  | 'corner_slide_huddle'
+  | 'sui_jump'
+  | 'ball_under_shirt'
+  | 'taunt_opponent'
+  | 'team_huddle';
+
+export const GOAL_CELEBRATION_KINDS: readonly GoalCelebrationKind[] = [
+  'corner_slide_huddle',
+  'sui_jump',
+  'ball_under_shirt',
+  'taunt_opponent',
+  'team_huddle',
+];
+
+export const GOAL_CELEBRATION_LABELS: Record<GoalCelebrationKind, string> = {
+  corner_slide_huddle: 'SLIDING POJOK & KUMPUL',
+  sui_jump: 'SIUUU!',
+  ball_under_shirt: 'BOLA DI BAJU',
+  taunt_opponent: 'EJEK LAWAN',
+  team_huddle: 'KUMPUL TIM',
+};
+
+export function pickGoalCelebration(name: string, goalIndex: number): GoalCelebrationKind {
+  const hash = Array.from(name).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 17);
+  const safeIdx = Number.isFinite(goalIndex) ? Math.max(0, Math.floor(goalIndex)) : 0;
+  return GOAL_CELEBRATION_KINDS[(hash + safeIdx) % GOAL_CELEBRATION_KINDS.length] ?? 'corner_slide_huddle';
 }
 
 export function getCharacterCelebrationStyle(name: string): CharacterCelebrationStyle {

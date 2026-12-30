@@ -3,11 +3,14 @@
  * A normal pass follows a tighter lane; a through ball allows a little more
  * lateral freedom because the receiver is being led into open space.
  */
-export const getPassAimMinDot = (forThrough = false): number => forThrough ? 0.42 : 0.52;
+export const getPassAimMinDot = (forThrough = false): number => forThrough ? 0.36 : 0.46;
 
 export const isPassTargetInAimCone = (alignment: number, forThrough = false): boolean =>
   Number.isFinite(alignment) && alignment >= getPassAimMinDot(forThrough);
 
+/** Secondary safe hemisphere cone used before treating a pass tap as having no teammate. */
+export const isPassTargetInWideFallbackCone = (alignment: number): boolean =>
+  Number.isFinite(alignment) && alignment >= 0.08;
 
 /** A receiver in a stun or slide animation cannot reliably respond to a pass. */
 export const isAvailableToReceive = (stunTimer: number, slideTimer: number): boolean =>

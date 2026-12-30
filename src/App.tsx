@@ -5,6 +5,7 @@ import { GODOT_PHASE_C_FILES, GODOT_PHASE_C_SCRIPTS } from './data/godotPhaseC';
 import { GODOT_PHASE_D_FILES, GODOT_PHASE_D_README, GODOT_PHASE_D_SCRIPTS } from './data/godotPhaseD';
 import { GODOT_PHASE_E_FILES, GODOT_PHASE_E_README } from './data/godotPhaseE';
 import { GODOT_PHASE_F_FILES, GODOT_PHASE_F_README } from './data/godotPhaseF';
+import { getGodotAudioAssets } from './lib/godotAudioAssets';
 import { buildZipBlob, triggerDownload } from './lib/zipBuilder';
 import { TarkamArena3D, type ArenaMatchResult, type TrainingDrill, type CareerPlayerConfig } from './components/TarkamArena3D';
 import { GameModes } from './components/GameModes';
@@ -48,6 +49,7 @@ export default function App() {
       ...GODOT_PHASE_D_FILES,
       ...GODOT_PHASE_E_FILES,
       ...GODOT_PHASE_F_FILES,
+      ...getGodotAudioAssets().map((asset) => ({ path: asset.path, content: asset.bytes })),
       { path: 'README_FASE_F.md', content: GODOT_PHASE_F_README },
       { path: 'README_SETUP_FASE_ABC.md', content: SETUP_README_MD },
       { path: 'README_FASE_D.md', content: GODOT_PHASE_D_README },
@@ -76,7 +78,16 @@ export default function App() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveTab(item.key)}
+                onClick={() => {
+                  if (item.key === 'arena') {
+                    setArenaTeamNames(undefined);
+                    setTrainingDrill(undefined);
+                    setCareerSquad(undefined);
+                    setDerbyMode(false);
+                    setKnockoutMode(false);
+                  }
+                  setActiveTab(item.key);
+                }}
                 className={`py-1 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'border-[#D95333] text-[#F3EFE8]'
@@ -131,7 +142,11 @@ export default function App() {
         )}
 
         {activeTab === 'roadmap' && (
-          <RoadmapView onNavigateTab={(t) => setActiveTab(t)} />
+          <RoadmapView
+            onNavigateTab={(t) => setActiveTab(t)}
+            onOpenScript={handleOpenScript}
+            onDownloadBundle={handleDownloadBundle}
+          />
         )}
       </main>
     </div>

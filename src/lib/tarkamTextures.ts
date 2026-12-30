@@ -18,15 +18,28 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
   ctx.scale(2, 2);
   const rand = seededRand(4207);
 
-  // Lush tropical Indonesian kampung grass base (vivid, natural contrast with red/white kits)
-  ctx.fillStyle = '#5D7A3B';
+  // Vivid broadcast-grade tropical kampung turf (richer contrast, crisper lawn stripes)
+  ctx.fillStyle = '#3F7D2C';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle alternating mowed/sunlit grass bands for clear depth perception
-  for (let i = 0; i < 12; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(116, 146, 62, 0.24)' : 'rgba(64, 92, 42, 0.16)';
-    ctx.fillRect(i * (w / 12), 0, w / 12, h);
+  // Crisp PES-2013-style alternating sunlit mown grass bands (16 bands for grand pitch scale)
+  const bands = 16;
+  const bandW = w / bands;
+  for (let i = 0; i < bands; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(136, 198, 66, 0.34)' : 'rgba(28, 76, 26, 0.25)';
+    ctx.fillRect(i * bandW, 0, bandW, h);
+    // Subtle sunlit mow seam highlight
+    ctx.fillStyle = 'rgba(255, 248, 210, 0.08)';
+    ctx.fillRect(i * bandW, 0, 2, h);
   }
+
+  // Soft anime sun-wash gradient across the pitch (warm sunlit side -> cool emerald far side)
+  const sunWash = ctx.createLinearGradient(0, 0, w, h);
+  sunWash.addColorStop(0, 'rgba(255, 224, 138, 0.16)');
+  sunWash.addColorStop(0.55, 'rgba(255, 240, 192, 0.05)');
+  sunWash.addColorStop(1, 'rgba(24, 78, 56, 0.16)');
+  ctx.fillStyle = sunWash;
+  ctx.fillRect(0, 0, w, h);
 
   // Worn sandy/terracotta red-earth patches where kampung kids play hardest
   const drawPatch = (cx: number, cy: number, rx: number, ry: number, color: string, alpha: number) => {
@@ -45,47 +58,47 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
     ctx.restore();
   };
 
-  // Authentic tarkam worn dirt: center circle, both penalty boxes, and wing footpaths
-  drawPatch(w * 0.5, h * 0.5, 225, 165, '#B26E42', 0.86);
-  drawPatch(w * 0.5, h * 0.5, 128, 98, '#C88454', 0.65);
-  drawPatch(w * 0.12, h * 0.5, 155, 200, '#B06A40', 0.9);
-  drawPatch(w * 0.88, h * 0.5, 155, 200, '#B06A40', 0.9);
-  drawPatch(w * 0.08, h * 0.5, 92, 130, '#CA8858', 0.72);
-  drawPatch(w * 0.92, h * 0.5, 92, 130, '#CA8858', 0.72);
-  drawPatch(w * 0.3, h * 0.48, 175, 105, '#A86E42', 0.46);
-  drawPatch(w * 0.7, h * 0.52, 175, 105, '#A86E42', 0.46);
+  // Authentic tarkam worn dirt: center circle, both goal mouths, and wing footpaths (balanced for lush PES feel)
+  drawPatch(w * 0.5, h * 0.5, 195, 142, '#B67244', 0.52);
+  drawPatch(w * 0.5, h * 0.5, 108, 84, '#CC8B59', 0.42);
+  drawPatch(w * 0.11, h * 0.5, 138, 175, '#B26C41', 0.62);
+  drawPatch(w * 0.89, h * 0.5, 138, 175, '#B26C41', 0.62);
+  drawPatch(w * 0.075, h * 0.5, 82, 118, '#CB8B5A', 0.58);
+  drawPatch(w * 0.925, h * 0.5, 82, 118, '#CB8B5A', 0.58);
+  drawPatch(w * 0.3, h * 0.48, 155, 92, '#A86E42', 0.28);
+  drawPatch(w * 0.7, h * 0.52, 155, 92, '#A86E42', 0.28);
 
   // Natural patchy grass tufts & clover variation
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 1100; i++) {
     const x = rand() * w;
     const y = rand() * h;
     const r = 5 + rand() * 20;
     const pick = rand();
     ctx.fillStyle =
-      pick < 0.42
-        ? 'rgba(72, 108, 42, 0.28)'
-        : pick < 0.78
-          ? 'rgba(132, 158, 66, 0.2)'
-          : 'rgba(164, 104, 62, 0.16)';
+      pick < 0.44
+        ? 'rgba(62, 104, 36, 0.26)'
+        : pick < 0.8
+          ? 'rgba(142, 176, 68, 0.21)'
+          : 'rgba(164, 104, 62, 0.12)';
     ctx.beginPath();
     ctx.ellipse(x, y, r, r * (0.45 + rand() * 0.55), rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Fine red dust grain, pebbles & dry grass speckles for micro-crispness
-  for (let i = 0; i < 4800; i++) {
+  // Fine grass blades, dust grain & pebbles for micro-crispness
+  for (let i = 0; i < 5200; i++) {
     const x = rand() * w;
     const y = rand() * h;
     const sz = 1 + rand() * 2.1;
     ctx.fillStyle =
-      rand() < 0.48 ? 'rgba(54, 34, 18, 0.18)' : 'rgba(232, 198, 152, 0.16)';
+      rand() < 0.48 ? 'rgba(42, 62, 24, 0.17)' : 'rgba(232, 212, 152, 0.16)';
     ctx.fillRect(x, y, sz, sz);
   }
 
   // Subtle diagonal foot-scuffed tracks connecting both penalty boxes
-  ctx.strokeStyle = 'rgba(196, 134, 88, 0.22)';
-  for (let i = 0; i < 10; i++) {
-    ctx.lineWidth = 10 + rand() * 14;
+  ctx.strokeStyle = 'rgba(196, 134, 88, 0.14)';
+  for (let i = 0; i < 8; i++) {
+    ctx.lineWidth = 8 + rand() * 12;
     const y = 76 + rand() * (h - 152);
     ctx.beginPath();
     ctx.moveTo(40, y);
@@ -93,14 +106,14 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
     ctx.stroke();
   }
 
-  // Chalk lines (hand-painted tarkam thickness, aligned exactly to 62×40m on 65×43m plane)
-  const padX = 24;
-  const padY = 22;
+  // Crisp PES-style painted chalk lines (proportional to 84×54m pitch on 89×58.5m plane)
+  const padX = 28;
+  const padY = 24;
   const fw = w - padX * 2;
   const fh = h - padY * 2;
 
-  ctx.strokeStyle = 'rgba(244, 239, 228, 0.88)';
-  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgba(250, 248, 240, 0.94)';
+  ctx.lineWidth = 7.5;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -287,7 +300,7 @@ export function createLabelSprite(text: string, bg: string, fg: string): THREE.S
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true });
   const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(2.3, 0.58, 1);
+  sprite.scale.set(1.48, 0.37, 1);
   sprite.renderOrder = 20;
   return sprite;
 }
@@ -297,14 +310,14 @@ function drawLabelCanvas(canvas: HTMLCanvasElement, text: string, bg: string, fg
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = bg;
   ctx.beginPath();
-  ctx.roundRect(12, 10, 232, 44, 8);
+  ctx.roundRect(22, 12, 212, 40, 6);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
   ctx.fillStyle = fg;
-  ctx.font = '700 26px "JetBrains Mono", monospace';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 128, 33);

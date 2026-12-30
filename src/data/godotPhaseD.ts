@@ -148,6 +148,7 @@ var _players: Array[AudioStreamPlayer3D] = []
 var _started_at: Dictionary = {}
 
 func _ready() -> void:
+	_load_default_streams()
 	for index in range(maxi(1, pool_size)):
 		var player := AudioStreamPlayer3D.new()
 		player.name = "SFXPlayer_%02d" % index
@@ -156,6 +157,18 @@ func _ready() -> void:
 		add_child(player)
 		_players.append(player)
 		_started_at[player] = 0
+
+func _load_default_streams() -> void:
+	if whistle_stream == null and ResourceLoader.exists("res://assets/audio/whistle.wav"):
+		whistle_stream = load("res://assets/audio/whistle.wav") as AudioStream
+	if kick_stream == null and ResourceLoader.exists("res://assets/audio/kick.wav"):
+		kick_stream = load("res://assets/audio/kick.wav") as AudioStream
+	if bounce_stream == null and ResourceLoader.exists("res://assets/audio/bounce.wav"):
+		bounce_stream = load("res://assets/audio/bounce.wav") as AudioStream
+	if skill_stream == null and ResourceLoader.exists("res://assets/audio/skill.wav"):
+		skill_stream = load("res://assets/audio/skill.wav") as AudioStream
+	if goal_stream == null and ResourceLoader.exists("res://assets/audio/goal.wav"):
+		goal_stream = load("res://assets/audio/goal.wav") as AudioStream
 
 func play_whistle(world_position: Vector3) -> bool:
 	return _play_stream(whistle_stream, world_position, -3.0, 1.0)
@@ -426,7 +439,9 @@ Driver membangun AnimationTree dengan BlendSpace1D untuk locomotion dan OneShot 
 
 Pool membuat AudioStreamPlayer3D sekali saat _ready dan menggunakan ulang player yang tersedia. Jika stream belum diisi, pemanggilan SFX dilewati dengan aman.
 
-## Batas paket
+## Aset SFX bawaan siap pakai
 
-Karakter low-poly dan klip animasi prosedural sudah disertakan; model glTF/GLB eksternal bersifat opsional. Rekaman SFX asli belum disertakan, jadi isi stream melalui Inspector dengan aset berlisensi/rekaman milik sendiri. Uji visual, mixing audio, dan performa akhir tetap harus dilakukan di perangkat Android.
+Paket ZIP kini sudah menyertakan 5 berkas SFX 16-bit PCM \`.wav\` di \`res://assets/audio/\` (\`whistle.wav\`, \`kick.wav\`, \`bounce.wav\`, \`skill.wav\`, dan \`goal.wav\`) yang langsung dihubungkan pada \`Main.tscn\` serta memiliki fallback \`ResourceLoader\` otomatis di \`MatchAudioPool.gd\`.
+
+Karakter low-poly dan klip animasi prosedural juga sudah disertakan. Anda tetap dapat mengganti file \`.wav\` dengan rekaman \`.ogg\` final maupun model glTF/GLB kustom melalui Inspector kapan saja. Uji visual, mixing audio, dan performa akhir tetap perlu dilakukan di perangkat Android nyata.
 `;

@@ -56,12 +56,26 @@ export interface SignalContract {
   purpose: string;
 }
 
+export type RoadmapStatus = 'siap' | 'parsial' | 'berikutnya';
+
 export interface RoadmapPhase {
+  phaseId: 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
   code: string;
   title: string;
-  status: 'siap' | 'berikutnya';
+  status: RoadmapStatus;
+  statusLabel: string;
   summary: string;
   deliverables: string[];
+  pendingItems?: string[];
+  actionLabel?: string;
+  targetScriptId?: string;
+}
+
+export interface QaChecklistItem {
+  id: string;
+  category: 'Kontrol Sentuh' | 'Gameplay & Fisika' | 'AI & Kiper' | 'Visual, Audio & Performa';
+  title: string;
+  expected: string;
 }
 
 export const RES_FOLDER_TREE: ResNode = {
@@ -70,6 +84,12 @@ export const RES_FOLDER_TREE: ResNode = {
   type: 'folder',
   description: 'Akar proyek Godot 4.3+ (Mobile Renderer, orientasi landscape terkunci, arm64-v8a).',
   children: [
+    {
+      name: 'project.godot',
+      path: 'res://project.godot',
+      type: 'resource',
+      description: 'Konfigurasi proyek Godot 4.3+ siap buka: Main Scene Main.tscn, autoload GameConstants, dan profil performa Mobile.',
+    },
     {
       name: 'scenes/',
       path: 'res://scenes/',
@@ -203,6 +223,13 @@ export const RES_FOLDER_TREE: ResNode = {
               description: 'BlendSpace1D Idle/Jog/Sprint dan OneShot Kick/Skill dari AnimationPlayer model.',
               linkedScriptId: 'player_animation_driver',
             },
+            {
+              name: 'ProceduralTarkamPlayer.gd',
+              path: 'res://scripts/visual/ProceduralTarkamPlayer.gd',
+              type: 'script',
+              description: 'Karakter kampung low-poly prosedural dengan warna jersey tim dan klip animasi Idle/Jog/Sprint/Kick/Skill.',
+              linkedScriptId: 'procedural_tarkam_player',
+            },
           ],
         },
         {
@@ -226,19 +253,21 @@ export const RES_FOLDER_TREE: ResNode = {
       name: 'ui/',
       path: 'res://ui/',
       type: 'ui',
-      description: 'Layer antarmuka sentuh Android (disusun lengkap di Fase C).',
+      description: 'Layer antarmuka sentuh Android (implementasi Fase C siap uji perangkat nyata).',
       children: [
         {
           name: 'TouchHUD.tscn',
           path: 'res://ui/TouchHUD.tscn',
           type: 'ui',
           description: 'CanvasLayer virtual joystick kiri, 3 tombol aksi kanan, scoreboard atas, modal pause/rematch.',
+          linkedScriptId: 'touch_hud',
         },
         {
           name: 'TouchHUD.gd',
           path: 'res://ui/TouchHUD.gd',
           type: 'ui',
           description: 'Multi-touch InputEventScreenTouch/Drag handler berbasis pointer index, joystick, tombol aksi, modal pertandingan, dan indikator status (Fase C).',
+          linkedScriptId: 'touch_hud',
         },
         {
           name: 'Crests/',
@@ -380,7 +409,15 @@ export const SCENE_BLUEPRINTS: SceneBlueprint[] = [
           id: 'main-hud',
           name: 'TouchHUD',
           nodeClass: 'CanvasLayer (Instance TouchHUD.tscn)',
+          script: 'res://ui/TouchHUD.gd',
           notes: 'Layer UI sentuh Android (terhubung ke sinyal MatchController).',
+        },
+        {
+          id: 'main-audio',
+          name: 'AudioPool',
+          nodeClass: 'Node',
+          script: 'res://scripts/audio/MatchAudioPool.gd',
+          notes: 'Pool SFX AudioStreamPlayer3D yang dapat dipakai ulang untuk peluit, tendangan, pantulan, jurus, dan gol.',
         },
       ],
     },
@@ -438,6 +475,13 @@ export const SCENE_BLUEPRINTS: SceneBlueprint[] = [
           collisionLayer: '5 (SkillArea)',
           collisionMask: '2 (Players)',
           notes: 'Diaktifkan oleh trigger_skill(); cooldown dikelola di SkillRing.gd.',
+        },
+        {
+          id: 'pl-anim',
+          name: 'AnimationDriver',
+          nodeClass: 'Node',
+          script: 'res://scripts/visual/PlayerAnimationDriver.gd',
+          notes: 'Membangun AnimationTree BlendSpace1D dan OneShot Kick/Skill dari VisualRoot/AnimationPlayer.',
         },
       ],
     },
@@ -628,73 +672,206 @@ export const CAMERA_PARAMS = [
 
 export const ROADMAP_PHASES: RoadmapPhase[] = [
   {
+    phaseId: 'A',
     code: 'Fase A',
     title: 'Arsitektur & Scene Tree',
     status: 'siap',
-    summary: 'Struktur folder res://, hierarki seluruh scene .tscn, Collision Layer/Mask 1–6, grup, sinyal, dan parameter CameraFollow.',
+    statusLabel: 'Lengkap siap pakai',
+    actionLabel: 'Buka Fase A',
+    summary: 'Struktur folder res://, hierarki seluruh scene .tscn (termasuk AudioPool, PerfMonitor, MiniTournament & AnimationDriver), Collision Layer/Mask 1–6, grup, sinyal, dan parameter CameraFollow.',
     deliverables: [
-      'Struktur proyek Godot 4 modular siap buat',
+      'Struktur proyek Godot 4 modular beserta project.godot',
       'Matriks bitmask collision layer & mask lengkap',
       'Kontrak grup ball, players, GoalTeam0, GoalTeam1',
       'Diagram alur sinyal lintas node',
     ],
   },
   {
+    phaseId: 'B',
     code: 'Fase B',
     title: 'Core Gameplay Scripts',
     status: 'siap',
-    summary: '7 skrip GDScript 4.x bertipe ketat, konsisten antar-file, tanpa stub kosong pada logika inti.',
+    statusLabel: 'Lengkap siap pakai',
+    actionLabel: 'Buka Skrip Inti',
+    targetScriptId: 'player_controller',
+    summary: '7 skrip inti GDScript 4.3+ bertipe ketat, konsisten antar-file, tanpa stub kosong pada logika gameplay.',
     deliverables: [
-      'GameConstants.gd (Autoload terpusat)',
+      'GameConstants.gd (Autoload) & MatchContracts.gd',
       'PlayerController.gd (Touch + AI 4-state + magnet)',
       'BallController.gd (Attach, lock timer, aim assist, gol)',
       'MatchController.gd, SkillRing.gd, CameraFollow.gd',
     ],
   },
   {
+    phaseId: 'C',
     code: 'Fase C',
     title: 'Kontrol Sentuh & HUD Android',
-    status: 'berikutnya',
-    summary: 'TouchHUD.gd dan TouchHUD.tscn sudah ditambahkan ke paket skrip dengan input multi-touch, joystick, tombol aksi, crest, scoreboard, dan modal pertandingan. Tahap ini masih menunggu validasi parser/runtime Godot serta uji layar Android.',
+    status: 'siap',
+    statusLabel: 'Kode lengkap · siap uji HP',
+    actionLabel: 'Lihat TouchHUD.gd',
+    targetScriptId: 'touch_hud',
+    summary: 'TouchHUD.gd, TouchHUD.tscn, inset area aman notch DisplayServer, proteksi konflik multi-touch, dukungan nama tim dinamis, serta crest SVG lengkap.',
     deliverables: [
-      'InputEventScreenTouch/Drag dengan tracking pointer_index',
-      'Layout anchor responsif rasio 16:9 hingga 21:9 (notch safe)',
-      'Crest SVG KP. Manggis & KP. Salak',
+      'InputEventScreenTouch/Drag berbasis pointer_index + guard konflik joystick/tembak',
+      'Safe-area notch/cutout via DisplayServer.get_display_safe_area() (16:9–21:9)',
+      'Crest SVG KP. Manggis & KP. Salak + label tim dinamis',
       'Modal jeda, waktu habis, & tombol rematch',
     ],
+    pendingItems: [
+      'Uji fisik di HP Android nyata (multi-touch + notch 16:9–21:9)',
+    ],
   },
   {
+    phaseId: 'D',
     code: 'Fase D',
     title: 'Visual, Animasi & Audio Tarkam',
-    status: 'berikutnya',
-    summary: 'Karakter low-poly prosedural dengan klip animasi, driver AnimationTree, dan pool AudioStreamPlayer3D sudah tersedia serta terhubung ke event pemain/pertandingan. SkillRing tetap memakai GPUParticles3D yang sudah ada; file SFX asli masih perlu dipasang sebelum validasi audio perangkat.',
+    status: 'siap',
+    statusLabel: 'Kode & SFX lengkap',
+    actionLabel: 'Lihat Animasi & Audio',
+    targetScriptId: 'player_animation_driver',
+    summary: 'Karakter low-poly prosedural, driver AnimationTree, pool AudioStreamPlayer3D, dan 5 aset SFX .wav (16-bit PCM) siap pakai langsung terpasang di Main.tscn.',
     deliverables: [
-      'PlayerVisual.tscn + ProceduralTarkamPlayer.gd: karakter low-poly dan klip Idle/Jog/Sprint/Kick/Skill',
-      'PlayerAnimationDriver.gd: BlendSpace1D + OneShot Kick/Skill',
-      'MatchAudioPool.gd: pool SFX peluit, tendangan, pantulan, jurus, dan sorakan gol',
-      'Integrasi event kick/skill/goal dan panduan pemasangan model glTF serta stream audio',
+      'PlayerVisual.tscn + ProceduralTarkamPlayer.gd (Idle/Jog/Sprint/Kick/Skill)',
+      'PlayerAnimationDriver.gd (BlendSpace1D + OneShot Kick/Skill)',
+      '5 berkas SFX asli .wav (whistle, kick, bounce, skill, goal) + auto-load di MatchAudioPool.gd',
+      'SkillRing.tscn dilengkapi efek cincin & GPUParticles3D',
+    ],
+    pendingItems: [
+      'Opsional: ganti .wav bawaan dengan rekaman .ogg studio atau model glTF/GLB final',
     ],
   },
   {
+    phaseId: 'E',
     code: 'Fase E',
     title: 'Optimasi HP Menengah & Export Android',
-    status: 'berikutnya',
-    summary: 'Profil Project Settings Mobile untuk Android menengah sudah tersedia: cap 60 FPS, fisika 60 Hz, landscape, ETC2/ASTC, serta shadow mobile. Export APK/AAB dan pengukuran perangkat tetap menunggu scene gameplay lengkap dan konfigurasi SDK/signing milik pemilik proyek.',
+    status: 'siap',
+    statusLabel: 'Profil & template siap',
+    summary: 'Profil Mobile Android sudah digabung ke project.godot, dilengkapi template export_presets.cfg (arm64-v8a, landscape) dan overlay profiler PerfMonitor.gd.',
     deliverables: [
-      'Profil renderer Mobile + cap 60 FPS dan fisika 60 Hz',
-      'Shadow atlas mobile 2048, depth 16-bit, dan kompresi tekstur ETC2/ASTC',
-      'Panduan SDK/JDK, export arm64-v8a, landscape lock, dan keamanan release keystore',
+      'Renderer Mobile, cap 60 FPS, fisika 60 Hz, ETC2/ASTC & shadow atlas 2048 (16-bit)',
+      'Template export_presets.cfg Android arm64-v8a tanpa secret hardcoded',
+      'PerfMonitor.gd (overlay FPS, CPU ms, Physics ms, draw calls, memori — tombol F3)',
+      'Panduan setup Android SDK, JDK 17 & keystore rilis lokal',
+    ],
+    pendingItems: [
+      'Isi path SDK/JDK & keystore lokal lalu ekspor APK/AAB di mesin lokal',
     ],
   },
   {
+    phaseId: 'F',
     code: 'Fase F',
     title: 'QA & Iterasi Konten Kampung',
-    status: 'berikutnya',
-    summary: 'Scene dasar Main, Pitch, Player, Ball, dan SkillRing kini dirakit dan dihubungkan. Tahap berikutnya adalah QA runtime di Android nyata, lalu iterasi dekorasi kampung, data tim, dan turnamen.',
+    status: 'parsial',
+    statusLabel: 'Konten siap · tunggu QA HP',
+    summary: 'Seluruh scene, dekorasi kampung low-poly (TarkamVillageProps.gd), 4 tim .tres, Mini-Turnamen 4 kampung, serta tes validasi bundel otomatis sudah lengkap.',
     deliverables: [
-      'Scene pertandingan utama dan prefab gameplay terhubung dalam paket Godot',
-      'Checklist QA 16 skenario perangkat Android nyata (belum dijalankan)',
-      'Resource .tres tim/jersey dan skema mini-turnamen 4 kampung (pekerjaan lanjutan)',
+      'Paket ZIP siap buka langsung di Godot 4.3+ (project.godot + 6 scene + 5 SFX .wav)',
+      'Dekorasi kampung di Pitch.tscn: gawang berjaring, garis kapur, bambu, kelapa, rumah, bangku, penonton & lampu',
+      'TeamData.gd + 4 resource .tres (KP. Manggis, Salak, Durian, Rambutan) & MiniTournament.gd',
+      'Tes otomatis kontrak resource, header .tscn, WAV, dan export_presets.cfg (npm test)',
+    ],
+    pendingItems: [
+      'Jalankan & centang seluruh 16 skenario QA pada perangkat Android nyata',
     ],
   },
 ];
+
+export const ANDROID_QA_CHECKLIST: QaChecklistItem[] = [
+  {
+    id: 'qa-touch-multi',
+    category: 'Kontrol Sentuh',
+    title: 'Multi-touch joystick + tombol aksi bersamaan',
+    expected: 'Menggeser joystick kiri sambil menahan TEMBAK atau menekan OPER/JURUS tidak saling memutuskan pointer.',
+  },
+  {
+    id: 'qa-touch-focus',
+    category: 'Kontrol Sentuh',
+    title: 'Fokus hilang / notifikasi masuk',
+    expected: 'Saat aplikasi di-minimize atau terkena gesture sistem, tidak ada tombol atau joystick yang nyangkut.',
+  },
+  {
+    id: 'qa-touch-notch',
+    category: 'Kontrol Sentuh',
+    title: 'Rasio layar 16:9 hingga 21:9 & notch',
+    expected: 'Joystick, tombol aksi, scoreboard, dan modal jeda tetap terbaca serta mudah dijangkau ibu jari.',
+  },
+  {
+    id: 'qa-touch-landscape',
+    category: 'Kontrol Sentuh',
+    title: 'Orientasi landscape & rotasi perangkat',
+    expected: 'Orientasi terkunci landscape tanpa terpotong atau berubah ke portrait saat pertandingan.',
+  },
+  {
+    id: 'qa-gp-kickoff',
+    category: 'Gameplay & Fisika',
+    title: 'Kickoff 3v3 & 5v5 seimbang',
+    expected: 'Semua pemain muncul di posisi formasi benar, bola di titik tengah, dan pemain aktif ditandai ActiveRing.',
+  },
+  {
+    id: 'qa-gp-dribble',
+    category: 'Gameplay & Fisika',
+    title: 'Dribble magnet & lepas bola bersih',
+    expected: 'Bola mengikuti DribbleAnchor saat berlari dan langsung terlepas halus saat oper, tembak, atau terkena stun.',
+  },
+  {
+    id: 'qa-gp-shot',
+    category: 'Gameplay & Fisika',
+    title: 'Charge TEMBAK tanpa tembus gawang',
+    expected: 'Tembakan penuh ter-clamp pada MAX_BALL_SPEED, memicu trauma kamera ringan, dan tidak menembus batas gawang.',
+  },
+  {
+    id: 'qa-gp-goal',
+    category: 'Gameplay & Fisika',
+    title: 'Deteksi gol tunggal & reset kickoff',
+    expected: 'Satu gol hanya menambah +1 skor, memunculkan banner GOOOL!, lalu mereset posisi tanpa gol ganda.',
+  },
+  {
+    id: 'qa-gp-timer',
+    category: 'Gameplay & Fisika',
+    title: 'Timer habis, pause, resume & rematch',
+    expected: 'Modal jeda menghentikan simulasi dengan bersih; rematch mereset skor, timer, bola, dan posisi pemain.',
+  },
+  {
+    id: 'qa-ai-pass',
+    category: 'AI & Kiper',
+    title: 'Penerimaan operan & perpindahan kontrol',
+    expected: 'Rekan yang dituju menjemput bola tanpa rebutan berlebih dan auto-switch bekerja tepat waktu.',
+  },
+  {
+    id: 'qa-ai-def',
+    category: 'AI & Kiper',
+    title: 'Koordinasi pressing & bek pelapis',
+    expected: 'Pemain bertahan terdekat menekan pembawa bola sementara bek kedua menjaga jalur berbahaya.',
+  },
+  {
+    id: 'qa-ai-gk',
+    category: 'AI & Kiper',
+    title: 'Posisi & penyelamatan kiper',
+    expected: 'Kiper bergerak mengikuti ancaman bola dan tidak membeku atau keluar jauh tanpa alasan.',
+  },
+  {
+    id: 'qa-perf-fps',
+    category: 'Visual, Audio & Performa',
+    title: 'Stabilitas frame rate (HP menengah)',
+    expected: 'Pertandingan 5v5 berjalan stabil mendekati 60 FPS tanpa lonjakan frame-time berat saat SkillRing aktif.',
+  },
+  {
+    id: 'qa-perf-anim',
+    category: 'Visual, Audio & Performa',
+    title: 'Transisi animasi Idle/Jog/Sprint/Kick/Skill',
+    expected: 'Animasi berpindah halus tanpa T-pose, error node AnimationPlayer, atau kaki terbenam jauh.',
+  },
+  {
+    id: 'qa-perf-audio',
+    category: 'Visual, Audio & Performa',
+    title: 'Audio SFX & tidak clipping saat event beruntun',
+    expected: 'Setelah SFX .ogg dipasang di MatchAudioPool, suara peluit, tendangan, jurus, dan gol seimbang.',
+  },
+  {
+    id: 'qa-perf-thermal',
+    category: 'Visual, Audio & Performa',
+    title: 'Suhu & konsumsi baterai 10 menit main',
+    expected: 'Tidak terjadi throttling drastis, crash memori, atau penurunan respons sentuh setelah beberapa laga.',
+  },
+];
+

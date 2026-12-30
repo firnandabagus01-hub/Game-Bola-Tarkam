@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEAM_ROSTERS, getSkillBasedAppearance } from './tarkamModels';
-import { getCharacterCelebrationStyle, getCharacterSignatureSkill } from './characterSignatures';
+import {
+  GOAL_CELEBRATION_KINDS,
+  GOAL_CELEBRATION_LABELS,
+  getCharacterCelebrationStyle,
+  getCharacterSignatureSkill,
+  pickGoalCelebration,
+} from './characterSignatures';
 
 const rosterNames = [...TEAM_ROSTERS[0], ...TEAM_ROSTERS[1]].map((player) => player.name);
 
@@ -19,6 +25,14 @@ test('celebrations vary by character and use supported looping clips', () => {
   assert.ok(new Set(styles.map((style) => style.animation)).size > 1);
   assert.ok(new Set(styles.map((style) => style.spin)).size > 1);
   assert.ok(styles.every((style) => style.bounce >= 0 && style.speed > 0));
+});
+
+test('goal celebration picker rotates through all celebration variations with labels', () => {
+  const picks = Array.from({ length: GOAL_CELEBRATION_KINDS.length }, (_, idx) => pickGoalCelebration('Rizky', idx));
+  assert.equal(new Set(picks).size, GOAL_CELEBRATION_KINDS.length);
+  for (const kind of GOAL_CELEBRATION_KINDS) {
+    assert.ok(GOAL_CELEBRATION_LABELS[kind].length > 0);
+  }
 });
 
 test('ordinary players keep black simple hair', () => {

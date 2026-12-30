@@ -1,24 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPassAimMinDot, isPassTargetInAimCone, isAvailableToReceive } from './passTargeting';
+import {
+  getPassAimMinDot,
+  isPassTargetInAimCone,
+  isPassTargetInWideFallbackCone,
+  isAvailableToReceive,
+} from './passTargeting';
 
 test('normal passes require a deliberate forward passing lane', () => {
-  assert.equal(getPassAimMinDot(), 0.52);
+  assert.equal(getPassAimMinDot(), 0.46);
   assert.equal(isPassTargetInAimCone(0.8), true);
-  assert.equal(isPassTargetInAimCone(0.51), false);
+  assert.equal(isPassTargetInAimCone(0.45), false);
 });
 
 test('through passes allow a slightly wider lead lane without accepting sideways targets', () => {
-  assert.equal(getPassAimMinDot(true), 0.42);
-  assert.equal(isPassTargetInAimCone(0.45, true), true);
+  assert.equal(getPassAimMinDot(true), 0.36);
+  assert.equal(isPassTargetInAimCone(0.4, true), true);
   assert.equal(isPassTargetInAimCone(0.2, true), false);
+});
+
+test('wide fallback cone accepts open diagonal teammates without blindly kicking backwards', () => {
+  assert.equal(isPassTargetInWideFallbackCone(0.25), true);
+  assert.equal(isPassTargetInWideFallbackCone(-0.2), false);
+  assert.equal(isPassTargetInWideFallbackCone(Number.NaN), false);
 });
 
 test('invalid alignment values never select a pass receiver', () => {
   assert.equal(isPassTargetInAimCone(Number.NaN), false);
   assert.equal(isPassTargetInAimCone(Number.POSITIVE_INFINITY), false);
 });
-
 
 test('a pass receiver must be free to move and not locked in a slide', () => {
   assert.equal(isAvailableToReceive(0, 0), true);

@@ -14,21 +14,24 @@ import {
   moveKickoffOpponentOutsideCircle,
 } from './matchRestartRules';
 
-test('kickoff puts the designated taker next to the stationary centre ball for either team', () => {
+test('kickoff puts taker and receiver strictly inside their own half', () => {
   assert.deepEqual(getKickoffTakerPosition(0), { x: -0.72, z: 0 });
   assert.deepEqual(getKickoffTakerPosition(1), { x: 0.72, z: 0 });
-  assert.ok(getKickoffReceiverPosition(0).x > 2.5);
-  assert.ok(getKickoffReceiverPosition(1).x < -2.5);
+  assert.ok(getKickoffReceiverPosition(0).x < -1.5);
+  assert.ok(getKickoffReceiverPosition(1).x > 1.5);
 });
 
-test('kickoff opponent at exact centre is moved deterministically outside the centre circle', () => {
+test('kickoff opponent is kept strictly in their own half and outside the centre circle', () => {
   const moved = moveKickoffOpponentOutsideCircle(0, 0, 0);
-  assert.equal(Math.hypot(moved.x, moved.z), 5.2);
-  assert.ok(moved.x < 0);
+  assert.ok(Math.hypot(moved.x, moved.z) >= 5.19);
+  assert.ok(moved.x >= 1.2);
+  const crossedHalf = moveKickoffOpponentOutsideCircle(-4, 2, 0);
+  assert.ok(crossedHalf.x >= 1.2);
+  assert.ok(Math.hypot(crossedHalf.x, crossedHalf.z) >= 5.19);
 });
 
-test('kickoff opponents already outside the centre circle keep their formation', () => {
-  assert.deepEqual(moveKickoffOpponentOutsideCircle(0, 6, 0), { x: 0, z: 6 });
+test('kickoff opponents already on their own side outside the centre circle keep their formation', () => {
+  assert.deepEqual(moveKickoffOpponentOutsideCircle(2, 6, 0), { x: 2, z: 6 });
 });
 
 test('free-kick wall stands at or beyond the regulation distance', () => {
@@ -85,10 +88,12 @@ test('possession contest progress decays when contact is lost', () => {
   assert.ok(progress < 0.1);
 });
 
-test('only a fast, clearly rearward slide into a player contesting the ball is a foul', () => {
-  assert.equal(isRecklessSlideFoul(-0.8, 10, true, 0.6), true);
-  assert.equal(isRecklessSlideFoul(-0.8, 10, false, 0.8), true);
+test('only a fast, clearly rearward slide into a player contesting the ball without winning the ball first is a foul', () => {
+  assert.equal(isRecklessSlideFoul(-0.85, 10, true, 0.6), true);
+  assert.equal(isRecklessSlideFoul(-0.85, 10, false, 0.8), true);
+  assert.equal(isRecklessSlideFoul(-0.5, 10, true, 0.6), false); // side-rear diagonal challenge is playable
   assert.equal(isRecklessSlideFoul(0.1, 10, true, 0.6), false);
-  assert.equal(isRecklessSlideFoul(-0.8, 4, true, 0.6), false);
-  assert.equal(isRecklessSlideFoul(-0.8, 10, false, 3.0), false);
+  assert.equal(isRecklessSlideFoul(-0.85, 6.5, true, 0.6), false); // slowing slide end is not reckless
+  assert.equal(isRecklessSlideFoul(-0.85, 10, false, 1.4), false);
+  assert.equal(isRecklessSlideFoul(-0.85, 10, true, 0.6, true), false); // winning the ball first is clean
 });

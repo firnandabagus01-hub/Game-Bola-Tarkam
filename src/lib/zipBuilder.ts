@@ -3,7 +3,7 @@
 
 export interface ZipEntry {
   path: string;
-  content: string;
+  content: string | Uint8Array;
 }
 
 const CRC_TABLE = (() => {
@@ -34,7 +34,10 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
 
   for (const entry of entries) {
     const nameBytes = encoder.encode(entry.path.replace(/^\/+/, ''));
-    const dataBytes = encoder.encode(entry.content);
+    const dataBytes =
+      entry.content instanceof Uint8Array
+        ? entry.content
+        : encoder.encode(entry.content);
     const crc = crc32(dataBytes);
     const size = dataBytes.length;
 

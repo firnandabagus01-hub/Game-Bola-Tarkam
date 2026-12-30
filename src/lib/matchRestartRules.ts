@@ -15,8 +15,9 @@ export function getKickoffTakerPosition(team: 0 | 1): RestartPoint {
 }
 
 export function getKickoffReceiverPosition(team: 0 | 1): RestartPoint {
-  const attackDir = team === 0 ? 1 : -1;
-  return { x: attackDir * 2.65, z: 0.9 };
+  // Official rule: every teammate stays in their own half until kickoff is struck.
+  const ownSide = team === 0 ? -1 : 1;
+  return { x: ownSide * 2.25, z: 1.55 };
 }
 
 export function moveKickoffOpponentOutsideCircle(
@@ -25,10 +26,25 @@ export function moveKickoffOpponentOutsideCircle(
   kickoffTeam: 0 | 1,
   radius = KICKOFF_OPPONENT_RADIUS
 ): RestartPoint {
-  const distance = Math.hypot(x, z);
-  if (distance >= radius) return { x, z };
-  if (distance > 0.01) return { x: (x / distance) * radius, z: (z / distance) * radius };
-  return { x: kickoffTeam === 0 ? -radius : radius, z: 0 };
+  // Opponents must stay strictly inside THEIR own half AND outside the centre circle!
+  const oppSign = kickoffTeam === 0 ? 1 : -1;
+  let rx = oppSign > 0 ? Math.max(1.2, x) : Math.min(-1.2, x);
+  let rz = z;
+  const distance = Math.hypot(rx, rz);
+  if (distance >= radius) return { x: rx, z: rz };
+  if (distance > 0.01) {
+    rx = (rx / distance) * radius;
+    rz = (rz / distance) * radius;
+    if (oppSign > 0 && rx < 1.2) {
+      rx = 1.2;
+      rz = Math.sign(rz || 1) * Math.sqrt(Math.max(0, radius * radius - rx * rx));
+    } else if (oppSign < 0 && rx > -1.2) {
+      rx = -1.2;
+      rz = Math.sign(rz || 1) * Math.sqrt(Math.max(0, radius * radius - rx * rx));
+    }
+    return { x: rx, z: rz };
+  }
+  return { x: oppSign * radius, z: 0 };
 }
 
 export function getFreeKickTakerPosition(
@@ -49,10 +65,11 @@ export function getFreeKickReceiverPosition(
   pitchHalfLength: number,
   pitchHalfWidth: number
 ): RestartPoint {
+  // Target well past the 9.15m wall toward the penalty box / far post for lofted delivery!
   const lateral = { x: -goalDirection.z, z: goalDirection.x };
   return {
-    x: clamp(spot.x + goalDirection.x * 2.8 + lateral.x * 4.0, -pitchHalfLength + 1.0, pitchHalfLength - 1.0),
-    z: clamp(spot.z + goalDirection.z * 2.8 + lateral.z * 4.0, -pitchHalfWidth + 1.0, pitchHalfWidth - 1.0),
+    x: clamp(spot.x + goalDirection.x * 14.5 + lateral.x * 2.8, -pitchHalfLength + 4.0, pitchHalfLength - 4.0),
+    z: clamp(spot.z + goalDirection.z * 14.5 + lateral.z * 2.8, -pitchHalfWidth + 2.5, pitchHalfWidth - 2.5),
   };
 }
 
@@ -173,8 +190,11 @@ export function isRecklessSlideFoul(
   slideSpeed: number,
   targetHasBall: boolean,
   ballDistance: number,
+  gotBallFirst = false,
 ): boolean {
   if (![behindFacingDot, slideSpeed, ballDistance].every(Number.isFinite)) return false;
-  const lateOrDangerous = behindFacingDot < -0.42 && slideSpeed >= 6.0;
-  return lateOrDangerous && (targetHasBall || ballDistance <= 1.25);
+  if (gotBallFirst) return false;
+  // Require a clearly rearward, high-speed reckless lunge into a player actively on/over the ball.
+  const lateOrDangerous = behindFacingDot < -0.68 && slideSpeed >= 7.8;
+  return lateOrDangerous && (targetHasBall || ballDistance <= 0.95);
 }
