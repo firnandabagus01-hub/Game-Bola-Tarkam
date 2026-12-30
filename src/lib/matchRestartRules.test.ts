@@ -39,7 +39,7 @@ test('kickoff opponent radius follows the 9.15 metre regulation centre circle', 
 });
 
 test('kickoff opponents already on their own side outside the centre circle keep their formation', () => {
-  assert.deepEqual(moveKickoffOpponentOutsideCircle(2, 6, 0), { x: 2, z: 6 });
+  assert.deepEqual(moveKickoffOpponentOutsideCircle(2, 10, 0), { x: 2, z: 10 });
 });
 
 test('free-kick wall stands at or beyond the regulation distance', () => {
