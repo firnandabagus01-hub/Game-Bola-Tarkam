@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getGoalkeeperInterceptTarget,
+  getKeeperSaveAnimationCandidates,
   getGroundedKeeperDiveOffset,
   getKeeperDiveArcHeight,
   getKeeperDiveBodyRoll,
@@ -202,4 +203,12 @@ test('keeper prediction horizon is capped to avoid extreme extrapolation', () =>
     goalHalfWidth: 4.2,
   });
   assert.deepEqual(bounded, capped);
+});
+
+test('keeper save fallback never uses a full-body roll clip', () => {
+  const candidates = getKeeperSaveAnimationCandidates();
+  assert.ok(candidates.includes('Goalkeeper Save 01'));
+  assert.ok(candidates.includes('CharacterArmature|HitRecieve'));
+  assert.ok(candidates.includes('CharacterArmature|Idle'));
+  assert.equal(candidates.some((name) => /roll/i.test(name)), false);
 });
