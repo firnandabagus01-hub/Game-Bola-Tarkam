@@ -35,11 +35,16 @@ test('goal celebration picker rotates through all celebration variations with la
   }
 });
 
-test('ordinary players keep black simple hair', () => {
+test('ordinary players keep black hair and retain their individual haircut', () => {
   const original = TEAM_ROSTERS[0].find((player) => player.name === 'Udin')!;
   const appearance = getSkillBasedAppearance(original, 79);
   assert.equal(appearance.hairColor, 0x171311);
-  assert.equal(appearance.hairStyle, 'poni');
+  assert.equal(appearance.hairStyle, original.hairStyle);
+});
+
+test('ordinary roster keeps more than one natural haircut', () => {
+  const styles = TEAM_ROSTERS[0].map((player) => getSkillBasedAppearance(player, 79).hairStyle);
+  assert.ok(new Set(styles).size > 1);
 });
 
 test('above-average players retain distinct style and receive a dark hair tint', () => {
