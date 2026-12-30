@@ -6,6 +6,7 @@
  * A fixed 120 Hz prediction step keeps results stable across render frame rates.
  */
 export const getSurfaceGroundDrag = (x: number, z: number): number => {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 1.28;
   const surfaceWave = (
     Math.sin(x * 0.73 + z * 0.31) *
     Math.cos(z * 0.61 - x * 0.17) + 1
@@ -30,13 +31,15 @@ export const predictGroundBallPosition = (
   time: number,
   step = PREDICTION_STEP
 ): GroundBallPosition => {
-  let x = startX;
-  let z = startZ;
-  let vx = velocityX;
-  let vz = velocityZ;
+  let x = Number.isFinite(startX) ? startX : 0;
+  let z = Number.isFinite(startZ) ? startZ : 0;
+  let vx = Number.isFinite(velocityX) ? velocityX : 0;
+  let vz = Number.isFinite(velocityZ) ? velocityZ : 0;
   let elapsed = 0;
-  const safeTime = Math.max(0, time);
-  const safeStep = Math.max(1 / 1000, step);
+  // Prediction is only used for short AI interceptions. Bound external inputs
+  // so invalid or infinite horizons can never create a runaway loop.
+  const safeTime = Number.isFinite(time) ? Math.max(0, Math.min(5, time)) : 0;
+  const safeStep = Number.isFinite(step) ? Math.max(1 / 1000, Math.min(1 / 30, step)) : PREDICTION_STEP;
 
   while (elapsed < safeTime) {
     const dt = Math.min(safeStep, safeTime - elapsed);
@@ -62,11 +65,17 @@ export const predictGroundBallFlightTime = (
   maxTime = 1.8,
   step = PREDICTION_STEP
 ): number => {
-  const safeDistance = Math.max(0, targetDistance);
-  if (safeDistance <= 0.001) return 0.06;
+  const safeMaxTime = Number.isFinite(maxTime) ? Math.max(0, Math.min(10, maxTime)) : 1.8;
+  const safeDistance = Number.isFinite(targetDistance) ? Math.max(0, targetDistance) : Number.POSITIVE_INFINITY;
+  if (safeDistance <= 0.001) return Math.min(0.06, safeMaxTime);
 
   const directionLength = Math.hypot(directionX, directionZ);
-  if (directionLength <= 0.001 || initialSpeed <= 0.05) return maxTime;
+  if (
+    ![startX, startZ, directionX, directionZ, initialSpeed].every(Number.isFinite) ||
+    !Number.isFinite(directionLength) ||
+    directionLength <= 0.001 ||
+    initialSpeed <= 0.05
+  ) return safeMaxTime;
 
   let x = startX;
   let z = startZ;
@@ -74,10 +83,10 @@ export const predictGroundBallFlightTime = (
   let vz = (directionZ / directionLength) * initialSpeed;
   let traveled = 0;
   let elapsed = 0;
-  const safeStep = Math.max(1 / 1000, step);
+  const safeStep = Number.isFinite(step) ? Math.max(1 / 1000, Math.min(1 / 30, step)) : PREDICTION_STEP;
 
-  while (elapsed < maxTime) {
-    const dt = Math.min(safeStep, maxTime - elapsed);
+  while (elapsed < safeMaxTime) {
+    const dt = Math.min(safeStep, safeMaxTime - elapsed);
     const speed = Math.hypot(vx, vz);
     if (speed <= 0.05) break;
 
