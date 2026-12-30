@@ -108,6 +108,7 @@ import {
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
+import { getIndividualPlayerAttributes } from '../lib/individualPlayerAttributes';
 import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
 import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -156,15 +157,6 @@ interface PlayerAttributes {
   tackling: number;
   finishing: number;
 }
-
-// Role profiles give each position a recognisable strength without making any player universally best.
-const ROLE_ATTRIBUTES: Record<Role, PlayerAttributes> = {
-  KEEPER: { pace: 0.92, endurance: 0.96, passing: 0.88, tackling: 0.78, finishing: 0.48 },
-  DEFENDER: { pace: 0.96, endurance: 1.12, passing: 0.86, tackling: 1.18, finishing: 0.62 },
-  MIDFIELDER: { pace: 1.02, endurance: 1.18, passing: 1.18, tackling: 0.94, finishing: 0.86 },
-  WINGER: { pace: 1.16, endurance: 1.04, passing: 0.98, tackling: 0.82, finishing: 0.94 },
-  STRIKER: { pace: 1.08, endurance: 0.98, passing: 0.90, tackling: 0.86, finishing: 1.18 },
-};
 
 const DIFFICULTY_LABELS: Record<DifficultyLevel, string> = {
   1: 'Santai',
@@ -2328,7 +2320,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const baseAppearance = careerMember ? { ...rosterAppearance, name: careerMember.name, number: String(i + 1) } : rosterAppearance;
           const skillRating = careerMember?.rating ?? ROSTER_SKILL_RATINGS[baseAppearance.name] ?? 70;
           const app = getSkillBasedAppearance(baseAppearance, skillRating);
-          const attributeScale = careerMember ? THREE.MathUtils.clamp(careerMember.rating / 70, 0.75, 1.35) : 1;
           const startPos = new THREE.Vector3(f.x * attackDir, 0, f.z * (teamId === 0 ? 1 : -1));
 
           let visual: PlayerVisualRefs | undefined;
@@ -2411,13 +2402,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             biteTimer: 0,
             biteTarget: new THREE.Vector3(),
             stamina: 1,
-            attributes: {
-              pace: ROLE_ATTRIBUTES[f.role].pace * attributeScale,
-              endurance: ROLE_ATTRIBUTES[f.role].endurance * attributeScale,
-              passing: ROLE_ATTRIBUTES[f.role].passing * attributeScale,
-              tackling: ROLE_ATTRIBUTES[f.role].tackling * attributeScale,
-              finishing: ROLE_ATTRIBUTES[f.role].finishing * attributeScale,
-            },
+            attributes: getIndividualPlayerAttributes(f.role, baseAppearance.name, skillRating),
             isControlled: false,
             animPhase: Math.random() * 6,
             visual,
