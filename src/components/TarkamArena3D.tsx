@@ -110,6 +110,7 @@ import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPos
 import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
 import { getIndividualPlayerAttributes } from '../lib/individualPlayerAttributes';
+import { getRenderQualityProfile } from '../lib/renderQuality';
 import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
 import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
@@ -1125,18 +1126,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     const mount = mountRef.current;
     if (!mount) return;
 
+    const renderQuality = getRenderQualityProfile({
+      isSoftwareGl,
+      viewportWidth: window.innerWidth,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      isCoarsePointer: Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+    });
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl && window.innerWidth >= 900,
+      antialias: renderQuality.antialias,
       powerPreference: 'high-performance',
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.28;
-    const isCompactViewport = window.innerWidth < 900 || window.matchMedia?.('(pointer: coarse)').matches;
-    const maxPixelRatio = isSoftwareGl ? 0.9 : Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.25 : 1.5);
+    const isCompactViewport = renderQuality.isCompactViewport;
+    const maxPixelRatio = renderQuality.maxPixelRatio;
     // Let the adaptive renderer lower internal resolution on thermally constrained phones
     // before frame pacing collapses; this preserves animation and gameplay simulation.
-    const minPixelRatio = Math.min(isSoftwareGl ? 0.65 : isCompactViewport ? 0.78 : 0.9, maxPixelRatio);
+    const minPixelRatio = renderQuality.minPixelRatio;
     let currentPixelRatio = maxPixelRatio;
     renderer.setPixelRatio(currentPixelRatio);
     // Crisp grounded contact shadow decals for every player & ball (sharp HD rendering without heavy shadow maps)

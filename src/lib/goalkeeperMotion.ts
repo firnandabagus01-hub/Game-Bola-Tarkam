@@ -19,6 +19,27 @@ export function getGroundedKeeperDiveOffset(
   return compression > 0 ? -compression : 0;
 }
  
+/** Preferred skeletal clips for keeper saves. Never substitute a full-body roll:
+ * the keeper's lateral dive is already driven by the procedural grounded pose. */
+export function getKeeperSaveAnimationCandidates(): string[] {
+  return [
+    'Goalkeeper Save 01',
+    'Goalkeeper_Save_01',
+    'GoalkeeperSave01',
+    'Goalkeeper Save',
+    'Keeper_Save',
+    'CharacterArmature|HitRecieve',
+    'CharacterArmature|HitRecieve_2',
+    'HitRecieve',
+    'CharacterArmature|Idle',
+    'Idle',
+  ];
+}
+
+export function isKeeperSaveIdleFallback(clipName: string): boolean {
+  return /idle/i.test(clipName);
+}
+
 export interface GoalkeeperShotThreat {
   timeToGoalLine: number;
   lateralOffset: number;

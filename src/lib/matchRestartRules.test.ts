@@ -24,11 +24,19 @@ test('kickoff puts taker and receiver strictly inside their own half', () => {
 
 test('kickoff opponent is kept strictly in their own half and outside the centre circle', () => {
   const moved = moveKickoffOpponentOutsideCircle(0, 0, 0);
-  assert.ok(Math.hypot(moved.x, moved.z) >= 5.19);
+  assert.ok(Math.hypot(moved.x, moved.z) >= KICKOFF_OPPONENT_RADIUS - 0.001);
   assert.ok(moved.x >= 1.2);
   const crossedHalf = moveKickoffOpponentOutsideCircle(-4, 2, 0);
   assert.ok(crossedHalf.x >= 1.2);
-  assert.ok(Math.hypot(crossedHalf.x, crossedHalf.z) >= 5.19);
+  assert.ok(Math.hypot(crossedHalf.x, crossedHalf.z) >= KICKOFF_OPPONENT_RADIUS - 0.001);
+});
+
+test('kickoff opponent placement mirrors correctly for both kickoff teams', () => {
+  for (const kickoffTeam of [0, 1] as const) {
+    const opponent = moveKickoffOpponentOutsideCircle(0, 0, kickoffTeam);
+    assert.ok(Math.hypot(opponent.x, opponent.z) >= KICKOFF_OPPONENT_RADIUS - 0.001);
+    assert.ok(kickoffTeam === 0 ? opponent.x >= 1.2 : opponent.x <= -1.2);
+  }
 });
 
 test('kickoff opponent radius follows the 9.15 metre regulation centre circle', () => {
