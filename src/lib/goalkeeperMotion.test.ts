@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getGoalkeeperInterceptTarget,
   getKeeperSaveAnimationCandidates,
+  isKeeperSaveIdleFallback,
   getGroundedKeeperDiveOffset,
   getKeeperDiveArcHeight,
   getKeeperDiveBodyRoll,
@@ -211,4 +212,10 @@ test('keeper save fallback never uses a full-body roll clip', () => {
   assert.ok(candidates.includes('CharacterArmature|HitRecieve'));
   assert.ok(candidates.includes('CharacterArmature|Idle'));
   assert.equal(candidates.some((name) => /roll/i.test(name)), false);
+});
+
+test('idle is a looping fallback rather than a one-shot keeper save', () => {
+  assert.equal(isKeeperSaveIdleFallback('CharacterArmature|Idle'), true);
+  assert.equal(isKeeperSaveIdleFallback('Goalkeeper Save 01'), false);
+  assert.equal(isKeeperSaveIdleFallback('CharacterArmature|HitRecieve'), false);
 });
