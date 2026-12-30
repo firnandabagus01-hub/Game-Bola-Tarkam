@@ -18,30 +18,30 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
   ctx.scale(2, 2);
   const rand = seededRand(4207);
 
-  // Vivid broadcast-grade tropical kampung turf (richer contrast, crisper lawn stripes)
-  ctx.fillStyle = '#3F7D2C';
+  // Predominantly compacted red-brown village soil, with grass surviving in worn patches.
+  ctx.fillStyle = '#8B5638';
   ctx.fillRect(0, 0, w, h);
 
   // Crisp PES-2013-style alternating sunlit mown grass bands (16 bands for grand pitch scale)
   const bands = 16;
   const bandW = w / bands;
   for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(136, 198, 66, 0.34)' : 'rgba(28, 76, 26, 0.25)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(190, 133, 83, 0.10)' : 'rgba(74, 43, 29, 0.10)';
     ctx.fillRect(i * bandW, 0, bandW, h);
     // Subtle sunlit mow seam highlight
-    ctx.fillStyle = 'rgba(255, 248, 210, 0.08)';
+    ctx.fillStyle = 'rgba(245, 205, 155, 0.035)';
     ctx.fillRect(i * bandW, 0, 2, h);
   }
 
-  // Soft anime sun-wash gradient across the pitch (warm sunlit side -> cool emerald far side)
+  // Warm late-afternoon light over the exposed earth.
   const sunWash = ctx.createLinearGradient(0, 0, w, h);
-  sunWash.addColorStop(0, 'rgba(255, 224, 138, 0.16)');
-  sunWash.addColorStop(0.55, 'rgba(255, 240, 192, 0.05)');
-  sunWash.addColorStop(1, 'rgba(24, 78, 56, 0.16)');
+  sunWash.addColorStop(0, 'rgba(255, 204, 142, 0.13)');
+  sunWash.addColorStop(0.55, 'rgba(255, 225, 190, 0.035)');
+  sunWash.addColorStop(1, 'rgba(72, 43, 31, 0.12)');
   ctx.fillStyle = sunWash;
   ctx.fillRect(0, 0, w, h);
 
-  // Worn sandy/terracotta red-earth patches where kampung kids play hardest
+  // Irregular compacted-earth and dusty patches across the village pitch.
   const drawPatch = (cx: number, cy: number, rx: number, ry: number, color: string, alpha: number) => {
     ctx.save();
     ctx.translate(cx, cy);
@@ -59,16 +59,16 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
   };
 
   // Authentic tarkam worn dirt: center circle, both goal mouths, and wing footpaths (balanced for lush PES feel)
-  drawPatch(w * 0.5, h * 0.5, 195, 142, '#B67244', 0.52);
+  drawPatch(w * 0.5, h * 0.5, 195, 142, '#B67244', 0.66);
   drawPatch(w * 0.5, h * 0.5, 108, 84, '#CC8B59', 0.42);
-  drawPatch(w * 0.11, h * 0.5, 138, 175, '#B26C41', 0.62);
-  drawPatch(w * 0.89, h * 0.5, 138, 175, '#B26C41', 0.62);
+  drawPatch(w * 0.11, h * 0.5, 138, 175, '#B26C41', 0.72);
+  drawPatch(w * 0.89, h * 0.5, 138, 175, '#B26C41', 0.72);
   drawPatch(w * 0.075, h * 0.5, 82, 118, '#CB8B5A', 0.58);
   drawPatch(w * 0.925, h * 0.5, 82, 118, '#CB8B5A', 0.58);
   drawPatch(w * 0.3, h * 0.48, 155, 92, '#A86E42', 0.28);
   drawPatch(w * 0.7, h * 0.52, 155, 92, '#A86E42', 0.28);
 
-  // Natural patchy grass tufts & clover variation
+  // Sparse grass islands and dry-earth variation.
   for (let i = 0; i < 1100; i++) {
     const x = rand() * w;
     const y = rand() * h;
@@ -76,26 +76,26 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
     const pick = rand();
     ctx.fillStyle =
       pick < 0.44
-        ? 'rgba(62, 104, 36, 0.26)'
+        ? 'rgba(62, 104, 36, 0.14)'
         : pick < 0.8
-          ? 'rgba(142, 176, 68, 0.21)'
-          : 'rgba(164, 104, 62, 0.12)';
+          ? 'rgba(142, 176, 68, 0.12)'
+          : 'rgba(164, 104, 62, 0.20)';
     ctx.beginPath();
     ctx.ellipse(x, y, r, r * (0.45 + rand() * 0.55), rand() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Fine grass blades, dust grain & pebbles for micro-crispness
+  // Fine soil grain, small stones and occasional grass flecks.
   for (let i = 0; i < 5200; i++) {
     const x = rand() * w;
     const y = rand() * h;
     const sz = 1 + rand() * 2.1;
     ctx.fillStyle =
-      rand() < 0.48 ? 'rgba(42, 62, 24, 0.17)' : 'rgba(232, 212, 152, 0.16)';
+      rand() < 0.48 ? 'rgba(67, 39, 27, 0.20)' : 'rgba(232, 196, 145, 0.18)';
     ctx.fillRect(x, y, sz, sz);
   }
 
-  // Subtle diagonal foot-scuffed tracks connecting both penalty boxes
+  // Subtle scuffed dirt tracks connecting both penalty boxes
   ctx.strokeStyle = 'rgba(196, 134, 88, 0.14)';
   for (let i = 0; i < 8; i++) {
     ctx.lineWidth = 8 + rand() * 12;
