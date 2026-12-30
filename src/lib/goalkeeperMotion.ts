@@ -36,6 +36,10 @@ export function getKeeperSaveAnimationCandidates(): string[] {
   ];
 }
 
+export function isKeeperSaveIdleFallback(clipName: string): boolean {
+  return /idle/i.test(clipName);
+}
+
 export interface GoalkeeperShotThreat {
   timeToGoalLine: number;
   lateralOffset: number;
