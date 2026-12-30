@@ -36,3 +36,21 @@ test('flight time increases with target distance along the same path', () => {
 test('unreachable distance is capped at the prediction horizon', () => {
   assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 0.2, 100), 1.8);
 });
+
+test('ground position prediction safely bounds infinite time and invalid values', () => {
+  const capped = predictGroundBallPosition(0, 0, 1, 0, Number.POSITIVE_INFINITY);
+  assert.ok(Number.isFinite(capped.x) && capped.x > 0 && capped.x < 5);
+  const invalid = predictGroundBallPosition(Number.NaN, 0, 1, 0, Number.NaN);
+  assert.deepEqual(invalid, { x: 0, z: 0, vx: 1, vz: 0 });
+});
+
+test('flight-time prediction rejects invalid inputs and caps infinite horizons', () => {
+  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, 5, Number.POSITIVE_INFINITY), 10);
+  assert.equal(predictGroundBallFlightTime(0, 0, Number.NaN, 0, 18, 5), 1.8);
+  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, Number.NaN), 1.8);
+});
+
+test('surface drag has a finite neutral fallback for invalid coordinates', () => {
+  assert.equal(getSurfaceGroundDrag(Number.NaN, 0), 1.28);
+  assert.equal(getSurfaceGroundDrag(0, Number.POSITIVE_INFINITY), 1.28);
+});
