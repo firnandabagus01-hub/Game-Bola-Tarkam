@@ -70,6 +70,7 @@ import {
   pickReplayClipKey,
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
+import { getPlayerSeparationCorrection } from '../lib/playerCollision';
 import {
   advancePossessionChallenge,
   getFreeKickMarkingPosition,
@@ -6429,21 +6430,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const a = players[i];
             for (let j = i + 1; j < players.length; j++) {
               const b = players[j];
-              const dx = b.pos.x - a.pos.x;
-              const dz = b.pos.z - a.pos.z;
-              const dSq = dx * dx + dz * dz;
-              if (dSq < minSepSq) {
-                const d = Math.sqrt(dSq);
-                const push = (minSep - d) * 0.5;
-                // Exact overlap has no usable separation vector. Use a stable pair-based
-                // fallback so the players are pushed apart instead of remaining stacked.
-                const invD = d > 0.01 ? 1 / d : 0;
-                const nx = d > 0.01 ? dx * invD : ((i + j) % 2 === 0 ? 1 : -1);
-                const nz = d > 0.01 ? dz * invD : 0;
-                a.pos.x -= nx * push;
-                a.pos.z -= nz * push;
-                b.pos.x += nx * push;
-                b.pos.z += nz * push;
+              const correction = getPlayerSeparationCorrection(
+                a.pos.x, a.pos.z, b.pos.x, b.pos.z, a.id, b.id, minSep
+              );
+              if (correction) {
+                a.pos.x += correction.aDx;
+                a.pos.z += correction.aDz;
+                b.pos.x += correction.bDx;
+                b.pos.z += correction.bDz;
                 clampPlayerPosition(a);
                 clampPlayerPosition(b);
                 a.rootObj.position.set(a.pos.x, a.pos.y, a.pos.z);
