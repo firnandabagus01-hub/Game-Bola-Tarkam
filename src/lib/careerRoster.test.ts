@@ -36,3 +36,20 @@ test('malformed and duplicate saved entries are ignored safely', () => {
   assert.equal(new Set(roster.map((player) => player.id)).size, 6);
   assert.equal(roster[0].name, 'Rizky');
 });
+
+test('six-player save missing a second defender is repaired without losing required roles', () => {
+  const saved = [
+    { id: 'gk', name: 'Keeper', role: 'Kiper', rating: 82, appearances: 9 },
+    { id: 'def', name: 'Defender A', role: 'Bek', rating: 80, appearances: 8 },
+    { id: 'mid', name: 'Midfielder', role: 'Gelandang', rating: 78, appearances: 7 },
+    { id: 'wing', name: 'Winger', role: 'Sayap', rating: 77, appearances: 6 },
+    { id: 'str', name: 'Striker', role: 'Penyerang', rating: 85, appearances: 5 },
+    { id: 'mid2', name: 'Extra Midfielder', role: 'Gelandang', rating: 73, appearances: 4 },
+  ];
+  const roster = normalizeCareerRoster(saved);
+  assert.equal(roster.length, 6);
+  assert.equal(roster.filter((player) => player.role === 'Bek').length, 2);
+  assert.equal(roster.find((player) => player.id === 'gk')?.appearances, 9);
+  assert.equal(roster.find((player) => player.id === 'def2')?.name, 'Rendi');
+  assert.equal(roster.some((player) => player.id === 'mid2'), false);
+});
