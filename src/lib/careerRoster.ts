@@ -53,20 +53,44 @@ export function normalizeCareerRoster(value: unknown): CareerRosterMember[] {
     }
   }
 
-  const roleCounts = () => roster.reduce<Record<string, number>>((counts, player) => {
-    counts[player.role] = (counts[player.role] ?? 0) + 1;
-    return counts;
+  const requiredRoles: Record<string, number> = {
+    Kiper: 1,
+    Bek: 2,
+    Gelandang: 1,
+    Sayap: 1,
+    Penyerang: 1,
+  };
+  const counts = () => roster.reduce<Record<string, number>>((result, player) => {
+    result[player.role] = (result[player.role] ?? 0) + 1;
+    return result;
   }, {});
-  const counts = roleCounts();
 
+  // Add every missing required position before trimming extras. This also
+  // repairs six-player saves that contain only one defender.
   for (const fallback of DEFAULT_ROSTER) {
-    const requiredCount = fallback.role === 'Bek' ? 2 : 1;
-    if (roster.length >= 6 && (counts[fallback.role] ?? 0) >= requiredCount) continue;
-    if (seenIds.has(fallback.id) || (counts[fallback.role] ?? 0) >= requiredCount) continue;
+    const currentCounts = counts();
+    const requiredCount = requiredRoles[fallback.role] ?? 0;
+    if ((currentCounts[fallback.role] ?? 0) >= requiredCount) continue;
+    if (seenIds.has(fallback.id)) continue;
     roster.push({ ...fallback });
     seenIds.add(fallback.id);
-    counts[fallback.role] = (counts[fallback.role] ?? 0) + 1;
   }
 
-  return roster.slice(0, 6);
+  // Keep six players while preserving at least one of each role and two
+  // defenders. Remove surplus/unknown roles from the end of the saved roster.
+  while (roster.length > 6) {
+    const currentCounts = counts();
+    let removeIndex = -1;
+    for (let index = roster.length - 1; index >= 0; index -= 1) {
+      const role = roster[index].role;
+      if ((currentCounts[role] ?? 0) > (requiredRoles[role] ?? 0)) {
+        removeIndex = index;
+        break;
+      }
+    }
+    if (removeIndex < 0) removeIndex = roster.length - 1;
+    roster.splice(removeIndex, 1);
+  }
+
+  return roster;
 }
