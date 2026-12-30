@@ -115,10 +115,10 @@ export const ROSTER_SKILL_RATINGS: Record<string, number> = {
 export function getSkillBasedAppearance(appearance: KidAppearance, rating: number): KidAppearance {
   const safeRating = Number.isFinite(rating) ? Math.max(0, Math.min(100, rating)) : 70;
   const hash = Array.from(appearance.name).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
-  const ordinaryPalette = [0x171311, 0x211915, 0x29201a, 0x30221a];
   const skilledPalette = [0x302018, 0x3b2419, 0x4a2b1d, 0x261a16];
-  const palette = safeRating >= 80 ? skilledPalette : ordinaryPalette;
-  return { ...appearance, hairColor: palette[hash % palette.length] ?? ordinaryPalette[0] };
+  // Ordinary kids keep natural black hair; stronger players can show a subtle brown tint.
+  const hairColor = safeRating >= 80 ? (skilledPalette[hash % skilledPalette.length] ?? 0x302018) : 0x171311;
+  return { ...appearance, hairColor };
 }
 
 function addKidHair(
