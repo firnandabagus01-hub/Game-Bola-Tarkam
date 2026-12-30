@@ -81,6 +81,9 @@ export interface GoalkeeperInterceptInput {
   opponentHasBall: boolean;
   looseBallInBox: boolean;
   goalHalfWidth: number;
+  ballVelocityX?: number;
+  ballVelocityZ?: number;
+  predictionSeconds?: number;
 }
 
 export interface GoalkeeperInterceptResult {
@@ -100,33 +103,42 @@ export function getGoalkeeperInterceptTarget(
   if (![goalLineX, ballX, ballZ, goalHalfWidth].every(Number.isFinite)) {
     return { shouldRush: false, targetX: goalLineX + attackDir * 1.4, targetZ: 0 };
   }
-  const distFromGoalLine = (ballX - goalLineX) * attackDir;
+  const velocityX = Number.isFinite(input.ballVelocityX) ? input.ballVelocityX as number : 0;
+  const velocityZ = Number.isFinite(input.ballVelocityZ) ? input.ballVelocityZ as number : 0;
+  const horizon = Number.isFinite(input.predictionSeconds)
+    ? Math.max(0, Math.min(0.5, input.predictionSeconds as number))
+    : 0.36;
+  // Predict a short, bounded future point so the keeper moves to the cross/
+  // through-ball lane instead of chasing where the ball was last frame.
+  const predictedBallX = ballX + Math.max(-28, Math.min(28, velocityX)) * horizon;
+  const predictedBallZ = ballZ + Math.max(-28, Math.min(28, velocityZ)) * horizon;
+  const distFromGoalLine = (predictedBallX - goalLineX) * attackDir;
   const maxWidth = Math.max(2, goalHalfWidth);
   const clampZ = (z: number, limit: number) => Math.max(-limit, Math.min(limit, z));
 
-  if (looseBallInBox && distFromGoalLine >= -0.6 && distFromGoalLine <= 11.4 && Math.abs(ballZ) <= maxWidth + 4.8) {
+  if (looseBallInBox && distFromGoalLine >= -0.6 && distFromGoalLine <= 11.4 && Math.abs(predictedBallZ) <= maxWidth + 4.8) {
     return {
       shouldRush: true,
       targetX: goalLineX + attackDir * Math.max(0.45, Math.min(10.8, distFromGoalLine)),
-      targetZ: clampZ(ballZ, maxWidth + 4.2),
+      targetZ: clampZ(predictedBallZ, maxWidth + 4.2),
     };
   }
 
-  if (opponentHasBall && distFromGoalLine >= -0.6 && distFromGoalLine <= 10.6 && Math.abs(ballZ) <= maxWidth + 4.4) {
+  if (opponentHasBall && distFromGoalLine >= -0.6 && distFromGoalLine <= 10.6 && Math.abs(predictedBallZ) <= maxWidth + 4.4) {
     // Smart sweeper angle narrowing: step out smoothly to cut down 1v1 shooting angles.
     const rushDepth = Math.max(0.75, Math.min(6.2, distFromGoalLine * 0.66));
     const ratio = distFromGoalLine > 0.2 ? Math.max(0, Math.min(1, rushDepth / distFromGoalLine)) : 1;
     return {
       shouldRush: true,
       targetX: goalLineX + attackDir * rushDepth,
-      targetZ: clampZ(ballZ * ratio, maxWidth + 2.4),
+      targetZ: clampZ(predictedBallZ * ratio, maxWidth + 2.4),
     };
   }
 
   return {
     shouldRush: false,
     targetX: goalLineX + attackDir * 1.35,
-    targetZ: clampZ(ballZ * 0.65, Math.max(0.6, maxWidth - 0.55)),
+    targetZ: clampZ(predictedBallZ * 0.65, Math.max(0.6, maxWidth - 0.55)),
   };
 }
 

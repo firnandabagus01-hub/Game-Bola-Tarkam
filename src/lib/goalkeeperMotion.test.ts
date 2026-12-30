@@ -133,3 +133,73 @@ test('keeper claims close loose balls in the box and holds position for distant 
   assert.equal(distant.shouldRush, false);
 });
 
+
+test('keeper anticipates a moving loose ball instead of following its previous position', () => {
+  const current = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 0,
+    ballVelocityX: 0,
+    ballVelocityZ: 8,
+    predictionSeconds: 0.36,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.2,
+  });
+  assert.equal(current.shouldRush, true);
+  assert.ok(current.targetZ > 2.7);
+});
+
+test('keeper prediction is bounded and ignores non-finite velocity values', () => {
+  const invalidVelocity = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 1,
+    ballVelocityX: Number.NaN,
+    ballVelocityZ: Number.POSITIVE_INFINITY,
+    predictionSeconds: 0.36,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.2,
+  });
+  const stationary = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 1,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.2,
+  });
+  assert.deepEqual(invalidVelocity, stationary);
+});
+
+test('keeper prediction horizon is capped to avoid extreme extrapolation', () => {
+  const bounded = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 0,
+    ballVelocityX: 0,
+    ballVelocityZ: 20,
+    predictionSeconds: 100,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.2,
+  });
+  const capped = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 0,
+    ballVelocityX: 0,
+    ballVelocityZ: 20,
+    predictionSeconds: 0.5,
+    opponentHasBall: false,
+    looseBallInBox: true,
+    goalHalfWidth: 4.2,
+  });
+  assert.deepEqual(bounded, capped);
+});
