@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   advancePossessionChallenge,
   FREE_KICK_WALL_DISTANCE,
+  KICKOFF_OPPONENT_RADIUS,
   getFreeKickMarkingPosition,
   getFreeKickReceiverPosition,
   getFreeKickSupportPosition,
@@ -30,8 +31,15 @@ test('kickoff opponent is kept strictly in their own half and outside the centre
   assert.ok(Math.hypot(crossedHalf.x, crossedHalf.z) >= 5.19);
 });
 
+test('kickoff opponent radius follows the 9.15 metre regulation centre circle', () => {
+  assert.equal(KICKOFF_OPPONENT_RADIUS, 9.15);
+  const moved = moveKickoffOpponentOutsideCircle(1.2, 0, 0);
+  assert.ok(Math.hypot(moved.x, moved.z) >= 9.15 - 0.001);
+  assert.ok(moved.x >= 1.2);
+});
+
 test('kickoff opponents already on their own side outside the centre circle keep their formation', () => {
-  assert.deepEqual(moveKickoffOpponentOutsideCircle(2, 6, 0), { x: 2, z: 6 });
+  assert.deepEqual(moveKickoffOpponentOutsideCircle(2, 10, 0), { x: 2, z: 10 });
 });
 
 test('free-kick wall stands at or beyond the regulation distance', () => {
