@@ -35,7 +35,9 @@ export function normalizeCareerRoster(value: unknown): CareerRosterMember[] {
         typeof item.id !== 'string' ||
         typeof item.name !== 'string' ||
         typeof item.role !== 'string' ||
+        typeof item.rating !== 'number' ||
         !Number.isFinite(item.rating) ||
+        typeof item.appearances !== 'number' ||
         !Number.isFinite(item.appearances) ||
         seenIds.has(item.id)
       ) continue;
