@@ -145,7 +145,8 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
 
   // Parent-first order is required when converting desired world rotations back
   // into target-local rotations.
-  mapped.sort((a, b) => targetBones.indexOf(a.targetBone) - targetBones.indexOf(b.targetBone));
+  const boneDepth = bone => { let depth = 0; for (let node = bone; node && node.isBone; node = node.parent) depth++; return depth; };
+  mapped.sort((a, b) => boneDepth(a.targetBone) - boneDepth(b.targetBone));
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
