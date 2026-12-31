@@ -145,8 +145,11 @@ func _run() -> void:
             var current: Dictionary = loaded.bones
             if current.keys().size() != source_reference.keys().size():
                 source_errors.append(filename + ": source skeleton bone count differs")
-            elif current.keys().any(func(name): return not source_reference.has(name)):
-                source_errors.append(filename + ": source skeleton bone names differ")
+            else:
+                for source_name in source_reference.keys():
+                    if not current.has(source_name):
+                        source_errors.append(filename + ": source skeleton bone names differ")
+                        break
     var models: Array = []
     for filename in MODEL_FILES:
         var target := _load_scene_skeleton(MODEL_DIR + "/" + filename)
