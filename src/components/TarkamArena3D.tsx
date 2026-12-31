@@ -3025,7 +3025,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (m.pos.x - ball.pos.x) / rawDist,
                 (m.pos.z - ball.pos.z) / rawDist
               );
-          const leadTime = candidateFlight * (candidateLoft ? 0.56 : 0.48);
           const normalLead = getStandardPassReceiverLead(
             m.vel.x,
             m.vel.z,
