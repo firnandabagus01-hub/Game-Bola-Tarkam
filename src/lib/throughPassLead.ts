@@ -16,3 +16,14 @@ export function getThroughReceiverLead(velocityX: number, velocityZ: number, pas
   }
   return { x, z };
 }
+
+/**
+ * Forward run-ahead distance for a through ball, based on the pass mode.
+ * Keep receiver selection and final kick targeting on the same lead distance.
+ */
+export function getThroughPassAimLead(passDistance: number, accurate: boolean): number {
+  if (!Number.isFinite(passDistance) || passDistance < 0) return 0;
+  return accurate
+    ? Math.max(1.8, Math.min(3.2, 1.25 + passDistance * 0.045))
+    : Math.max(3.2, Math.min(6.8, 3.2 + passDistance * 0.12));
+}

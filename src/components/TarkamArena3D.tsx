@@ -63,7 +63,7 @@ import {
   isAvailableToReceive,
   shouldLoftThroughPass,
 } from '../lib/passTargeting';
-import { getThroughReceiverLead } from '../lib/throughPassLead';
+import { getThroughPassAimLead, getThroughReceiverLead } from '../lib/throughPassLead';
 import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
 import {
   classifyActionSwipe,
@@ -2987,7 +2987,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       dirX: number,
       dirZ: number,
       forThrough = false,
-      wideFallback = false
+      wideFallback = false,
+      accurateThrough = false
     ): PlayerEntity | null => {
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
@@ -3002,14 +3003,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const throughLead = forThrough
           ? getThroughReceiverLead(m.vel.x, m.vel.z, passDistance)
           : null;
+        const throughAimDistance = forThrough
+          ? getThroughPassAimLead(passDistance, accurateThrough)
+          : 0;
         const leadT = 0.32;
         const targetX = THREE.MathUtils.clamp(
-          m.pos.x + (throughLead?.x ?? m.vel.x * leadT),
+          m.pos.x + (throughLead?.x ?? m.vel.x * leadT) + dirX * throughAimDistance,
           -PITCH_HALF_L + 1,
           PITCH_HALF_L - 1
         );
         const targetZ = THREE.MathUtils.clamp(
-          m.pos.z + (throughLead?.z ?? m.vel.z * leadT),
+          m.pos.z + (throughLead?.z ?? m.vel.z * leadT) + dirZ * throughAimDistance,
           -PITCH_HALF_W + 1,
           PITCH_HALF_W - 1
         );
@@ -3252,7 +3256,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const dirX = hasAim ? aimX! / aimLen : p.facing.x;
         const dirZ = hasAim ? aimZ! / aimLen : p.facing.z;
 
-        const bestMate = findBestPassMate(p, dirX, dirZ, true);
+        const bestMate = findBestPassMate(p, dirX, dirZ, true, false, accurate);
         // Do not let an older pass receiver stay locked when this ball is sent into open space.
         passRecvTarget = null;
         passRecvTimer = 0;
@@ -3260,9 +3264,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // Lead the receiver along the chosen pass direction, not always toward the goal.
         // This preserves deliberate diagonal/wide through-ball gestures.
         const leadDistance = bestMate
-          ? accurate
-            ? THREE.MathUtils.clamp(1.25 + bestMate.pos.distanceTo(p.pos) * 0.045, 1.8, 3.2)
-            : THREE.MathUtils.clamp(3.2 + bestMate.pos.distanceTo(p.pos) * 0.12, 3.2, 6.8)
+          ? getThroughPassAimLead(bestMate.pos.distanceTo(p.pos), accurate)
           : 9.0;
         const receiverLead = bestMate
           ? getThroughReceiverLead(bestMate.vel.x, bestMate.vel.z, bestMate.pos.distanceTo(p.pos))

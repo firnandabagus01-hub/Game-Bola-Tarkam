@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getThroughReceiverLead } from './throughPassLead';
+import { getThroughPassAimLead, getThroughReceiverLead } from './throughPassLead';
 
 test('through-pass lead gives longer passes more time for a moving receiver', () => {
   const short = getThroughReceiverLead(5, 0, 8);
@@ -23,4 +23,17 @@ test('through-pass lead caps displacement for sprinting receivers', () => {
 test('invalid movement data cannot create a runaway lead', () => {
   assert.deepEqual(getThroughReceiverLead(Number.NaN, 2, 10), { x: 0, z: 0 });
   assert.deepEqual(getThroughReceiverLead(2, 2, 10, Number.NaN), { x: 0, z: 0 });
+});
+
+test('standard through pass uses a longer forward lead than accurate through pass', () => {
+  const standard = getThroughPassAimLead(18, false);
+  const accurate = getThroughPassAimLead(18, true);
+  assert.ok(standard > accurate);
+});
+
+test('through-pass aim lead scales with distance and respects both mode caps', () => {
+  assert.ok(getThroughPassAimLead(30, false) > getThroughPassAimLead(10, false));
+  assert.equal(getThroughPassAimLead(100, false), 6.8);
+  assert.equal(getThroughPassAimLead(100, true), 3.2);
+  assert.equal(getThroughPassAimLead(Number.NaN, false), 0);
 });
