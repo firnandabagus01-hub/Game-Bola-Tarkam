@@ -5435,11 +5435,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const receiverLead = getStandardPassReceiverLead(openMate.vel.x, openMate.vel.z, flightT, 0.48);
                     const leadX = THREE.MathUtils.clamp(openMate.pos.x + receiverLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
                     const leadZ = THREE.MathUtils.clamp(openMate.pos.z + receiverLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
-                    const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z).normalize();
-                    kickBall(toM, kSpd, 0.5, p, false, false);
+                    const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z);
+                    const targetDist = Math.max(0.1, toM.length());
+                    toM.normalize();
+                    // Recalibrate launch speed against the final led point, not the
+                    // receiver's unled position; this matches the human pass solver.
+                    const tunedSpeed = THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
+                    const tunedFlight = getGroundPassFlightTime(targetDist, tunedSpeed, toM.x, toM.z);
+                    kickBall(toM, tunedSpeed, 0.1, p, false, false);
                     ball.passer = p;
                     passRecvTarget = openMate;
-                    passRecvTimer = Math.max(1.25, flightT + 0.9);
+                    passRecvTimer = Math.max(1.25, tunedFlight + 0.9);
                   } else {
                     kickBall(_vA.set(attackDir, 0, (Math.random() - 0.5) * 0.5), 17.5, 2.8, p, false, false);
                     ball.passer = p;
@@ -5618,12 +5624,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   const receiverLead = getStandardPassReceiverLead(mate.vel.x, mate.vel.z, fT, 0.48);
                   const leadX = THREE.MathUtils.clamp(mate.pos.x + receiverLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
                   const leadZ = THREE.MathUtils.clamp(mate.pos.z + receiverLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
-                  const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z).normalize();
+                  const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z);
+                  const targetDist = Math.max(0.1, toM.length());
+                  toM.normalize();
+                  // Match the actual kick pace and receiver timeout to the final
+                  // lead point so a moving teammate is not routinely over/under-hit.
+                  const tunedSpeed = THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
+                  const tunedFlight = getGroundPassFlightTime(targetDist, tunedSpeed, toM.x, toM.z);
                   p.facing.set(toM.x, 0, toM.z);
-                  kickBall(toM, aiSpd, rawD > 13 ? 0.45 : 0.18, p, false, false);
+                  kickBall(toM, tunedSpeed, 0.1, p, false, false);
                   ball.passer = p;
                   passRecvTarget = mate;
-                  passRecvTimer = Math.max(1.7, fT + 1.15);
+                  passRecvTimer = Math.max(1.7, tunedFlight + 1.15);
 
                   p.aiKickCd = 0.85;
                   tarkamAudio.playPass();
