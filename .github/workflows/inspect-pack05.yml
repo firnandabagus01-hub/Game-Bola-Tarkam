@@ -244,7 +244,7 @@ jobs:
 
       - name: Validate retarget in the game's Three.js renderer
         run: |
-          npm install --no-save playwright
+          npm install --no-save --package-lock=false --legacy-peer-deps playwright
           npx playwright install --with-deps chromium
           nohup bunx vite --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/vite.log" 2>&1 &
           for i in {1..60}; do
