@@ -4424,25 +4424,28 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const startX = ev.taker.pos.x;
               const startZ = sideSign * (PITCH_HALF_W - 0.34);
               ball.pos.set(startX, 2.02, startZ);
-              // Aim from the actual release point (inside the touchline), not the taker's
-              // pre-throw position outside the pitch. User aim controls direction; distance
-              // stays tied to the selected receiver so the throw is not routinely overhit.
+              // The selected receiver is a moving outlet, while the action input controls
+              // the actual delivery: OPER is a shorter controlled throw; TEROBOS is a
+              // longer lead throw into space. The receiver then runs onto the live trajectory.
               const targetDx = ev.receiver.pos.x - startX;
               const targetDz = ev.receiver.pos.z - startZ;
-              const targetDist = Math.max(1.5, Math.hypot(targetDx, targetDz));
+              const receiverDist = Math.max(1.5, Math.hypot(targetDx, targetDz));
               const throwDir = ev.team === 0
-                ? kickDir
+                ? kickDir.clone()
                 : _vB.set(targetDx, 0, targetDz).normalize();
-              const dx = throwDir.x * targetDist;
-              const dz = throwDir.z * targetDist;
-              const vy = 3.9;
+              const requestedDist = didThrough
+                ? THREE.MathUtils.clamp(receiverDist * 1.28, 9.0, 22.0)
+                : didPass
+                  ? THREE.MathUtils.clamp(receiverDist * 0.78, 4.5, 13.0)
+                  : THREE.MathUtils.clamp(receiverDist, 5.0, 16.0);
+              const vy = didThrough ? 4.35 : 3.9;
               const flightT = getBallTimeToHeight(2.02, vy, BALL_RADIUS) ?? 1.1;
-              let horizSpd = targetDist / Math.max(0.4, flightT);
+              let horizSpd = requestedDist / Math.max(0.4, flightT);
               // Compensate for the same quadratic air drag applied by the ball simulation.
-              for (let i = 0; i < 3; i++) {
+              for (let i = 0; i < 4; i++) {
                 const dragRate = THREE.MathUtils.clamp(0.02 * Math.hypot(horizSpd, vy), 0.18, 0.72);
                 const travelTime = (1 - Math.exp(-dragRate * flightT)) / dragRate;
-                horizSpd = targetDist / Math.max(0.35, travelTime);
+                horizSpd = requestedDist / Math.max(0.35, travelTime);
               }
               ball.lastOwner = ev.taker;
               ball.lastTeamTouch = ev.team;
@@ -4496,7 +4499,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             throughTargetRing.visible = false;
             throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
             // Keep receiver commitment active through the full aerial throw and first control.
-            throwRecvTimer = ev.kind === 'THROW_IN' ? 1.65 : ev.kind === 'PENALTY' ? 0 : 0.95;
+            throwRecvTimer = ev.kind === 'THROW_IN' ? (didThrough ? 2.7 : 2.35) : ev.kind === 'PENALTY' ? 0 : 0.95;
 
             if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && didKick) ? ev.taker : ev.receiver);
             inputRef.current.teamHasBall = false;
