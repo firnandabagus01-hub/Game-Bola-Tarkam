@@ -4499,7 +4499,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             throughTargetRing.visible = false;
             throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
             // Keep receiver commitment active through the full aerial throw and first control.
-            throwRecvTimer = ev.kind === 'THROW_IN' ? 1.65 : ev.kind === 'PENALTY' ? 0 : 0.95;
+            throwRecvTimer = ev.kind === 'THROW_IN' ? (didThrough ? 2.7 : 2.35) : ev.kind === 'PENALTY' ? 0 : 0.95;
 
             if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && didKick) ? ev.taker : ev.receiver);
             inputRef.current.teamHasBall = false;
