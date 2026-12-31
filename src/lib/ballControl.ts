@@ -17,7 +17,10 @@ export function canTrapBall(
 ): boolean {
   if (!Number.isFinite(distance) || !Number.isFinite(trapRadius) || distance < 0 || trapRadius < 0) return false;
   if (distance > trapRadius) return false;
-  return isIntendedReceiver || !isFastBall || facingBallDot > 0.35;
+  if (!isFastBall) return true;
+  // Intended receivers may cushion a fast pass from the side, but cannot magnetically
+  // absorb it while facing completely away from the incoming ball.
+  return facingBallDot > (isIntendedReceiver ? -0.25 : 0.35);
 }
 
 /**
