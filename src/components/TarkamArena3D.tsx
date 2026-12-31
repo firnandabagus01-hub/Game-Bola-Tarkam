@@ -2995,9 +2995,24 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         if (m.role === 'KEEPER' && !wideFallback) continue;
-        const leadT = forThrough ? 0.38 : 0.32;
-        const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-        const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+        // Score a through-pass receiver at the same run-ahead point that the
+        // final delivery will use; otherwise selection and kick targeting can
+        // disagree and choose a teammate from the wrong lane.
+        const passDistance = m.pos.distanceTo(p.pos);
+        const throughLead = forThrough
+          ? getThroughReceiverLead(m.vel.x, m.vel.z, passDistance)
+          : null;
+        const leadT = 0.32;
+        const targetX = THREE.MathUtils.clamp(
+          m.pos.x + (throughLead?.x ?? m.vel.x * leadT),
+          -PITCH_HALF_L + 1,
+          PITCH_HALF_L - 1
+        );
+        const targetZ = THREE.MathUtils.clamp(
+          m.pos.z + (throughLead?.z ?? m.vel.z * leadT),
+          -PITCH_HALF_W + 1,
+          PITCH_HALF_W - 1
+        );
         const dx = targetX - p.pos.x;
         const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
