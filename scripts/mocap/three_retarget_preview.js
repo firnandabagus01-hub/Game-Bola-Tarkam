@@ -66,12 +66,14 @@ function makeTargetClone(gltf) {
   clone.scale.setScalar(scale);
   clone.position.y = -bounds.min.y * scale;
   clone.updateMatrixWorld(true);
-  let skinnedMesh = null;
+  const skinnedMeshes = [];
   clone.traverse(object => {
-    if (!skinnedMesh && object.isSkinnedMesh) skinnedMesh = object;
+    if (object.isSkinnedMesh && object.skeleton) skinnedMeshes.push(object);
   });
+  skinnedMeshes.sort((a, b) => b.skeleton.bones.length - a.skeleton.bones.length);
+  const skinnedMesh = skinnedMeshes[0] || null;
   if (!skinnedMesh || !skinnedMesh.skeleton) throw new Error('Target GLB contains no usable SkinnedMesh skeleton');
-  return { clone, skinnedMesh, scale, rawHeight: height };
+  return { clone, skinnedMesh, skinnedMeshCount: skinnedMeshes.length, scale, rawHeight: height };
 }
 
 function sourceSkeletonFromFbx(sourceScene) {
@@ -161,6 +163,8 @@ async function main() {
         file,
         sourceBones: sourceSkeleton.bones.length,
         targetSkinJoints: targetBoneNames.length,
+        targetSkinnedMeshCount: target.skinnedMeshCount,
+        selectedSkinnedMesh: target.skinnedMesh.name,
         sourceTracks: sourceClip.tracks.length,
         ...coverage,
         retargetedTracks: retargetedClip.tracks.length,
