@@ -49,7 +49,7 @@ def read_glb_rig_details(path: Path) -> tuple[set[str], int]:
     json_length, json_type = struct.unpack_from("<II", data, 12)
     if json_type != 0x4E4F534A or 20 + json_length > len(data):
         raise ValueError(f"{path.name}: invalid GLB JSON chunk")
-    document = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+    document = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \t\r\n\0"))
 
     nodes = document.get("nodes", [])
     joints: set[str] = set()
@@ -109,6 +109,14 @@ def main() -> int:
     if report.get("fbx_count") != 7 or len(results) != 7:
         errors.append("Expected exactly seven inspected FBX files.")
 
+    for item in results:
+        if not item.get("loaded") or item.get("errors"):
+            errors.append(f"{item.get('file', 'unknown FBX')} did not load cleanly.")
+        if item.get("skeleton_count") != 1 or item.get("animation_players") != 1:
+            errors.append(f"{item.get('file', 'unknown FBX')} must contain one skeleton and one AnimationPlayer.")
+        if not item.get("animation_details"):
+            errors.append(f"{item.get('file', 'unknown FBX')} has no animation details.")
+
     source_sets = [set(item.get("bone_names", [])) for item in results]
     if source_sets and any(names != source_sets[0] for names in source_sets[1:]):
         errors.append("Pack 05 FBX skeleton bone lists are not identical.")
@@ -148,6 +156,7 @@ def main() -> int:
             errors.append(f"{model.name} lacks mapped target bones: " + ", ".join(missing_target))
 
     track_counts = {"facial_tracks_ignored": 0, "non_facial_tracks": 0}
+    track_inventory = {}
     for item in results:
         for animation in item.get("animation_details", []):
             for track in animation.get("tracks", []):
@@ -156,6 +165,7 @@ def main() -> int:
                     track_counts["facial_tracks_ignored"] += 1
                 else:
                     track_counts["non_facial_tracks"] += 1
+                    track_inventory[path] = track_inventory.get(path, 0) + 1
 
     output = {
         "status": "pass" if not errors else "fail",
@@ -164,6 +174,8 @@ def main() -> int:
         "intentionally_excluded_source_bones_present": sorted(set(mapping["excluded_source_bones"]) & source_bones),
         "target_models": model_results,
         "track_counts": track_counts,
+        "unique_non_facial_track_paths": len(track_inventory),
+        "non_facial_track_path_inventory": dict(sorted(track_inventory.items())),
         "errors": errors,
         "retargeting_warning": mapping["retargeting_warning"],
     }
