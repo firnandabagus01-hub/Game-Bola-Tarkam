@@ -44,6 +44,39 @@ func _transform_snapshot(transform: Transform3D) -> Dictionary:
         "scale": _vec(transform.basis.get_scale()),
     }
 
+func _mesh_node_details(root: Node3D, skeleton: Skeleton3D) -> Array:
+    var mesh_nodes: Array = []
+    if root is MeshInstance3D:
+        mesh_nodes.append(root)
+    mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+    var details: Array = []
+    for mesh_node in mesh_nodes:
+        if not mesh_node is MeshInstance3D:
+            continue
+        var item := {
+            "name": str(mesh_node.name),
+            "local_transform": _transform_snapshot(mesh_node.transform),
+            "root_relative_transform": _transform_snapshot(root.global_transform.affine_inverse() * mesh_node.global_transform),
+            "mesh_aabb_position": _vec(mesh_node.get_aabb().position),
+            "mesh_aabb_size": _vec(mesh_node.get_aabb().size),
+            "skin_bind_count": 0,
+            "skin_bind_bones": [],
+        }
+        var skin: Skin = mesh_node.skin
+        if skin != null:
+            item.skin_bind_count = skin.get_bind_count()
+            for bind_index in range(skin.get_bind_count()):
+                var bone_index := skin.get_bind_bone(bind_index)
+                item.skin_bind_bones.append({
+                    "bind_index": bind_index,
+                    "bone_index": bone_index,
+                    "bone_name": skeleton.get_bone_name(bone_index) if bone_index >= 0 and bone_index < skeleton.get_bone_count() else "",
+                    "bind_pose_origin": _vec(skin.get_bind_pose(bind_index).origin),
+                    "bind_pose_scale": _vec(skin.get_bind_pose(bind_index).basis.get_scale()),
+                })
+        details.append(item)
+    return details
+
 func _mesh_bounds_in_root(root: Node3D) -> Dictionary:
     var mesh_nodes: Array = []
     if root is MeshInstance3D:
@@ -117,6 +150,7 @@ func _load_scene_skeleton(path: String) -> Dictionary:
         "root_transform": root_transform,
         "skeleton_transform": skeleton_transform,
         "mesh_bounds_in_root": mesh_bounds,
+        "mesh_node_details": _mesh_node_details(root_node, skeleton) if root_node != null else [],
     }
 
 func _run() -> void:
