@@ -2169,7 +2169,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.callRing.visible = false;
         const snap = firstFrame?.players.find((entry) => entry.id === pl.id);
         const initialSpeed = snap?.spd ?? 0;
-        const initialKey: 'idle' | 'walk' | 'run' | 'save' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
+        const initialKey: 'idle' | 'walk' | 'run' | 'save' | 'slide' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
         replayClipByPlayer.set(pl.id, initialKey);
         replaySpeedByPlayer.set(pl.id, initialSpeed);
         replayStrideByPlayer.set(pl.id, (pl.id * 0.27) % 1);
