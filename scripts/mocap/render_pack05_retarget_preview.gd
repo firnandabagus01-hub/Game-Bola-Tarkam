@@ -157,8 +157,8 @@ func _run() -> void:
         await process_frame
         await RenderingServer.frame_post_draw
         var image := get_root().get_texture().get_image()
-        var stem := filename.get_basename()
-        var output_path := OUTPUT_DIR + "/" + stem + "_midpoint.png"
+        var stem: String = filename.get_basename()
+        var output_path: String = OUTPUT_DIR + "/" + stem + "_midpoint.png"
         var save_error := image.save_png(ProjectSettings.globalize_path(output_path))
         if save_error != OK:
             errors.append(filename + ": PNG save failed " + str(save_error))
