@@ -106,6 +106,30 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
     ctx.stroke();
   }
 
+  // Physical surface relief cues: compacted clods, shallow scuffs, pebbles and dry hairline cracks.
+  for (let i = 0; i < 1450; i++) {
+    const x = rand() * w, y = rand() * h;
+    const rx = 1.2 + rand() * 5.8, ry = 0.6 + rand() * 2.4;
+    ctx.fillStyle = rand() < 0.52 ? 'rgba(55,32,23,0.24)' : 'rgba(226,174,124,0.22)';
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(35,25,20,0.16)'; ctx.lineWidth = 0.65;
+    ctx.beginPath(); ctx.ellipse(x - rx * 0.18, y - ry * 0.25, rx * 0.72, ry * 0.62, 0, Math.PI, Math.PI * 1.8); ctx.stroke();
+  }
+  for (let i = 0; i < 115; i++) {
+    const x = rand() * w, y = rand() * h, len = 7 + rand() * 24, angle = rand() * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(53,32,24,0.23)'; ctx.lineWidth = 0.55 + rand() * 0.55;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
+    ctx.lineTo(x + Math.cos(angle + 0.5) * len * 0.55, y + Math.sin(angle + 0.5) * len * 0.55); ctx.stroke();
+  }
+  for (let i = 0; i < 1850; i++) {
+    const x = rand() * w, y = rand() * h, len = 2 + rand() * 5;
+    ctx.strokeStyle = rand() < 0.5 ? 'rgba(63,91,37,0.38)' : 'rgba(135,151,70,0.34)';
+    ctx.lineWidth = 0.65 + rand() * 0.7;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + (rand() - 0.5) * 3, y - len * 0.6, x + (rand() - 0.5) * 5, y - len); ctx.stroke();
+  }
+
   // Crisp PES-style painted chalk lines (proportional to 84×54m pitch on 89×58.5m plane)
   const padX = 28;
   const padY = 24;
@@ -183,6 +207,7 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = Math.min(8, maxAnisotropy);
   tex.needsUpdate = true;
+  attachGroundSurfaceMaps(tex, 2.8);
   return tex;
 }
 
@@ -225,13 +250,74 @@ export function createOuterGrassTexture(): THREE.CanvasTexture {
     ctx.fillStyle = 'rgba(174, 126, 73, 0.20)';
     ctx.fillRect(x, y, 1 + rand() * 2, 1 + rand() * 2);
   }
+  // Dense, individually tapered grass blades in small clusters instead of a flat green tint.
+  for (let cluster = 0; cluster < 780; cluster++) {
+    const cx = rand() * size, cy = rand() * size, blades = 3 + Math.floor(rand() * 7);
+    for (let b = 0; b < blades; b++) {
+      const x = cx + (rand() - 0.5) * 10, y = cy + (rand() - 0.5) * 8;
+      const len = 3 + rand() * 9, lean = (rand() - 0.5) * 7, shade = rand();
+      ctx.fillStyle = shade < 0.34 ? 'rgba(30,55,23,0.78)' : shade < 0.72 ? 'rgba(111,143,58,0.72)' : 'rgba(174,177,91,0.62)';
+      ctx.beginPath(); ctx.moveTo(x - 0.65, y);
+      ctx.quadraticCurveTo(x + lean * 0.4, y - len * 0.65, x + lean, y - len);
+      ctx.quadraticCurveTo(x + lean * 0.25, y - len * 0.55, x + 0.65, y); ctx.closePath(); ctx.fill();
+    }
+  }
+  for (let i = 0; i < 520; i++) {
+    const x = rand() * size, y = rand() * size, r = 0.6 + rand() * 2.4;
+    ctx.fillStyle = rand() < 0.62 ? 'rgba(139,94,55,0.48)' : 'rgba(196,161,103,0.42)';
+    ctx.beginPath(); ctx.ellipse(x, y, r * 1.5, r * 0.75, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(12, 12);
+  attachGroundSurfaceMaps(tex, 3.1);
   return tex;
 }
+function attachGroundSurfaceMaps(texture: THREE.CanvasTexture, strength = 2.8): void {
+  const source = texture.image as HTMLCanvasElement, width = source.width, height = source.height;
+  const sourceCtx = source.getContext('2d');
+  if (!sourceCtx) return;
+  const pixels = sourceCtx.getImageData(0, 0, width, height).data;
+  const normalCanvas = document.createElement('canvas'); normalCanvas.width = width; normalCanvas.height = height;
+  const normalCtx = normalCanvas.getContext('2d')!;
+  const normalImage = normalCtx.createImageData(width, height);
+  const roughCanvas = document.createElement('canvas'); roughCanvas.width = width; roughCanvas.height = height;
+  const roughCtx = roughCanvas.getContext('2d')!; const roughImage = roughCtx.createImageData(width, height);
+  const lum = (x: number, y: number) => {
+    const i = (Math.max(0, Math.min(height - 1, y)) * width + Math.max(0, Math.min(width - 1, x))) * 4;
+    return (pixels[i] * 0.299 + pixels[i + 1] * 0.587 + pixels[i + 2] * 0.114) / 255;
+  };
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4, dx = (lum(x + 1, y) - lum(x - 1, y)) * strength;
+    const dy = (lum(x, y + 1) - lum(x, y - 1)) * strength, nx = -dx, ny = -dy;
+    const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+    normalImage.data[i] = (nx * inv * 0.5 + 0.5) * 255;
+    normalImage.data[i + 1] = (ny * inv * 0.5 + 0.5) * 255;
+    normalImage.data[i + 2] = (inv * 0.5 + 0.5) * 255; normalImage.data[i + 3] = 255;
+    const rough = Math.max(0.72, Math.min(1, 0.96 - Math.abs(lum(x, y) - 0.48) * 0.16));
+    roughImage.data[i] = rough * 255; roughImage.data[i + 1] = rough * 255;
+    roughImage.data[i + 2] = rough * 255; roughImage.data[i + 3] = 255;
+  }
+  normalCtx.putImageData(normalImage, 0, 0); roughCtx.putImageData(roughImage, 0, 0);
+  const normalMap = new THREE.CanvasTexture(normalCanvas), roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  for (const map of [normalMap, roughnessMap]) {
+    map.wrapS = texture.wrapS; map.wrapT = texture.wrapT; map.repeat.copy(texture.repeat);
+    map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter; map.generateMipmaps = true;
+  }
+  normalMap.colorSpace = THREE.NoColorSpace; roughnessMap.colorSpace = THREE.NoColorSpace;
+  texture.userData.normalMap = normalMap; texture.userData.roughnessMap = roughnessMap;
+}
+
+export function createGroundMaterial(texture: THREE.CanvasTexture): THREE.MeshStandardMaterial {
+  if (!texture.userData.normalMap) attachGroundSurfaceMaps(texture);
+  return new THREE.MeshStandardMaterial({
+    map: texture, normalMap: texture.userData.normalMap as THREE.Texture,
+    roughnessMap: texture.userData.roughnessMap as THREE.Texture, roughness: 1, metalness: 0,
+  });
+}
+
 export function createSoccerBallTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const w = 512;
   const h = 256;
