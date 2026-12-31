@@ -59,7 +59,7 @@ export function predictAirBallPosition(
       const drag = Math.max(0.5, 1 - 0.02 * speed * dt);
       vx *= drag; vz *= drag;
     }
-    vy -= gravity * dt;
+    vy -= BALL_GRAVITY * dt;
     x += vx * dt; y += vy * dt; z += vz * dt;
     elapsed += dt;
   }
