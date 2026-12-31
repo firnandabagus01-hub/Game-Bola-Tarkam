@@ -5137,10 +5137,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
-            if (p.rigged) {
-              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.92, 1 - Math.exp(-18 * dt));
-              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.30), 1 - Math.exp(-18 * dt));
-            } else if (p.visual) {
+            // Rigged players are posed by the authored slide clip in the animation
+            // update below. Do not rotate/lower the whole model here as well: that
+            // double-drives the same body and makes a slide look like a rigid plank.
+            if (!p.rigged && p.visual) {
               p.visual.bodyTilt.rotation.x = -1.08;
               p.visual.bodyTilt.position.y = -0.24;
             }
@@ -6436,9 +6436,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               targetY = p.restY + getGroundedKeeperDiveOffset(extension, highReach);
               playRiggedAnim(rig, 'save', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
-              targetRotX = -0.44;
-              targetY = p.restY - 0.14;
-              playRiggedAnim(rig, 'slide', 0.92, 0.08);
+              if (rig.actions.slide) {
+                // The authored skeletal clip owns the body pose; avoid adding a
+                // second whole-body tilt on top of the animated hips and limbs.
+                targetRotX = 0;
+                targetY = p.restY;
+                playRiggedAnim(rig, 'slide', 0.92, 0.08);
+              } else {
+                // Missing tackle clip: keep a restrained fallback rather than
+                // pretending a generic run/roll animation is a real slide.
+                targetRotX = -0.44;
+                targetY = p.restY - 0.14;
+              }
             } else if (p.stunTimer > 0) {
               // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
               rig.mixer.update(dt);
