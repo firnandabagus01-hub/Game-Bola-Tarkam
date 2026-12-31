@@ -2045,7 +2045,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       stunTimer: number;
       slideTimer: number;
     }> = [];
-    const replayClipByPlayer = new Map<number, 'idle' | 'walk' | 'run' | 'save'>();
+    const replayClipByPlayer = new Map<number, 'idle' | 'walk' | 'run' | 'slide' | 'save'>();
     const replaySpeedByPlayer = new Map<number, number>();
     const replayStrideByPlayer = new Map<number, number>();
     const replayFrames: ReplayFrame[] = [];
@@ -2168,7 +2168,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.callRing.visible = false;
         const snap = firstFrame?.players.find((entry) => entry.id === pl.id);
         const initialSpeed = snap?.spd ?? 0;
-        const initialKey: 'idle' | 'walk' | 'run' | 'save' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
+        const initialKey: 'idle' | 'walk' | 'run' | 'save' | 'slide' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
         replayClipByPlayer.set(pl.id, initialKey);
         replaySpeedByPlayer.set(pl.id, initialSpeed);
         replayStrideByPlayer.set(pl.id, (pl.id * 0.27) % 1);
@@ -6425,7 +6425,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             } else if (p.slideTimer > 0) {
               targetRotX = -0.44;
               targetY = p.restY - 0.14;
-              playRiggedAnim(rig, 'run', 0.26, 0.08);
+              playRiggedAnim(rig, 'slide', 0.92, 0.08);
             } else if (p.stunTimer > 0) {
               // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
               rig.mixer.update(dt);
@@ -7391,8 +7391,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
             // Distance-synced stride phase guarantees legs move proportionally with zero sliding!
             const prevStride = replayStrideByPlayer.get(snapshot.id) ?? 0;
+            // One-shot tackle clips need their own local time, not accumulated run-cycle stride.
+            const strideBase = chosenClip === 'slide' || prevClip === 'slide' ? 0 : prevStride;
             const phaseRate = chosenClip === 'run' ? 0.24 : chosenClip === 'walk' ? 0.42 : 1.0;
-            const nextStride = prevStride + (inIntroBumper ? 0 : (chosenClip === 'idle' ? frameDt * 0.85 : frameDt * replayTimeScale * Math.max(0.85, smoothSpd) * phaseRate));
+            const nextStride = chosenClip === 'slide'
+              ? (prevClip === 'slide' ? prevStride + (inIntroBumper ? 0 : frameDt * replayTimeScale) : 0)
+              : strideBase + (inIntroBumper ? 0 : (chosenClip === 'idle' ? frameDt * 0.85 : frameDt * replayTimeScale * Math.max(0.85, smoothSpd) * phaseRate));
             replayStrideByPlayer.set(snapshot.id, nextStride);
 
             const groundedOffset = THREE.MathUtils.lerp(snapshot.bodyYOffset ?? 0, next.bodyYOffset ?? 0, blend);
@@ -7416,7 +7420,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (animKey === 'slide') {
                   rRotX = -0.44;
                   rY = player.restY + 0.08;
-                  setReplayRigPose(rig, 'run', 0.2, true);
+                  setReplayRigPose(rig, 'slide', nextStride, true);
                 } else if (chosenClip === 'save') {
                   setReplayRigPose(rig, 'save', nextStride, false);
                 } else if (chosenClip === 'run') {

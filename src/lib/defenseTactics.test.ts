@@ -111,6 +111,12 @@ describe('findNearestTurnoverDefenderId', () => {
 });
 
 describe('pickReplayClipKey', () => {
+  it('preserves the dedicated slide tackle clip instead of substituting a slow run', () => {
+    assert.equal(pickReplayClipKey('run', 7.5, 'slide'), 'slide');
+    assert.equal(pickReplayClipKey('slide', 7.5, 'slide'), 'slide');
+    assert.equal(pickReplayClipKey('slide', 7.5), 'run');
+  });
+
   it('uses hysteresis to prevent flickering between run, walk, and idle', () => {
     assert.equal(pickReplayClipKey('run', 3.7), 'run');
     assert.equal(pickReplayClipKey('run', 3.0), 'walk');
