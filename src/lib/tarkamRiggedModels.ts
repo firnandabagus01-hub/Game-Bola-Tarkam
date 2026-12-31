@@ -127,7 +127,7 @@ function isFaceMesh(name: string): boolean {
   return /head|face|skin|neck/i.test(name);
 }
 function isHairMesh(name: string): boolean {
-  return /hair|hairstyle|brow/i.test(name);
+  return /hair|hairstyle/i.test(name);
 }
 function isBodyMesh(name: string): boolean {
   return /body|torso|shirt|hoodie/i.test(name);
@@ -231,7 +231,9 @@ export function buildRiggedPlayerModel(
       // "head mesh" test tinted these eye submeshes with skin color.
       std.roughness = 0.22;
       std.metalness = 0;
-    } else if (/eyebrow/i.test(matName)) {
+    } else if (/eyebrow|brow/i.test(matName) || /eyebrow|brow/i.test(mName)) {
+      // Brows are their own facial feature, not part of the hair cap.
+      std.color.setHex(appearance.hairColor);
       std.roughness = 0.9;
       std.metalness = 0;
     } else if (/skin/i.test(matName) || isFaceMesh(mName)) {
