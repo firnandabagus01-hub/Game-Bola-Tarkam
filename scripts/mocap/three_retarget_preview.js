@@ -110,6 +110,12 @@ async function renderPreview(title, target, mixer, time, details) {
   scene.add(target);
   mixer.setTime(time);
   target.updateMatrixWorld(true);
+  target.traverse(object => {
+    if (object.isSkinnedMesh) {
+      object.computeBoundingBox();
+      object.computeBoundingSphere();
+    }
+  });
   const bounds = new THREE.Box3().setFromObject(target);
   const size = bounds.getSize(new THREE.Vector3());
   const center = bounds.getCenter(new THREE.Vector3());
