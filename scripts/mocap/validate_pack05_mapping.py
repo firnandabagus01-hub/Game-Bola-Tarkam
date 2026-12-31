@@ -144,6 +144,7 @@ def main() -> int:
             "target_joint_count": len(target_bones),
             "mapped_pairs": len(pairs) - len(missing_target),
             "missing_target_bones": missing_target,
+            "target_bones_without_source_mapping": sorted(target_bones - set(targets)),
             "body_rig_coverage": body_groups,
             "facial_rig": {
                 "facial_bone_count": len(facial_bones),
