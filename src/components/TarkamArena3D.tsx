@@ -73,6 +73,7 @@ import {
   pickReplayClipKey,
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
+import { shouldSprintForBallReception } from '../lib/receiverMovement';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
@@ -5276,7 +5277,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (d > 0.35) {
                   dirX = dx / d;
                   dirZ = dz / d;
-                  sprinting = d > 2.2;
+                  sprinting = shouldSprintForBallReception(d, p.stamina);
                 }
               } else {
                 dirX = inX;
@@ -5720,7 +5721,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               if (d > 0.28) {
                 dirX = dx / d;
                 dirZ = dz / d;
-                sprinting = d > 3.0 && p.stamina > 0.05;
+                sprinting = shouldSprintForBallReception(d, p.stamina);
               }
             } else if (isClosestChaser(p) && (!ball.owner || ball.owner.teamId !== p.teamId)) {
               p.aiState = 'CHASE_BALL';
