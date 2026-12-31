@@ -2948,16 +2948,30 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     // Utility-based AI passing lane evaluator (prioritizes open teammates waving for the ball & safe recycles)
-    const findOpenPassTarget = (p: PlayerEntity): PlayerEntity | null => {
+    const findOpenPassTarget = (p: PlayerEntity, forceLob = false, forceLow = false): PlayerEntity | null => {
       const attackDir = p.teamId === 0 ? 1 : -1;
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
-        // Evaluate where a moving teammate is likely to arrive, not only their current feet.
-        const leadT = 0.34;
-        const targetX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * leadT, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
-        const targetZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * leadT, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+        // Use the same pass height, flight-time and receiver lead model as the final kick.
+        const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
+        const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
+        const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
+        const candidateSpeed = candidateLoft
+          ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
+          : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
+        const candidateFlight = candidateLoft
+          ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
+          : getGroundPassFlightTime(
+              rawDist,
+              candidateSpeed,
+              (m.pos.x - ball.pos.x) / rawDist,
+              (m.pos.z - ball.pos.z) / rawDist
+            );
+        const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, candidateFlight, candidateLoft ? 0.56 : 0.48);
+        const targetX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+        const targetZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
         const dx = targetX - p.pos.x;
         const dz = targetZ - p.pos.z;
         const dist = Math.hypot(dx, dz);
@@ -3185,7 +3199,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           ? null
           : hasAim
             ? (findBestPassMate(p, dirX, dirZ, false, false, false, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, true, false, forceLob, forceLow))
-            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false, false, false, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, true, false, forceLob, forceLow));
+            : (findOpenPassTarget(p, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, false, false, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, true, false, forceLob, forceLow));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         if (!bestMate && !sendOutForThrowIn) {
           // Do NOT blindly kick the ball away at slow speed when no teammate is open!
