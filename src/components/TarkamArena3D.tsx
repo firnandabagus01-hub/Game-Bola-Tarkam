@@ -114,6 +114,7 @@ import { advancePlayerStamina } from '../lib/stamina';
 import { getIndividualPlayerAttributes } from '../lib/individualPlayerAttributes';
 import { getRenderQualityProfile } from '../lib/renderQuality';
 import { getDribbleDistanceDelta } from '../lib/dribbleDistance';
+import { getCarrierBoundaryRestart } from '../lib/carrierBoundaryRules';
 import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
@@ -3559,16 +3560,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     const clampPlayerPosition = (p: PlayerEntity) => {
-      const inGoalMouthZ = Math.abs(p.pos.z) < GOAL_HALF_W - 0.25;
-      // Allow players/keepers to step naturally across sidelines and endlines so
-      // throw-ins, corners, and goal kicks trigger organically instead of hitting an invisible wall.
-      const maxDepthX = inGoalMouthZ ? PITCH_HALF_L + 1.35 : PITCH_HALF_L + 1.2;
-      p.pos.x = THREE.MathUtils.clamp(p.pos.x, -maxDepthX, maxDepthX);
-      if (Math.abs(p.pos.x) > PITCH_HALF_L - 0.15 && inGoalMouthZ) {
-        // Keep players inside the goal net side walls once inside the goal mouth.
-        p.pos.z = THREE.MathUtils.clamp(p.pos.z, -GOAL_HALF_W + 0.25, GOAL_HALF_W - 0.25);
-      } else {
-        p.pos.z = THREE.MathUtils.clamp(p.pos.z, -PITCH_HALF_W - 2.8, PITCH_HALF_W + 2.8);
+      // Players are not clamped to the pitch markings. They may physically cross
+      // touchlines and endlines; the ball crossing those lines resolves the restart.
+      // Keep only a finite-value recovery guard to prevent a corrupted simulation.
+      if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) {
+        p.pos.x = Number.isFinite(p.homeAnchor.x) ? p.homeAnchor.x : 0;
+        p.pos.z = Number.isFinite(p.homeAnchor.z) ? p.homeAnchor.z : 0;
+        p.vel.x = 0;
+        p.vel.z = 0;
       }
     };
 
@@ -6493,24 +6492,60 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.vel.copy(ball.owner.vel);
             // Allow dribbling straight across the goal line (scores normal goal or own goal!).
             const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
-            if (curPhase === 'PLAYING' && !ball.goalGuard && carrierInGoalMouthZ) {
-              if (ball.pos.x < -PITCH_HALF_L - 0.18) {
-                awardGoal(1, ball.owner);
-              } else if (ball.pos.x > PITCH_HALF_L + 0.18) {
-                awardGoal(0, ball.owner);
-              }
-            }
-          }
-          const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
-          // A player or keeper may carry the ball across ANY touchline or endline.
-          // Natural throw-in, corner kick, or goal kick triggers the moment the ball crosses!
+          const carrierBoundaryRestart = ball.owner
+            ? getCarrierBoundaryRestart(
+                ball.owner.teamId,
+                ball.owner.pos.x,
+                ball.owner.pos.z,
+                PITCH_HALF_L,
+                PITCH_HALF_W,
+                GOAL_HALF_W,
+                BALL_RADIUS
+              )
+            : null;
+          // A carrier can cross the markings without being blocked by an invisible wall.
+          // Touchline: opponents take the throw-in. Endline outside the goal mouth:
+          // award the corner to the carrier's team, as requested.
           if (
             curPhase === 'PLAYING' &&
             !ball.goalGuard &&
             outGraceTimer <= 0 &&
+            carrierBoundaryRestart?.kind === 'THROW_IN'
+          ) {
+            const sideZ = Math.sign(ball.owner!.pos.z || 1) * PITCH_HALF_W;
+            const restartTeam = carrierBoundaryRestart.team;
+            triggerOutRestart(
+              'THROW_IN',
+              'LEMPARAN KE DALAM',
+              `Throw-in untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[restartTeam]}`,
+              THREE.MathUtils.clamp(ball.owner!.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
+              sideZ,
+              restartTeam
+            );
+          } else if (
+            curPhase === 'PLAYING' &&
+            !ball.goalGuard &&
+            outGraceTimer <= 0 &&
+            carrierBoundaryRestart?.kind === 'CORNER'
+          ) {
+            const restartTeam = carrierBoundaryRestart.team;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+            triggerOutRestart(
+              'CORNER',
+              'TENDANGAN SUDUT',
+              `Sepak pojok untuk ${activeNames[restartTeam]}`,
+              Math.sign(ball.owner!.pos.x || 1) * PITCH_HALF_L,
+              Math.sign(ball.owner!.pos.z || 1) * PITCH_HALF_W,
+              restartTeam
+            );
+          } else if (
+            curPhase === 'PLAYING' &&
+            !ball.goalGuard &&
+            outGraceTimer <= 0 &&
+            !ball.owner &&
             Math.abs(ball.pos.z) > PITCH_HALF_W + BALL_RADIUS
           ) {
-            const lastTouchTeam = ball.owner ? ball.owner.teamId : ball.lastTeamTouch;
+            const lastTouchTeam = ball.lastTeamTouch;
             const sideZ = Math.sign(ball.pos.z) * PITCH_HALF_W;
             triggerOutRestart(
               'THROW_IN',
@@ -6524,10 +6559,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             curPhase === 'PLAYING' &&
             !ball.goalGuard &&
             outGraceTimer <= 0 &&
+            !ball.owner &&
             !carrierInGoalMouthZ &&
             Math.abs(ball.pos.x) > PITCH_HALF_L + BALL_RADIUS
           ) {
-            const lastTouchTeam = ball.owner ? ball.owner.teamId : ball.lastTeamTouch;
+            const lastTouchTeam = ball.lastTeamTouch;
             const sideLeft = ball.pos.x < 0;
             const defenderTeam: 0 | 1 = sideLeft ? 0 : 1;
             const attackerTeam: 0 | 1 = sideLeft ? 1 : 0;
