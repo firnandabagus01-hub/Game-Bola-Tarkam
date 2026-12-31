@@ -48,6 +48,7 @@ import {
   type GoalCelebrationKind,
 } from '../lib/characterSignatures';
 import {
+  createGroundMaterial,
   createLabelSprite,
   createOuterGrassTexture,
   createRedEarthPitchTexture,
@@ -1332,7 +1333,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     // Extended surrounding lush village grass (scaled for 72x46m arena)
     const outerGround = new THREE.Mesh(
       new THREE.PlaneGeometry(380, 320),
-      new THREE.MeshLambertMaterial({ map: outerGrassTex })
+      createGroundMaterial(outerGrassTex)
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.y = -0.04;
@@ -1367,7 +1368,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     // Semi-grass + worn red-earth playable kampung pitch (chalk aligned mathematically to 72x46m)
     const pitchMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(PITCH_HALF_L * 2 + 4.17, PITCH_HALF_W * 2 + 3.73),
-      new THREE.MeshLambertMaterial({ map: pitchTex })
+      createGroundMaterial(pitchTex)
     );
     pitchMesh.rotation.x = -Math.PI / 2;
     pitchMesh.position.y = 0;
