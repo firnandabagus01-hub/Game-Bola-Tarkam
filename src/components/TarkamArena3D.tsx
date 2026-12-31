@@ -5085,6 +5085,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           if (p.stunTimer > 0) {
             p.stunTimer -= dt;
+            // A knocked-down player must not retain the pre-impact running velocity.
+            // Knockback remains the only movement during the fall; bleed normal velocity
+            // away so the player does not resume an old sprint when the stun ends.
+            p.vel.multiplyScalar(Math.exp(-8.0 * dt));
             p.knockback.multiplyScalar(Math.exp(-5.4 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             clampPlayerPosition(p);
