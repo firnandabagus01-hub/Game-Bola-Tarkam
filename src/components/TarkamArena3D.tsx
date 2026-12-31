@@ -63,6 +63,7 @@ import {
   isAvailableToReceive,
   shouldLoftThroughPass,
 } from '../lib/passTargeting';
+import { getThroughReceiverLead } from '../lib/throughPassLead';
 import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
 import {
   classifyActionSwipe,
@@ -3248,11 +3249,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ? THREE.MathUtils.clamp(1.25 + bestMate.pos.distanceTo(p.pos) * 0.045, 1.8, 3.2)
             : THREE.MathUtils.clamp(3.2 + bestMate.pos.distanceTo(p.pos) * 0.12, 3.2, 6.8)
           : 9.0;
+        const receiverLead = bestMate
+          ? getThroughReceiverLead(bestMate.vel.x, bestMate.vel.z, bestMate.pos.distanceTo(p.pos))
+          : { x: 0, z: 0 };
         let leadX = bestMate
-          ? bestMate.pos.x + dirX * leadDistance + bestMate.vel.x * 0.38
+          ? bestMate.pos.x + dirX * leadDistance + receiverLead.x
           : p.pos.x + dirX * leadDistance;
         let leadZ = bestMate
-          ? bestMate.pos.z + dirZ * leadDistance + bestMate.vel.z * 0.38
+          ? bestMate.pos.z + dirZ * leadDistance + receiverLead.z
           : p.pos.z + dirZ * leadDistance;
 
         // Evaluate center, left-shifted, and right-shifted lanes and pick maximum defender clearance!
