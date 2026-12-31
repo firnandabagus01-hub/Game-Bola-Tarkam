@@ -77,7 +77,7 @@ import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../li
 import { shouldSprintForBallReception } from '../lib/receiverMovement';
 import { shouldBlockCommittedTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
-import { getPlayerSeparationCorrection } from '../lib/playerCollision';
+import { getPlayerSeparationCorrection, getTackleImpactImpulse } from '../lib/playerCollision';
 import { resolveFacingDirection } from '../lib/playerMovement';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
@@ -5182,8 +5182,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   target.skillTime = 0;
                   target.skillContactFired = false;
                   // The victim is pushed away from the actual contact point, not in the tackler's facing direction.
-                  target.knockback.set(-hitFx / hitLen * 6.2, 0, -hitFz / hitLen * 6.2);
-                  target.airVy = 0.55;
+                  const impactImpulse = getTackleImpactImpulse(p.knockback.length());
+                  target.knockback.set(-hitFx / hitLen * impactImpulse.horizontal, 0, -hitFz / hitLen * impactImpulse.horizontal);
+                  target.airVy = impactImpulse.vertical;
                   target.aiState = 'STUNNED';
                   target.stunGroup.visible = true;
                   spawnDust(target.pos.x, 0.08, target.pos.z, 5);
