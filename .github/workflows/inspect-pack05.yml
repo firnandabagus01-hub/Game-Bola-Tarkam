@@ -2,6 +2,12 @@ name: Inspect Soccer Mocap Pack 05
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - chore/pack05-retarget-map-validation
+    paths:
+      - "scripts/mocap/**"
+      - ".github/workflows/inspect-pack05.yml"
   pull_request:
     paths:
       - "Tarkam-Soccer-Mocap-Evaluation.zip"
