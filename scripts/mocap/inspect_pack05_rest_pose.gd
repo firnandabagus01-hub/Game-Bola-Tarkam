@@ -37,6 +37,44 @@ func _vec(v: Vector3) -> Array:
 func _quat(q: Quaternion) -> Array:
     return [q.x, q.y, q.z, q.w]
 
+func _transform_snapshot(transform: Transform3D) -> Dictionary:
+    return {
+        "origin": _vec(transform.origin),
+        "rotation_xyzw": _quat(transform.basis.get_rotation_quaternion()),
+        "scale": _vec(transform.basis.get_scale()),
+    }
+
+func _mesh_bounds_in_root(root: Node3D) -> Dictionary:
+    var mesh_nodes: Array = []
+    if root is MeshInstance3D:
+        mesh_nodes.append(root)
+    mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+    var has_bounds := false
+    var minimum := Vector3(INF, INF, INF)
+    var maximum := Vector3(-INF, -INF, -INF)
+    var root_inverse := root.global_transform.affine_inverse()
+    for mesh_node in mesh_nodes:
+        if not mesh_node is MeshInstance3D:
+            continue
+        var aabb: AABB = mesh_node.get_aabb()
+        for corner in range(8):
+            var local_point := aabb.get_endpoint(corner)
+            var root_point: Vector3 = root_inverse * mesh_node.global_transform * local_point
+            minimum = minimum.min(root_point)
+            maximum = maximum.max(root_point)
+            has_bounds = true
+    if not has_bounds:
+        return {"mesh_count": mesh_nodes.size(), "available": false}
+    var height := maximum.y - minimum.y
+    return {
+        "mesh_count": mesh_nodes.size(),
+        "available": true,
+        "minimum": _vec(minimum),
+        "maximum": _vec(maximum),
+        "raw_height": height,
+        "current_runtime_base_scale_for_1_92m": 1.92 / height if height > 0.000001 else null,
+    }
+
 func _bone_snapshot(skeleton: Skeleton3D) -> Dictionary:
     var result := {}
     for index in range(skeleton.get_bone_count()):
@@ -61,14 +99,25 @@ func _load_scene_skeleton(path: String) -> Dictionary:
     var instance = packed.instantiate()
     if instance == null:
         return {"error": "Could not instantiate: " + path}
+    get_root().add_child(instance)
+    var root_node := instance as Node3D
     var skeleton := _find_skeleton(instance)
     if skeleton == null:
-        instance.free()
+        instance.queue_free()
         return {"error": "No Skeleton3D found: " + path}
     var snapshot := _bone_snapshot(skeleton)
     var count := skeleton.get_bone_count()
-    instance.free()
-    return {"bone_count": count, "bones": snapshot}
+    var root_transform := _transform_snapshot(root_node.transform) if root_node != null else {}
+    var skeleton_transform := _transform_snapshot(skeleton.transform)
+    var mesh_bounds := _mesh_bounds_in_root(root_node) if root_node != null else {"available": false}
+    instance.queue_free()
+    return {
+        "bone_count": count,
+        "bones": snapshot,
+        "root_transform": root_transform,
+        "skeleton_transform": skeleton_transform,
+        "mesh_bounds_in_root": mesh_bounds,
+    }
 
 func _run() -> void:
     var map_file := FileAccess.open(MAP_PATH, FileAccess.READ)
@@ -96,6 +145,8 @@ func _run() -> void:
             var current: Dictionary = loaded.bones
             if current.keys().size() != source_reference.keys().size():
                 source_errors.append(filename + ": source skeleton bone count differs")
+            elif current.keys().any(func(name): return not source_reference.has(name)):
+                source_errors.append(filename + ": source skeleton bone names differ")
     var models: Array = []
     for filename in MODEL_FILES:
         var target := _load_scene_skeleton(MODEL_DIR + "/" + filename)
@@ -151,6 +202,10 @@ func _run() -> void:
         models.append({
             "model": filename,
             "target_bone_count": target.bone_count,
+            "target_root_transform": target.root_transform,
+            "target_skeleton_transform": target.skeleton_transform,
+            "target_mesh_bounds_in_root": target.mesh_bounds_in_root,
+            "target_bone_hierarchy": target_bones,
             "mapped_pair_count": rows.size(),
             "missing_source_bones": missing_source,
             "missing_target_bones": missing_target,
@@ -160,6 +215,7 @@ func _run() -> void:
     var output := {
         "purpose": "Diagnostic rest-pose and hierarchy comparison only; not a retargeted animation preview.",
         "source_skeleton_bone_count": source_reference.size(),
+        "source_bone_hierarchy": source_reference,
         "source_errors": source_errors,
         "mapping_pair_count": pairs.size(),
         "models": models,
