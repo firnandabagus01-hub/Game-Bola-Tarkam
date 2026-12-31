@@ -88,6 +88,26 @@ describe('findNearestTurnoverDefenderId', () => {
     );
     assert.equal(id, 1);
   });
+
+  it('never switches control to a stunned or sliding player, even when closer', () => {
+    const id = findNearestTurnoverDefenderId(
+      [
+        { id: 1, teamId: 0, role: 'DEFENDER', x: -8, z: 0, stunTimer: 0.8, slideTimer: 0 },
+        { id: 2, teamId: 0, role: 'MIDFIELDER', x: -14, z: 1, stunTimer: 0, slideTimer: 0 },
+        { id: 3, teamId: 0, role: 'WINGER', x: -7, z: 1, stunTimer: 0, slideTimer: 0.5 },
+      ],
+      0, -8, 0, -26
+    );
+    assert.equal(id, 2);
+  });
+
+  it('returns null when no outfield player can respond or inputs are invalid', () => {
+    const players = [
+      { id: 1, teamId: 0 as const, role: 'DEFENDER' as const, x: -8, z: 0, stunTimer: 0.5, slideTimer: 0 },
+    ];
+    assert.equal(findNearestTurnoverDefenderId(players, 0, -8, 0, -26), null);
+    assert.equal(findNearestTurnoverDefenderId(players, 0, Number.NaN, 0, -26), null);
+  });
 });
 
 describe('pickReplayClipKey', () => {
