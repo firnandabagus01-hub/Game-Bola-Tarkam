@@ -6521,7 +6521,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             outGraceTimer <= 0 &&
             carrierBoundaryRestart?.kind === 'THROW_IN'
           ) {
-            const sideZ = Math.sign(ball.owner!.pos.z || 1) * PITCH_HALF_W;
+            const sideZ = Math.sign(ball.pos.z || 1) * PITCH_HALF_W;
             const restartTeam = carrierBoundaryRestart.team;
             triggerOutRestart(
               'THROW_IN',
