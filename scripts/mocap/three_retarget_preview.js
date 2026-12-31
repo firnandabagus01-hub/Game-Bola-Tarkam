@@ -134,14 +134,14 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
   }
   if (missing.length) throw new Error('Global-rest retarget missing bones: ' + JSON.stringify(missing));
 
-  const sourceRoot = boneByName.get('root');
-  const targetRoot = targetBoneByName.get('Root');
-  if (!sourceRoot || !targetRoot) throw new Error('Global-rest retarget requires mapped source/target root bones');
-  const sourceRootRest = sourceRoot.getWorldQuaternion(new THREE.Quaternion()).normalize();
-  const targetRootRest = targetRoot.getWorldQuaternion(new THREE.Quaternion()).normalize();
-  // One consistent coordinate-frame conversion for the whole skeleton. Per-bone
-  // basis conjugation was unstable when source and target parent hierarchies differ.
-  const frameChange = targetRootRest.clone().multiply(sourceRootRest.clone().invert()).normalize();
+  // Each matched joint has its own rest-pose coordinate basis. Convert its
+  // world-space motion through that joint's basis, then solve target-local
+  // rotation against the already-updated target parent. This avoids assuming
+  // identical local axes between the UE5 and GLB rigs.
+  for (const item of mapped) {
+    item.basisChange = item.targetRestWorld.clone()
+      .multiply(item.sourceRestWorld.clone().invert()).normalize();
+  }
 
   // Parent-first order is required when converting desired world rotations back
   // into target-local rotations.
@@ -166,9 +166,9 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
     for (const item of mapped) {
       const sourceCurrentWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
       const sourceWorldDelta = sourceCurrentWorld.multiply(item.sourceRestWorld.clone().invert()).normalize();
-      const targetWorldDelta = frameChange.clone()
+      const targetWorldDelta = item.basisChange.clone()
         .multiply(sourceWorldDelta)
-        .multiply(frameChange.clone().invert())
+        .multiply(item.basisChange.clone().invert())
         .normalize();
       const desiredTargetWorld = targetWorldDelta.multiply(item.targetRestWorld.clone()).normalize();
       const parentWorld = item.targetBone.parent
@@ -303,7 +303,7 @@ async function main() {
         file,
         sourceBones: sourceBoneInventory.boneByName.size,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
-        retargetMethod: 'local-rest quaternion delta with inverse per-bone basis correction; in-place (no root translation)',
+        retargetMethod: 'per-joint global-rest basis conversion with parent-first world-to-local solve; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
