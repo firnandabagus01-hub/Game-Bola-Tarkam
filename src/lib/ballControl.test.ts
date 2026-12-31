@@ -53,3 +53,18 @@ test('invalid challenge measurements are rejected safely', () => {
   assert.equal(canChallengeForPossession(Number.NaN, 1, 0), false);
   assert.equal(canChallengeForPossession(0.4, Number.NaN, 0), false);
 });
+
+
+test('high first touches require players to get closer than ground-ball controls', () => {
+  const ground = getBallTrapRadius(true, true, 0.3);
+  const chest = getBallTrapRadius(true, true, 1.25);
+  const head = getBallTrapRadius(true, true, 1.9);
+  assert.ok(chest < ground);
+  assert.ok(head < chest);
+  assert.equal(canTrapBall(head + 0.01, head, true, 0.8, true), false);
+  assert.equal(canTrapBall(head - 0.01, head, true, 0.8, true), true);
+});
+
+test('invalid ball height does not create an expanded control radius', () => {
+  assert.equal(getBallTrapRadius(true, true, Number.NaN), getBallTrapRadius(true, true));
+});
