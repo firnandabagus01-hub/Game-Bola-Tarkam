@@ -92,6 +92,13 @@ jobs:
                   print(f"Extracted: {name} ({len(data)} bytes)")
           PY
 
+      - name: Stage target GLB rigs and rest-pose diagnostic
+        run: |
+          mkdir -p inspection/assets/target_models inspection/tools
+          cp public/models/*.glb inspection/assets/target_models/
+          cp scripts/mocap/pack05_bone_map.json inspection/assets/pack05_bone_map.json
+          cp scripts/mocap/inspect_pack05_rest_pose.gd inspection/tools/inspect_pack05_rest_pose.gd
+
       - name: Create Godot FBX inspection script
         run: |
           cat > inspection/tools/inspect_pack05.gd <<'GD'
@@ -217,6 +224,9 @@ jobs:
       - name: Validate Pack 05 bone-name mapping against all game character rigs
         run: python3 scripts/mocap/validate_pack05_mapping.py
 
+      - name: Compare source and target rest poses and bone hierarchy
+        run: godot --headless --path inspection --script res://tools/inspect_pack05_rest_pose.gd
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
@@ -225,5 +235,6 @@ jobs:
           path: |
             inspection/mocap_pack05_report.json
             inspection/pack05_mapping_validation.json
+            inspection/pack05_rest_pose_comparison.json
           if-no-files-found: warn
           retention-days: 14
