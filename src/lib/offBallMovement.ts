@@ -1,3 +1,5 @@
+export const MAX_ACTIVE_OFF_BALL_OFFSET = 5.2;
+
 export interface OffBallCallInput {
   isSameTeamAttacking: boolean;
   isBallCarrier: boolean;
@@ -56,6 +58,14 @@ export function computeActiveOffBallOffset(input: ActiveRunInput): ActiveRunOffs
   if (input.role === 'KEEPER') {
     return { dx: 0, dz: 0, urgentRun: false };
   }
+  const numericInputs = [
+    input.time, input.playerId, input.playerX, input.playerZ,
+    input.carrierX, input.carrierZ, input.nearestOppX, input.nearestOppZ,
+    input.nearestOppDist,
+  ];
+  if (!numericInputs.every(Number.isFinite)) {
+    return { dx: 0, dz: 0, urgentRun: false };
+  }
 
   const phase = input.time * 1.35 + input.playerId * 1.91;
   const rhythmX = Math.sin(phase);
@@ -85,11 +95,12 @@ export function computeActiveOffBallOffset(input: ActiveRunInput): ActiveRunOffs
   }
 
   // Peel away from the closest marker when shadowed.
-  if (input.nearestOppDist < 4.6) {
+  const opponentDistance = Math.max(0, input.nearestOppDist);
+  if (opponentDistance < 4.6) {
     const awayX = input.playerX - input.nearestOppX;
     const awayZ = input.playerZ - input.nearestOppZ;
     const len = Math.hypot(awayX, awayZ) || 1;
-    const strength = ((4.6 - input.nearestOppDist) / 4.6) * 3.4;
+    const strength = ((4.6 - opponentDistance) / 4.6) * 3.4;
     dx += (awayX / len) * strength;
     dz += (awayZ / len) * strength;
     urgentRun = true;
@@ -107,6 +118,15 @@ export function computeActiveOffBallOffset(input: ActiveRunInput): ActiveRunOffs
     dx += perpX * side * 3.6;
     dz += perpZ * side * 3.6;
     urgentRun = true;
+  }
+
+  // Combine all movement cues, then cap the final offset so overlapping
+  // unmarking requests cannot send the support target abruptly across the pitch.
+  const magnitude = Math.hypot(dx, dz);
+  if (magnitude > MAX_ACTIVE_OFF_BALL_OFFSET) {
+    const scale = MAX_ACTIVE_OFF_BALL_OFFSET / magnitude;
+    dx *= scale;
+    dz *= scale;
   }
 
   return { dx, dz, urgentRun };
