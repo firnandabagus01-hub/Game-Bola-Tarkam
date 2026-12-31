@@ -77,7 +77,7 @@ import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../li
 import { shouldSprintForBallReception } from '../lib/receiverMovement';
 import { shouldBlockCommittedTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
-import { getPlayerSeparationCorrection } from '../lib/playerCollision';
+import { getPlayerSeparationCorrection, getTackleImpactImpulse } from '../lib/playerCollision';
 import { resolveFacingDirection } from '../lib/playerMovement';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
@@ -130,6 +130,7 @@ import {
   buildRiggedPlayerModel,
   getLoadedRiggedGltfs,
   playRiggedAnim,
+  playRiggedLocomotion,
   preloadRiggedCharacters,
   resetRigToClip,
   setReplayRigPose,
@@ -5085,6 +5086,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
           if (p.stunTimer > 0) {
             p.stunTimer -= dt;
+            // A knocked-down player must not retain the pre-impact running velocity.
+            // Knockback remains the only movement during the fall; bleed normal velocity
+            // away so the player does not resume an old sprint when the stun ends.
+            p.vel.multiplyScalar(Math.exp(-8.0 * dt));
             p.knockback.multiplyScalar(Math.exp(-5.4 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             clampPlayerPosition(p);
@@ -5127,13 +5132,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
           } else if (p.slideTimer > 0) {
             p.slideTimer -= dt;
+            // Slide motion is driven by tackle knockback; fade the old run velocity
+            // so it cannot kick back in abruptly when the slide window ends.
+            p.vel.multiplyScalar(Math.exp(-8.0 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
-            if (p.rigged) {
-              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.92, 1 - Math.exp(-18 * dt));
-              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.30), 1 - Math.exp(-18 * dt));
-            } else if (p.visual) {
+            // Rigged players are posed by the authored slide clip in the animation
+            // update below. Do not rotate/lower the whole model here as well: that
+            // double-drives the same body and makes a slide look like a rigid plank.
+            if (!p.rigged && p.visual) {
               p.visual.bodyTilt.rotation.x = -1.08;
               p.visual.bodyTilt.position.y = -0.24;
             }
@@ -5182,8 +5190,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   target.skillTime = 0;
                   target.skillContactFired = false;
                   // The victim is pushed away from the actual contact point, not in the tackler's facing direction.
-                  target.knockback.set(-hitFx / hitLen * 6.2, 0, -hitFz / hitLen * 6.2);
-                  target.airVy = 0.55;
+                  const impactImpulse = getTackleImpactImpulse(p.knockback.length());
+                  target.knockback.set(-hitFx / hitLen * impactImpulse.horizontal, 0, -hitFz / hitLen * impactImpulse.horizontal);
+                  target.airVy = impactImpulse.vertical;
                   target.aiState = 'STUNNED';
                   target.stunGroup.visible = true;
                   spawnDust(target.pos.x, 0.08, target.pos.z, 5);
@@ -6428,9 +6437,26 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               targetY = p.restY + getGroundedKeeperDiveOffset(extension, highReach);
               playRiggedAnim(rig, 'save', 1.0, 0.08);
             } else if (p.slideTimer > 0) {
-              targetRotX = -0.44;
-              targetY = p.restY - 0.14;
-              playRiggedAnim(rig, 'slide', 0.92, 0.08);
+              if (rig.actions.slide) {
+                // The authored skeletal clip owns the body pose; avoid adding a
+                // second whole-body tilt on top of the animated hips and limbs.
+                targetRotX = 0;
+                targetY = p.restY;
+                playRiggedAnim(rig, 'slide', 0.92, 0.08);
+              } else {
+                // Missing tackle clip: do not leave the previous run/walk action
+                // playing underneath the fallback slide pose. Prefer the authored
+                // hit reaction; if even that clip is unavailable, stop stale actions.
+                targetRotX = -0.44;
+                targetY = p.restY - 0.14;
+                if (rig.actions.hit) {
+                  playRiggedAnim(rig, 'hit', 0.82, 0.08);
+                } else {
+                  rig.mixer.stopAllAction();
+                  rig.oneShotTimer = 0;
+                  rig.currentKey = 'idle';
+                }
+              }
             } else if (p.stunTimer > 0) {
               // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
               rig.mixer.update(dt);
@@ -6504,13 +6530,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               }
               if (rig.oneShotTimer <= 0) {
                 const spd = Math.hypot(p.vel.x, p.vel.z);
-                if (spd < 0.35) {
-                  playRiggedAnim(rig, 'idle', 1.0, 0.16);
-                } else if (spd < 4.5) {
-                  playRiggedAnim(rig, 'walk', Math.max(0.85, spd * 0.32), 0.14);
-                } else {
-                  playRiggedAnim(rig, 'run', THREE.MathUtils.clamp(spd * 0.145, 0.9, 1.65), 0.12);
-                }
+                playRiggedLocomotion(rig, spd, 0.16);
               }
             }
             const poseAlpha = 1 - Math.exp(-16 * dt);

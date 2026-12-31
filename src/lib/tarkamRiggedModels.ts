@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { getLocomotionBlend } from './locomotionBlend';
+import { getOneShotHoldDuration } from './oneShotTiming';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
@@ -52,10 +54,12 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   kickR: ['CharacterArmature|Kick_Right', 'Kick_Right'],
   kickL: ['CharacterArmature|Kick_Left', 'Kick_Left'],
   roll: ['CharacterArmature|Roll', 'Roll'],
-  // Prefer a dedicated slide/tackle clip; use a low roll clip only when the asset has no tackle clip.
-  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide', 'CharacterArmature|Roll', 'Roll'],
-  // Do NOT map fall to Death — Death translates hips into -Y causing underground clipping!
-  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'CharacterArmature|Idle', 'Idle'],
+  // Only use an authored slide/tackle clip. A generic roll is not a football tackle.
+  // If the asset lacks one, the arena uses its restrained fallback body pose.
+  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide'],
+  // Never substitute Idle for a fall: its looping limb motion fights the impact pose.
+  // Death is also excluded because its root translation can drive the player underground.
+  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
@@ -367,6 +371,46 @@ export function buildRiggedPlayerModel(
   };
 }
 
+/**
+ * Blend idle, walk and run continuously from measured ground speed.
+ * Non-locomotion actions fade away on entry; locomotion clips then share
+ * normalized weights rather than snapping between discrete animation states.
+ */
+export function playRiggedLocomotion(rig: RiggedPlayerVisual, speed: number, fadeSec = 0.14) {
+  const blend = getLocomotionBlend(speed);
+  const keys: Array<'idle' | 'walk' | 'run'> = ['idle', 'walk', 'run'];
+  const isLocomotionKey = (key: RiggedAnimKey): key is 'idle' | 'walk' | 'run' =>
+    key === 'idle' || key === 'walk' || key === 'run';
+  if (!isLocomotionKey(rig.currentKey)) {
+    for (const key of Object.keys(rig.actions) as RiggedAnimKey[]) {
+      if (!isLocomotionKey(key)) rig.actions[key]?.fadeOut(fadeSec);
+    }
+  }
+  for (const key of keys) {
+    const action = rig.actions[key];
+    if (!action) continue;
+    action.enabled = true;
+    action.paused = false;
+    action.setEffectiveWeight(blend[key]);
+    action.setEffectiveTimeScale(
+      key === 'walk'
+        ? THREE.MathUtils.clamp(speed / 2.2, 0.72, 1.42)
+        : key === 'run'
+          ? THREE.MathUtils.clamp(speed / 5.0, 0.78, 1.42)
+          : 1
+    );
+    if (!action.isRunning()) {
+      action.reset();
+      action.play();
+    }
+  }
+  rig.currentKey = blend.run >= blend.walk && blend.run > 0.001
+    ? 'run'
+    : blend.walk > 0.001
+      ? 'walk'
+      : 'idle';
+}
+
 export function playRiggedAnim(
   rig: RiggedPlayerVisual,
   key: RiggedAnimKey,
@@ -376,11 +420,21 @@ export function playRiggedAnim(
 ) {
   const next = rig.actions[key];
   if (!next) return;
-  if (rig.currentKey === key && !forceRestart) {
+  if (
+    rig.currentKey === key &&
+    !forceRestart &&
+    key !== 'kickR' &&
+    key !== 'kickL'
+  ) {
     next.setEffectiveTimeScale(speed);
     return;
   }
   const prev = rig.actions[rig.currentKey];
+  if (key !== 'idle' && key !== 'walk' && key !== 'run') {
+    for (const locomotionKey of ['idle', 'walk', 'run'] as const) {
+      if (locomotionKey !== rig.currentKey) rig.actions[locomotionKey]?.fadeOut(fadeSec);
+    }
+  }
   next.reset();
   next.enabled = true;
   next.paused = false;
@@ -394,8 +448,11 @@ export function playRiggedAnim(
   }
   rig.currentKey = key;
   if (ONE_SHOT_KEYS.has(key)) {
-    const dur = next.getClip().duration / Math.max(0.25, speed);
-    rig.oneShotTimer = key === 'kickL' ? Math.min(0.26, dur * 0.56) : Math.min(0.38, dur * 0.68);
+    rig.oneShotTimer = getOneShotHoldDuration(
+      key as 'kickR' | 'kickL' | 'roll' | 'slide' | 'hit' | 'interact' | 'save',
+      next.getClip().duration,
+      speed
+    );
   }
 }
 

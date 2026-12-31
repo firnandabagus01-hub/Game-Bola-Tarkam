@@ -39,3 +39,23 @@ test('invalid coordinates and invalid radii are safely ignored', () => {
   assert.equal(getPlayerSeparationCorrection(0, 0, 0, 0, 1, 2, Number.NaN), null);
   assert.equal(getPlayerSeparationCorrection(0, 0, 0, 0, 1, 2, -1), null);
 });
+
+import { getTackleImpactImpulse } from './playerCollision.js';
+
+test('tackle recoil scales with contact speed instead of using one fixed force', () => {
+  const soft = getTackleImpactImpulse(4);
+  const committed = getTackleImpactImpulse(14);
+  const hard = getTackleImpactImpulse(24);
+  assert.ok(soft.horizontal < committed.horizontal);
+  assert.ok(committed.horizontal < hard.horizontal);
+  assert.ok(soft.vertical < committed.vertical);
+  assert.ok(committed.vertical < hard.vertical);
+});
+
+test('tackle recoil remains bounded and safely ignores invalid speeds', () => {
+  const max = getTackleImpactImpulse(1000);
+  assert.equal(max.horizontal, 6.2);
+  assert.equal(max.vertical, 0.78);
+  assert.deepEqual(getTackleImpactImpulse(Number.NaN), { horizontal: 0, vertical: 0 });
+  assert.deepEqual(getTackleImpactImpulse(-2), { horizontal: 0, vertical: 0 });
+});

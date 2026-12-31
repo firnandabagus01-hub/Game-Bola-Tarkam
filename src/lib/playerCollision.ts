@@ -53,3 +53,25 @@ export function getPlayerSeparationCorrection(
     bDz: nz * push,
   };
 }
+
+/**
+ * Scale a knocked player's recoil to the actual slide speed at contact.
+ * Soft contact still causes a readable stumble; committed high-speed tackles
+ * produce a stronger fall without giving every collision the same impulse.
+ */
+export interface TackleImpactImpulse {
+  horizontal: number;
+  vertical: number;
+}
+
+export function getTackleImpactImpulse(impactSpeed: number): TackleImpactImpulse {
+  if (!Number.isFinite(impactSpeed) || impactSpeed <= 0) {
+    return { horizontal: 0, vertical: 0 };
+  }
+
+  const speed = Math.min(24, impactSpeed);
+  return {
+    horizontal: Math.max(2.4, Math.min(6.2, 1.65 + speed * 0.29)),
+    vertical: Math.max(0.18, Math.min(0.78, 0.12 + speed * 0.035)),
+  };
+}
