@@ -62,7 +62,7 @@ test('airborne prediction includes spin and bounds invalid horizons', () => {
 test('full ball trajectory transitions from flight into an uneven-pitch bounce and roll', async () => {
   const { predictBallTrajectoryPosition } = await import('./ballFlight');
   const result = predictBallTrajectoryPosition(0, 0.7, 0, 8, -2, 0, 0.8);
-  assert.ok(result.y >= 0.25);
+  assert.ok(result.y !== undefined && result.y >= 0.25);
   assert.ok(result.vx > 0 && result.vx < 8);
   assert.ok(Number.isFinite(result.x));
 });
