@@ -33,7 +33,7 @@ export function getBallHeightAtTime(
 
 import { getSurfaceGroundDrag } from './groundBallTrajectory';
 
-export interface AirBallPosition { x: number; y: number; z: number; vx: number; vy: number; vz: number; }
+export interface AirBallPosition { x: number; y?: number; z: number; vx: number; vy: number; vz: number; }
 
 /** Mirrors live airborne gravity, quadratic drag and Magnus curve for AI interception. */
 export function predictAirBallPosition(
