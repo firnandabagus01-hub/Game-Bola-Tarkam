@@ -192,6 +192,9 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
         "max_global_reconstruction_error": max_reconstruction_error,
         "max_target_pose_translation": max_target_pose_translation,
         "max_target_pose_rotation_degrees": max_target_pose_rotation_degrees,
+        "max_translation_detail": max_translation_detail,
+        "max_rotation_detail": max_rotation_detail,
+        "root_motion_samples": root_motion_samples,
         "samples": sample_results,
     }
 
