@@ -379,9 +379,11 @@ export function buildRiggedPlayerModel(
 export function playRiggedLocomotion(rig: RiggedPlayerVisual, speed: number, fadeSec = 0.14) {
   const blend = getLocomotionBlend(speed);
   const keys: Array<'idle' | 'walk' | 'run'> = ['idle', 'walk', 'run'];
-  if (!keys.includes(rig.currentKey)) {
+  const isLocomotionKey = (key: RiggedAnimKey): key is 'idle' | 'walk' | 'run' =>
+    key === 'idle' || key === 'walk' || key === 'run';
+  if (!isLocomotionKey(rig.currentKey)) {
     for (const key of Object.keys(rig.actions) as RiggedAnimKey[]) {
-      if (!keys.includes(key)) rig.actions[key]?.fadeOut(fadeSec);
+      if (!isLocomotionKey(key)) rig.actions[key]?.fadeOut(fadeSec);
     }
   }
   for (const key of keys) {
