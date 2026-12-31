@@ -146,7 +146,7 @@ function collectSourceBones(sourceScene) {
   };
 }
 
-function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 30) {
+async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 15) {
   const { boneByName, duplicateNames, selectedSkeletonBoneCount, selectedSkinnedMesh, sourceSkeletonCandidateCount } = collectSourceBones(sourceScene);
   const targetBones = target.skinnedMesh.skeleton.bones;
   const targetBoneByName = new Map(targetBones.map(bone => [bone.name, bone]));
@@ -189,6 +189,11 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
   sourceMixer.clipAction(sourceClip).play();
 
   for (let frame = 0; frame < frameCount; frame++) {
+    // Yield periodically so the browser can paint progress and Playwright can observe completion.
+    if (frame % 12 === 0) {
+      status.textContent = 'Sampling ' + sourceClip.name + ': ' + frame + '/' + frameCount;
+      await new Promise(resolve => requestAnimationFrame(() => resolve()));
+    }
     const time = Math.min(frame / fps, Math.max(0, sourceClip.duration - 1e-5));
     times[frame] = time;
     sourceMixer.setTime(time);
@@ -303,7 +308,7 @@ async function main() {
       }
 
       const coverage = trackCoverage(sourceClip, sourceNames);
-      const retargetResult = buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, 30);
+      const retargetResult = await buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, 15);
       const retargetedClip = retargetResult.clip;
       if (!retargetedClip.tracks.length) throw new Error('Local-rest retargeter produced zero target tracks');
       const mixer = new THREE.AnimationMixer(target.clone);
