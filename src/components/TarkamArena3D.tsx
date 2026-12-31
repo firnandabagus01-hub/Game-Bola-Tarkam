@@ -2045,7 +2045,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       stunTimer: number;
       slideTimer: number;
     }> = [];
-    const replayClipByPlayer = new Map<number, 'idle' | 'walk' | 'run' | 'save'>();
+    const replayClipByPlayer = new Map<number, 'idle' | 'walk' | 'run' | 'slide' | 'save'>();
     const replaySpeedByPlayer = new Map<number, number>();
     const replayStrideByPlayer = new Map<number, number>();
     const replayFrames: ReplayFrame[] = [];
@@ -7391,8 +7391,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
 
             // Distance-synced stride phase guarantees legs move proportionally with zero sliding!
             const prevStride = replayStrideByPlayer.get(snapshot.id) ?? 0;
+            // One-shot tackle clips need their own local time, not accumulated run-cycle stride.
+            const strideBase = chosenClip === 'slide' || prevClip === 'slide' ? 0 : prevStride;
             const phaseRate = chosenClip === 'run' ? 0.24 : chosenClip === 'walk' ? 0.42 : 1.0;
-            const nextStride = prevStride + (inIntroBumper ? 0 : (chosenClip === 'idle' ? frameDt * 0.85 : frameDt * replayTimeScale * Math.max(0.85, smoothSpd) * phaseRate));
+            const nextStride = chosenClip === 'slide'
+              ? (prevClip === 'slide' ? prevStride + (inIntroBumper ? 0 : frameDt * replayTimeScale) : 0)
+              : strideBase + (inIntroBumper ? 0 : (chosenClip === 'idle' ? frameDt * 0.85 : frameDt * replayTimeScale * Math.max(0.85, smoothSpd) * phaseRate));
             replayStrideByPlayer.set(snapshot.id, nextStride);
 
             const groundedOffset = THREE.MathUtils.lerp(snapshot.bodyYOffset ?? 0, next.bodyYOffset ?? 0, blend);
