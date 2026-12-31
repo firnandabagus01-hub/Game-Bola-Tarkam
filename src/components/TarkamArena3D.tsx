@@ -2902,10 +2902,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
           const receiveDistance = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
-          const receiveSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * receiveDistance), 9.5, 16.5);
-          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, receiveDistance / receiveSpeed, 0.48);
-          const leadX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-          const leadZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const initialSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * receiveDistance), 9.5, 16.5);
+          const initialLead = getStandardPassReceiverLead(m.vel.x, m.vel.z, receiveDistance / initialSpeed, 0.48);
+          const firstX = THREE.MathUtils.clamp(m.pos.x + initialLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const firstZ = THREE.MathUtils.clamp(m.pos.z + initialLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const firstDistance = Math.max(0.1, Math.hypot(firstX - ball.pos.x, firstZ - ball.pos.z));
+          const firstSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * firstDistance), 9.5, 16.5);
+          const correctedLead = getStandardPassReceiverLead(m.vel.x, m.vel.z, firstDistance / firstSpeed, 0.48);
+          const leadX = THREE.MathUtils.clamp(m.pos.x + correctedLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const leadZ = THREE.MathUtils.clamp(m.pos.z + correctedLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
           const dz = leadZ - p.pos.z;
           const dist = Math.hypot(dx, dz);
