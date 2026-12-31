@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getThroughPassAimLead, getThroughReceiverLead } from './throughPassLead';
+import { getStandardPassReceiverLead, getThroughPassAimLead, getThroughReceiverLead } from './throughPassLead';
 
 test('through-pass lead gives longer passes more time for a moving receiver', () => {
   const short = getThroughReceiverLead(5, 0, 8);
@@ -36,4 +36,20 @@ test('through-pass aim lead scales with distance and respects both mode caps', (
   assert.equal(getThroughPassAimLead(100, false), 6.8);
   assert.equal(getThroughPassAimLead(100, true), 3.2);
   assert.equal(getThroughPassAimLead(Number.NaN, false), 0);
+});
+
+test('standard pass receiver lead follows estimated flight time', () => {
+  const short = getStandardPassReceiverLead(4, 0, 0.3, 0.48);
+  const long = getStandardPassReceiverLead(4, 0, 0.9, 0.48);
+  assert.ok(long.x > short.x);
+});
+
+test('standard pass receiver lead respects the delivery displacement cap', () => {
+  const lead = getStandardPassReceiverLead(20, 0, 1.2, 0.56);
+  assert.ok(Math.abs(Math.hypot(lead.x, lead.z) - 4.4) < 1e-9);
+});
+
+test('invalid standard pass flight estimates safely produce no lead', () => {
+  assert.deepEqual(getStandardPassReceiverLead(Number.NaN, 2, 0.5, 0.48), { x: 0, z: 0 });
+  assert.deepEqual(getStandardPassReceiverLead(2, 2, -1, 0.48), { x: 0, z: 0 });
 });
