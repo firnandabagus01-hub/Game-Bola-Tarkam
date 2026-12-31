@@ -76,14 +76,23 @@ function makeTargetClone(gltf) {
   // SkeletonUtils.retargetClip expects the mixer/target root itself to expose .skeleton
   // and to contain the bone hierarchy, not the individual SkinnedMesh child.
   clone.skeleton = skinnedMesh.skeleton;
+  const primaryBones = new Set(skinnedMesh.skeleton.bones);
+  const uniqueSkeletons = new Set(skinnedMeshes.map(mesh => mesh.skeleton));
   return {
     clone,
     skinnedMesh,
     skinnedMeshCount: skinnedMeshes.length,
+    skeletonInstanceCount: uniqueSkeletons.size,
     skinnedMeshes: skinnedMeshes.map(mesh => ({
       name: mesh.name,
       boneCount: mesh.skeleton.bones.length,
       boneNames: mesh.skeleton.bones.map(bone => bone.name),
+      skeletonUuid: mesh.skeleton.uuid,
+      sharesPrimarySkeleton: mesh.skeleton === skinnedMesh.skeleton,
+      sharedPrimaryBoneObjects: mesh.skeleton.bones.filter(bone => primaryBones.has(bone)).length,
+      bindMode: mesh.bindMode,
+      bindMatrix: mesh.bindMatrix.elements,
+      bindMatrixInverse: mesh.bindMatrixInverse.elements,
     })),
     scale,
     rawHeight: height,
