@@ -4424,16 +4424,30 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const startX = ev.taker.pos.x;
               const startZ = sideSign * (PITCH_HALF_W - 0.34);
               ball.pos.set(startX, 2.02, startZ);
-              const dx = ev.team === 0 ? kickDir.x * Math.min(9.5, dist) : ev.receiver.pos.x - startX;
-              const dz = ev.team === 0 ? kickDir.z * Math.min(9.5, dist) : ev.receiver.pos.z - startZ;
-              const actualDist = Math.max(1.5, Math.hypot(dx, dz));
+              // Aim from the actual release point (inside the touchline), not the taker's
+              // pre-throw position outside the pitch. User aim controls direction; distance
+              // stays tied to the selected receiver so the throw is not routinely overhit.
+              const targetDx = ev.receiver.pos.x - startX;
+              const targetDz = ev.receiver.pos.z - startZ;
+              const targetDist = Math.max(1.5, Math.hypot(targetDx, targetDz));
+              const throwDir = ev.team === 0
+                ? kickDir
+                : _vB.set(targetDx, 0, targetDz).normalize();
+              const dx = throwDir.x * targetDist;
+              const dz = throwDir.z * targetDist;
               const vy = 3.9;
-              const flightT = getBallTimeToHeight(2.02, vy, 0.45) ?? 1.1;
-              const horizSpd = THREE.MathUtils.clamp(actualDist / Math.max(0.4, flightT), 5.5, 11.5);
+              const flightT = getBallTimeToHeight(2.02, vy, BALL_RADIUS) ?? 1.1;
+              let horizSpd = targetDist / Math.max(0.4, flightT);
+              // Compensate for the same quadratic air drag applied by the ball simulation.
+              for (let i = 0; i < 3; i++) {
+                const dragRate = THREE.MathUtils.clamp(0.02 * Math.hypot(horizSpd, vy), 0.18, 0.72);
+                const travelTime = (1 - Math.exp(-dragRate * flightT)) / dragRate;
+                horizSpd = targetDist / Math.max(0.35, travelTime);
+              }
               ball.lastOwner = ev.taker;
               ball.lastTeamTouch = ev.team;
               ball.lockTimer = 0.42;
-              ball.vel.set((dx / actualDist) * horizSpd, vy, (dz / actualDist) * horizSpd);
+              ball.vel.set(throwDir.x * horizSpd, vy, throwDir.z * horizSpd);
               ev.taker.pos.z = sideSign * (PITCH_HALF_W - 0.65);
               if (ev.taker.rigged) {
                 ev.taker.rigged.oneShotTimer = 0;
@@ -4481,7 +4495,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             teamPressLine.visible = false;
             throughTargetRing.visible = false;
             throwRecvTarget = ev.kind === 'PENALTY' ? null : ev.receiver;
-            throwRecvTimer = ev.kind === 'PENALTY' ? 0 : 0.95;
+            // Keep receiver commitment active through the full aerial throw and first control.
+            throwRecvTimer = ev.kind === 'THROW_IN' ? 1.65 : ev.kind === 'PENALTY' ? 0 : 0.95;
 
             if (ev.team === 0) assignControlled(ev.kind === 'PENALTY' || (ev.kind === 'FREE_KICK' && didKick) ? ev.taker : ev.receiver);
             inputRef.current.teamHasBall = false;
@@ -5128,7 +5143,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ) {
                 // Auto-receive a pass, then keep chasing if it misses or becomes a loose ball.
                 const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
-                const intendedReceiver = passRecvTimer > 0 && passRecvTarget === p;
+                const intendedReceiver =
+                  (passRecvTimer > 0 && passRecvTarget === p) ||
+                  (throwRecvTimer > 0 && throwRecvTarget === p);
                 const catchHeight = intendedReceiver ? 1.65 : 1.45;
                 const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
                 const descendT = ball.pos.y > catchHeight
@@ -5530,8 +5547,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 dirZ = dribbleZ;
                 sprinting = true;
               }
-            } else if (!ball.owner && passRecvTimer > 0 && passRecvTarget === p) {
-              // A committed pass receiver has priority over generic ball-chaser selection.
+            } else if (
+              !ball.owner &&
+              ((passRecvTimer > 0 && passRecvTarget === p) ||
+                (throwRecvTimer > 0 && throwRecvTarget === p))
+            ) {
+              // A committed pass/throw-in receiver has priority over generic ball-chaser selection.
               // Keep the intended teammate moving toward the predicted interception point.
               p.aiState = 'CHASE_BALL';
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
@@ -5569,7 +5590,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               // Predictive ball interception (chases where fast moving ball WILL be!)
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
-              const catchHeight = passRecvTimer > 0 && passRecvTarget === p ? 1.65 : 1.45;
+              const catchHeight =
+                (passRecvTimer > 0 && passRecvTarget === p) ||
+                (throwRecvTimer > 0 && throwRecvTarget === p)
+                  ? 1.65
+                  : 1.45;
               const descendT = ball.pos.y > catchHeight
                   ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                   : approachT;
@@ -5891,7 +5916,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
 
             // Crisp loose-ball trap & fair body-duel steal (passer never steals back their own pass!)
-            const isIntendedRecv = p === passRecvTarget && passRecvTimer > 0;
+            const isIntendedRecv =
+              (p === passRecvTarget && passRecvTimer > 0) ||
+              (p === throwRecvTarget && throwRecvTimer > 0);
             const blockedByThrowRecv =
               throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId && p !== throwRecvTarget;
             const passStillFast = Math.hypot(ball.vel.x, ball.vel.z) >= 3.2;
