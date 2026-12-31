@@ -26,3 +26,18 @@ export const shouldLoftThroughPass = (
   accurate: boolean,
   laneBlocked: boolean
 ): boolean => forceLob || (!accurate && laneBlocked);
+
+/**
+ * Resolve standard-pass height using the same priority as the final kick:
+ * explicit low input wins, then explicit lob, then automatic distance/lane lift.
+ */
+export const shouldLoftStandardPass = (
+  distance: number,
+  laneBlocked: boolean,
+  forceLob = false,
+  forceLow = false
+): boolean => {
+  if (forceLow) return false;
+  if (forceLob) return true;
+  return Number.isFinite(distance) && (distance > 21.0 || laneBlocked);
+};

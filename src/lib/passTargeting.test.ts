@@ -6,6 +6,7 @@ import {
   isPassTargetInWideFallbackCone,
   isAvailableToReceive,
   shouldLoftThroughPass,
+  shouldLoftStandardPass,
 } from './passTargeting';
 
 test('normal passes require a deliberate forward passing lane', () => {
@@ -47,4 +48,16 @@ test('blocked standard through-ball lanes automatically lift over defenders', ()
 test('accurate through balls stay grounded unless a lob is explicitly requested', () => {
   assert.equal(shouldLoftThroughPass(false, true, true), false);
   assert.equal(shouldLoftThroughPass(true, true, true), true);
+});
+
+test('standard pass height respects explicit low and lob input before auto-loft', () => {
+  assert.equal(shouldLoftStandardPass(30, true, true, true), false);
+  assert.equal(shouldLoftStandardPass(10, false, true, false), true);
+  assert.equal(shouldLoftStandardPass(10, true, false, false), true);
+  assert.equal(shouldLoftStandardPass(22, false, false, false), true);
+  assert.equal(shouldLoftStandardPass(10, false, false, false), false);
+});
+
+test('invalid standard pass distance does not trigger automatic loft', () => {
+  assert.equal(shouldLoftStandardPass(Number.NaN, false), false);
 });
