@@ -147,7 +147,7 @@ function collectSourceBones(sourceScene) {
 }
 
 function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 30) {
-  const { boneByName, duplicateNames } = collectSourceBones(sourceScene);
+  const { boneByName, duplicateNames, selectedSkeletonBoneCount, selectedSkinnedMesh, sourceSkeletonCandidateCount } = collectSourceBones(sourceScene);
   const targetBones = target.skinnedMesh.skeleton.bones;
   const targetBoneByName = new Map(targetBones.map(bone => [bone.name, bone]));
   const mapped = [];
