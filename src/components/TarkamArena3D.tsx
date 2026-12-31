@@ -3274,7 +3274,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           // Turn passer smoothly toward the chosen teammate so even off-facing passes look crisp!
           p.facing.set(toMate.x, 0, toMate.z);
           kickBall(toMate, tunedPassSpd, lift, p, false, false);
-          spawnThroughRing(leadX, leadZ);
+          spawnThroughRing(receiverPoint.x, receiverPoint.z);
           ball.passer = p;
           p.aiKickCd = Math.max(p.aiKickCd, 0.58);
           passRecvTarget = bestMate;
