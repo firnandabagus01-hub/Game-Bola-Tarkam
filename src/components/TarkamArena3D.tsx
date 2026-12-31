@@ -3233,35 +3233,43 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (bestMate.pos.x - ball.pos.x) / Math.max(0.1, rawDist),
                 (bestMate.pos.z - ball.pos.z) / Math.max(0.1, rawDist)
               );
-          // Lead the receiver farther when they are already moving into space.
+          // First lead uses the raw-distance flight estimate. Recalculate delivery
+          // time from that led point, then lead once more using the corrected flight.
           const leadFactor = loftPass ? 0.56 : 0.48;
-          const leadTime = flightT * leadFactor;
-          const receiverLeadX = bestMate.vel.x * leadTime;
-          const receiverLeadZ = bestMate.vel.z * leadTime;
-          const receiverLeadLen = Math.hypot(receiverLeadX, receiverLeadZ);
-          const leadScale = receiverLeadLen > 4.4 ? 4.4 / receiverLeadLen : 1;
-          const leadX = THREE.MathUtils.clamp(
-            bestMate.pos.x + receiverLeadX * leadScale,
-            -PITCH_HALF_L + 1.0,
-            PITCH_HALF_L - 1.0
-          );
-          const leadZ = THREE.MathUtils.clamp(
-            bestMate.pos.z + receiverLeadZ * leadScale,
-            -PITCH_HALF_W + 1.0,
-            PITCH_HALF_W - 1.0
-          );
-          const toMate = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z);
-          const dist = toMate.length();
-          if (dist > 0.1) toMate.normalize();
-          else toMate.set(dirX, 0, dirZ);
-
-          const targetDist = Math.max(0.1, dist);
-          const tunedPassSpd = loftPass
+          const makeReceiverLeadPoint = (flightTime: number) => {
+            const leadX = bestMate.vel.x * flightTime * leadFactor;
+            const leadZ = bestMate.vel.z * flightTime * leadFactor;
+            const leadLength = Math.hypot(leadX, leadZ);
+            const scale = leadLength > 4.4 ? 4.4 / leadLength : 1;
+            return {
+              x: THREE.MathUtils.clamp(bestMate.pos.x + leadX * scale, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0),
+              z: THREE.MathUtils.clamp(bestMate.pos.z + leadZ * scale, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0),
+            };
+          };
+          let receiverPoint = makeReceiverLeadPoint(flightT);
+          let toMate = _vA.set(receiverPoint.x - ball.pos.x, 0, receiverPoint.z - ball.pos.z);
+          let targetDist = Math.max(0.1, toMate.length());
+          let tunedPassSpd = loftPass
             ? THREE.MathUtils.clamp(8.6 + targetDist * 0.94, 15.2, 30.5)
             : THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
-          const tunedFlightT = loftPass
+          let tunedFlightT = loftPass
             ? THREE.MathUtils.clamp(targetDist / Math.max(7.0, tunedPassSpd * 0.78), 0.18, 1.25)
-            : getGroundPassFlightTime(targetDist, tunedPassSpd, toMate.x, toMate.z);
+            : getGroundPassFlightTime(targetDist, tunedPassSpd, toMate.x / targetDist, toMate.z / targetDist);
+
+          // Match receiver movement to the corrected kick speed/flight, not the
+          // initial estimate. Recompute speed and flight once more for this final point.
+          receiverPoint = makeReceiverLeadPoint(tunedFlightT);
+          toMate.set(receiverPoint.x - ball.pos.x, 0, receiverPoint.z - ball.pos.z);
+          targetDist = Math.max(0.1, toMate.length());
+          tunedPassSpd = loftPass
+            ? THREE.MathUtils.clamp(8.6 + targetDist * 0.94, 15.2, 30.5)
+            : THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
+          tunedFlightT = loftPass
+            ? THREE.MathUtils.clamp(targetDist / Math.max(7.0, tunedPassSpd * 0.78), 0.18, 1.25)
+            : getGroundPassFlightTime(targetDist, tunedPassSpd, toMate.x / targetDist, toMate.z / targetDist);
+          if (toMate.lengthSq() > 0.01) toMate.normalize();
+          else toMate.set(dirX, 0, dirZ);
+
           const lift = loftPass ? THREE.MathUtils.clamp(1.8 + targetDist * 0.10, 2.4, 4.8) : 0.1;
           // Turn passer smoothly toward the chosen teammate so even off-facing passes look crisp!
           p.facing.set(toMate.x, 0, toMate.z);
