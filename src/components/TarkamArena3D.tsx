@@ -138,7 +138,7 @@ const PITCH_HALF_L = 36.0;
 const PITCH_HALF_W = 23.0;
 const GOAL_HALF_W = 4.4;
 const GOAL_HEIGHT = 2.85;
-const BALL_RADIUS = 0.25;
+const BALL_RADIUS = 0.12;
 
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
@@ -4375,32 +4375,50 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             setBannerSub(String(count));
           }
           if (stateTimer <= 0) {
-            for (const player of players) player.aiState = player.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
-            restartContactGraceTimer = 0.7;
-            curPhase = 'PLAYING';
-            setPhase('PLAYING');
-            setBannerText('');
-            setBannerSub('');
-            tarkamAudio.playWhistle(false);
-            emitCommentary('kickoff');
-            // Mandatory kickoff pass to teammate (never dribble straight from center spot!)
             const taker = ball.owner;
-            if (taker) {
-              const recv = players
-                .filter((pl) => pl.teamId === taker.teamId && pl !== taker && pl.role !== 'KEEPER')
-                .sort((a, b) => a.pos.distanceTo(taker.pos) - b.pos.distanceTo(taker.pos))[0];
-              if (recv) {
-                const toRecv = _vA.set(recv.pos.x - ball.pos.x, 0, recv.pos.z - ball.pos.z);
-                const d = Math.max(1.5, toRecv.length());
-                toRecv.normalize();
-                taker.facing.set(toRecv.x, 0, toRecv.z);
-                kickBall(toRecv, THREE.MathUtils.clamp(d * 2.1, 7.2, 11.5), 0.08, taker, false, false);
-                ball.passer = taker;
-                passRecvTarget = recv;
-                passRecvTimer = 1.6;
-                taker.aiKickCd = 0.6;
-                tarkamAudio.playPass();
-                if (taker.teamId === 0) assignControlled(recv);
+            // The human kickoff must remain stationary until the user deliberately taps OPER.
+            // Keep the queued pass input intact so the normal pass-selection code handles it.
+            if (taker?.teamId === 0) {
+              if (inputRef.current.pendingPass || inputRef.current.pendingThrough) {
+                for (const player of players) player.aiState = player.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
+                restartContactGraceTimer = 0.7;
+                curPhase = 'PLAYING';
+                setPhase('PLAYING');
+                setBannerText('');
+                setBannerSub('');
+                tarkamAudio.playWhistle(false);
+                emitCommentary('kickoff');
+              } else {
+                setBannerText('KICKOFF');
+                setBannerSub('TEKAN OPER UNTUK MEMULAI');
+                taker.vel.set(0, 0, 0);
+              }
+            } else {
+              // CPU-controlled kickoff may start its own possession with a short safe pass.
+              for (const player of players) player.aiState = player.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
+              restartContactGraceTimer = 0.7;
+              curPhase = 'PLAYING';
+              setPhase('PLAYING');
+              setBannerText('');
+              setBannerSub('');
+              tarkamAudio.playWhistle(false);
+              emitCommentary('kickoff');
+              if (taker) {
+                const recv = players
+                  .filter((pl) => pl.teamId === taker.teamId && pl !== taker && pl.role !== 'KEEPER')
+                  .sort((a, b) => a.pos.distanceTo(taker.pos) - b.pos.distanceTo(taker.pos))[0];
+                if (recv) {
+                  const toRecv = _vA.set(recv.pos.x - ball.pos.x, 0, recv.pos.z - ball.pos.z);
+                  const d = Math.max(1.5, toRecv.length());
+                  toRecv.normalize();
+                  taker.facing.set(toRecv.x, 0, toRecv.z);
+                  kickBall(toRecv, THREE.MathUtils.clamp(d * 2.1, 7.2, 11.5), 0.08, taker, false, false);
+                  ball.passer = taker;
+                  passRecvTarget = recv;
+                  passRecvTimer = 1.6;
+                  taker.aiKickCd = 0.6;
+                  tarkamAudio.playPass();
+                }
               }
             }
           }
@@ -6506,10 +6524,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const gather = Math.sin(catchT * Math.PI);
               p.visual.bodyTilt.rotation.x = -0.1 - gather * 0.16;
               p.visual.bodyTilt.position.y = -gather * 0.035;
-              p.visual.armL.rotation.x = -0.52 - gather * 0.28;
-              p.visual.armR.rotation.x = -0.52 - gather * 0.28;
-              p.visual.armL.rotation.z = 0.42 + gather * 0.3;
-              p.visual.armR.rotation.z = -0.42 - gather * 0.3;
+              p.visual.armL.rotation.x = -0.78 - gather * 0.18;
+              p.visual.armR.rotation.x = -0.78 - gather * 0.18;
+              p.visual.armL.rotation.z = 0.28 + gather * 0.18;
+              p.visual.armR.rotation.z = -0.28 - gather * 0.18;
               p.visual.legL.rotation.x = -gather * 0.12;
               p.visual.legR.rotation.x = -gather * 0.12;
             } else if (p.gkRecoveryTimer > 0) {
@@ -6694,12 +6712,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const ownerSpd = Math.hypot(ball.owner.vel.x, ball.owner.vel.z);
             const strideBounce = ownerSpd > 0.8 ? Math.sin(breezeTime * 11.5) * Math.min(0.14, ownerSpd * 0.015) : 0;
             // Tight realistic contact: boots kiss the ball on dribble; gloves cradle flush to chest!
-            const leadDist = ownerIsHoldingKeeper ? 0.36 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
+            const leadDist = ownerIsHoldingKeeper ? 0.24 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
             const anchorX = ball.owner.pos.x + ball.owner.facing.x * leadDist - (ownerIsHoldingKeeper ? 0 : ball.owner.facing.z * strideBounce);
             const anchorZ = ball.owner.pos.z + ball.owner.facing.z * leadDist + (ownerIsHoldingKeeper ? 0 : ball.owner.facing.x * strideBounce);
             const firstTouchElapsed = Math.max(0, ball.firstTouchDuration - ball.firstTouchTimer);
             const anchorY = ownerIsHoldingKeeper
-              ? 1.16 + Math.sin(breezeTime * 8) * 0.02
+              ? 1.02
               : ball.firstTouchTimer > 0
                 ? getFirstTouchSettleHeight(ball.firstTouchStartHeight, firstTouchElapsed, ball.firstTouchDuration, BALL_RADIUS)
                 : BALL_RADIUS;
