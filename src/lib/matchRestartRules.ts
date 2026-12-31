@@ -7,6 +7,11 @@ export const KICKOFF_OPPONENT_RADIUS = 9.15;
 export const FREE_KICK_WALL_DISTANCE = 9.15;
 export const POSSESSION_CHALLENGE_TIME = 0.12;
 
+/** Human-controlled kickoff waits for an explicit pass input; CPU kickoff may proceed automatically. */
+export function shouldWaitForManualKickoff(kickoffTeam: 0 | 1, controlledTeam: 0 | 1 = 0): boolean {
+  return kickoffTeam === controlledTeam;
+}
+
 const clamp = (value: number, min: number, max: number): number =>
   Math.max(min, Math.min(max, value));
 
