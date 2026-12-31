@@ -148,6 +148,17 @@ func _run() -> void:
             target_root.queue_free()
             continue
         var animation: Animation = player.get_animation(animations[0])
+        if filename == FBX_FILES[0]:
+            target_skeleton.reset_bone_poses()
+            await process_frame
+            await RenderingServer.frame_post_draw
+            var neutral_image := get_root().get_texture().get_image()
+            var neutral_path: String = OUTPUT_DIR + "/neutral_rest_pose.png"
+            var neutral_error := neutral_image.save_png(ProjectSettings.globalize_path(neutral_path))
+            if neutral_error == OK:
+                output_files.append(neutral_path)
+            else:
+                errors.append("neutral target preview: PNG save failed " + str(neutral_error))
         player.play(animations[0])
         player.seek(animation.length * SAMPLE_FRACTION, true)
         source_skeleton.force_update_all_bone_transforms()
