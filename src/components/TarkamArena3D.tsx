@@ -5131,6 +5131,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             }
           } else if (p.slideTimer > 0) {
             p.slideTimer -= dt;
+            // Slide motion is driven by tackle knockback; fade the old run velocity
+            // so it cannot kick back in abruptly when the slide window ends.
+            p.vel.multiplyScalar(Math.exp(-8.0 * dt));
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
