@@ -3496,8 +3496,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       caster.skillTime = 0;
       caster.knockback.copy(caster.facing).multiplyScalar(TACKLE_LUNGE_SPEED);
       if (caster.rigged) {
-        // Bent-knee low running frame looks way more athletic than a stiff upright plank!
-        playRiggedAnim(caster.rigged, 'run', 0.25, 0.08);
+        // A slide is a low body action, not a short upright jog. Keep the rig low
+        // through the tackle window while the lunge impulse carries it across the turf.
+        playRiggedAnim(caster.rigged, 'run', 0.18, 0.06);
+        caster.rigged.modelWrap.rotation.x = -0.62;
+        caster.rigged.modelWrap.position.y = Math.max(caster.restY - 0.22, 0.02);
+      } else if (caster.visual) {
+        caster.visual.bodyTilt.rotation.x = -0.92;
+        caster.visual.bodyTilt.position.y = -0.16;
       }
       spawnDust(caster.pos.x, 0, caster.pos.z, 5);
       tarkamAudio.playSlideScrape();
@@ -5123,8 +5129,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
-            if (!p.rigged && p.visual) {
-              p.visual.bodyTilt.rotation.x = -0.78;
+            if (p.rigged) {
+              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.62, 1 - Math.exp(-18 * dt));
+              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.22), 1 - Math.exp(-18 * dt));
+            } else if (p.visual) {
+              p.visual.bodyTilt.rotation.x = -0.92;
+              p.visual.bodyTilt.position.y = -0.16;
             }
             if (dustCooldown <= 0) {
               spawnDust(p.pos.x, 0, p.pos.z, 1);
@@ -5147,13 +5157,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                       : 1;
                     const tacklerBallDist = p.pos.distanceTo(ball.pos);
                     const targetBallDist = target.pos.distanceTo(ball.pos);
-                    const gotBallFirst = tacklerBallDist + 0.12 < targetBallDist;
-                    // A foul is reserved for a genuinely forceful, late rear/side collision
-                    // against the ball carrier or a player immediately contesting the ball.
-                    confirmedHardFoul = behindDot < -0.78 &&
-                      p.knockback.length() >= 9.0 &&
-                      !gotBallFirst &&
-                      (ball.owner === target || targetBallDist <= 0.72);
+                    const missedBallBy = tacklerBallDist - targetBallDist;
+                    const activeSlideImpact = p.slideTimer > 0.18 && p.knockback.length() >= 8.5;
+                    // Only punish a committed, forceful slide from behind that clearly misses
+                    // the ball while striking a player who still controls it. A normal run,
+                    // shoulder proximity, loose-ball pickup, or clean ball-winning contact
+                    // must never be converted into a foul.
+                    confirmedHardFoul = activeSlideImpact &&
+                      behindDot < -0.72 &&
+                      ball.owner === target &&
+                      missedBallBy > 0.30;
                   }
                   const hitFx = p.pos.x - target.pos.x;
                   const hitFz = p.pos.z - target.pos.z;
