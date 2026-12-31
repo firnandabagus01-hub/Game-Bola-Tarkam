@@ -68,6 +68,21 @@ class Pack05ValidatorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid node index"):
                 VALIDATOR.read_glb_rig_details(path)
 
+    def test_maps_all_four_finger_segments_in_order(self):
+        mapping = json.loads((SCRIPT.parent / "pack05_bone_map.json").read_text())
+        pairs = mapping["source_to_target"]
+        self.assertEqual(len(pairs), 59)
+        for side in ("l", "r"):
+            suffix = side.upper()
+            for finger in ("index", "middle", "ring", "pinky"):
+                for source_segment in range(4):
+                    source_name = (
+                        f"{finger}_metacarpal_{side}" if source_segment == 0
+                        else f"{finger}_{source_segment:02d}_{side}"
+                    )
+                    target_name = f"{finger.title()}{source_segment + 1}.{suffix}"
+                    self.assertEqual(pairs[source_name], target_name)
+
     def test_classifies_face_controls_separately_from_head(self):
         bones = {"Root", "Head", "Neck", "Jaw", "Eye.L", "UpperArm.L", "Foot.R"}
         groups = VALIDATOR.classify_body_rig(bones, {"Root", "UpperArm.L", "Foot.R"})
