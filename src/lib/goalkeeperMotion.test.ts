@@ -219,3 +219,39 @@ test('idle is a looping fallback rather than a one-shot keeper save', () => {
   assert.equal(isKeeperSaveIdleFallback('Goalkeeper Save 01'), false);
   assert.equal(isKeeperSaveIdleFallback('CharacterArmature|HitRecieve'), false);
 });
+
+test('keeper intercept fallback always returns finite coordinates for invalid match positions', () => {
+  const invalidGoalLine = getGoalkeeperInterceptTarget({
+    goalLineX: Number.NaN,
+    attackDir: 1,
+    ballX: -25,
+    ballZ: 1,
+    opponentHasBall: false,
+    looseBallInBox: false,
+    goalHalfWidth: 4.2,
+  });
+  assert.deepEqual(invalidGoalLine, { shouldRush: false, targetX: 1.4, targetZ: 0 });
+
+  const invalidBall = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 1,
+    ballX: Number.POSITIVE_INFINITY,
+    ballZ: 1,
+    opponentHasBall: false,
+    looseBallInBox: false,
+    goalHalfWidth: 4.2,
+  });
+  assert.deepEqual(invalidBall, { shouldRush: false, targetX: -29.6, targetZ: 0 });
+
+  const invalidDirection = getGoalkeeperInterceptTarget({
+    goalLineX: -31,
+    attackDir: 0 as 1,
+    ballX: -25,
+    ballZ: 1,
+    opponentHasBall: false,
+    looseBallInBox: false,
+    goalHalfWidth: 4.2,
+  });
+  assert.equal(Number.isFinite(invalidDirection.targetX), true);
+  assert.equal(Number.isFinite(invalidDirection.targetZ), true);
+});

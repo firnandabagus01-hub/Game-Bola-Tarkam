@@ -120,8 +120,14 @@ export interface GoalkeeperInterceptResult {
 export function getGoalkeeperInterceptTarget(
   input: GoalkeeperInterceptInput,
 ): GoalkeeperInterceptResult {
-  const { goalLineX, attackDir, ballX, ballZ, opponentHasBall, looseBallInBox, goalHalfWidth } = input;
-  if (![goalLineX, ballX, ballZ, goalHalfWidth].every(Number.isFinite)) {
+  const goalLineX = Number.isFinite(input.goalLineX) ? input.goalLineX : 0;
+  const attackDir = input.attackDir === -1 ? -1 : 1;
+  const { ballX, ballZ, opponentHasBall, looseBallInBox, goalHalfWidth } = input;
+  if (
+    !Number.isFinite(input.goalLineX) ||
+    ![ballX, ballZ, goalHalfWidth].every(Number.isFinite)
+  ) {
+    // Never let malformed match coordinates propagate NaN into the keeper rig.
     return { shouldRush: false, targetX: goalLineX + attackDir * 1.4, targetZ: 0 };
   }
   const velocityX = Number.isFinite(input.ballVelocityX) ? input.ballVelocityX as number : 0;
