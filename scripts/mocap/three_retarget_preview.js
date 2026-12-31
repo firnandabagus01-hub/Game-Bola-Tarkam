@@ -396,6 +396,8 @@ async function main() {
         retargetMethod: 'local bind-pose rotation-offset transfer; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         sourceMotionProbe: retargetResult.sourceMotionProbe,
+        sourceTrackBindingProbe: retargetResult.sourceTrackBindingProbe,
+        sourceBoneInventory: retargetResult.sourceBoneInventory,
         sourceTrackNames: retargetResult.sourceTrackNames,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
