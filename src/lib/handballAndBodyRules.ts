@@ -35,37 +35,31 @@ export interface OutfieldHandballInput {
   distXZ: number;
   lateralOffset: number;
   ballSpeed: number;
-  roll: number;
   cooldownRemaining: number;
-  chance?: number;
 }
 
 /**
- * Detects an accidental or outstretched-arm handball contact on an outfield player.
- * Central chest hits are legal; side arm-span strikes at arm/torso height trigger handball
- * only when cooldown is clear so gameplay stays fair and authentic.
+ * Deterministic handball contact envelope for outfield players.
+ *
+ * This is a gameplay approximation of an arm-out contact: the ball must be
+ * moving, at plausible arm/torso height, close enough to the player, and
+ * outside the central chest corridor. It deliberately has no random roll:
+ * identical physical situations always produce the same referee decision.
+ * A hand/arm touch is not inferred from a central chest or lower-body contact.
  */
 export function isOutfieldHandballContact(input: OutfieldHandballInput): boolean {
-  const {
-    isKeeper,
-    ballHeight,
-    distXZ,
-    lateralOffset,
-    ballSpeed,
-    roll,
-    cooldownRemaining,
-    chance = 0.24,
-  } = input;
+  const { isKeeper, ballHeight, distXZ, lateralOffset, ballSpeed, cooldownRemaining } = input;
   if (isKeeper) return false;
-  if (![ballHeight, distXZ, lateralOffset, ballSpeed, roll, cooldownRemaining, chance].every(Number.isFinite)) {
+  if (![ballHeight, distXZ, lateralOffset, ballSpeed, cooldownRemaining].every(Number.isFinite)) {
     return false;
   }
-  if (cooldownRemaining > 0) return false;
-  if (ballSpeed < 6.0) return false;
+  if (cooldownRemaining > 0 || ballSpeed < 6.0) return false;
   if (ballHeight < 0.78 || ballHeight > 1.48) return false;
   if (distXZ < 0.30 || distXZ > 0.64) return false;
-  if (Math.abs(lateralOffset) < 0.26) return false;
-  return roll >= 0 && roll < Math.max(0, Math.min(1, chance));
+
+  // The centerline is treated as legal torso/chest contact. Only a clear
+  // lateral arm-span contact is eligible for a handball decision.
+  return Math.abs(lateralOffset) >= 0.34;
 }
 
 /**
