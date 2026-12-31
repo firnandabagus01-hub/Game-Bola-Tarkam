@@ -23,14 +23,13 @@ test('shouldKeeperCatchShot catches moderate shots near body and parries rockets
   assert.equal(shouldKeeperCatchShot(13.0, 0.3, 2.7), false);
 });
 
-test('isOutfieldHandballContact ignores keepers, central chest hits, and cooldowns', () => {
+test('isOutfieldHandballContact deterministically detects only eligible lateral arm-span contacts', () => {
   const base = {
     isKeeper: false,
     ballHeight: 1.15,
     distXZ: 0.46,
     lateralOffset: 0.38,
     ballSpeed: 12.0,
-    roll: 0.05,
     cooldownRemaining: 0,
   };
   assert.equal(isOutfieldHandballContact(base), true);
@@ -38,7 +37,10 @@ test('isOutfieldHandballContact ignores keepers, central chest hits, and cooldow
   assert.equal(isOutfieldHandballContact({ ...base, lateralOffset: 0.1 }), false);
   assert.equal(isOutfieldHandballContact({ ...base, ballHeight: 0.4 }), false);
   assert.equal(isOutfieldHandballContact({ ...base, cooldownRemaining: 3.0 }), false);
-  assert.equal(isOutfieldHandballContact({ ...base, roll: 0.9 }), false);
+  assert.equal(isOutfieldHandballContact({ ...base, lateralOffset: 0.25 }), false);
+  assert.equal(isOutfieldHandballContact({ ...base, ballSpeed: 5.9 }), false);
+  assert.equal(isOutfieldHandballContact({ ...base, ballHeight: 1.6 }), false);
+  assert.equal(isOutfieldHandballContact({ ...base, distXZ: 0.7 }), false);
 });
 
 test('isKeeperHandlingOutsideBox detects hands outside own penalty box only', () => {

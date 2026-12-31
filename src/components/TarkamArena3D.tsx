@@ -6703,7 +6703,6 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   distXZ,
                   lateralOffset,
                   ballSpeed: bSpd,
-                  roll: Math.random(),
                   cooldownRemaining: handballCooldownTimer,
                 })
               ) {
