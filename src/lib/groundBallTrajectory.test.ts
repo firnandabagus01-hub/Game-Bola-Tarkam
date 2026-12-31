@@ -45,7 +45,9 @@ test('ground position prediction safely bounds infinite time and invalid values'
 });
 
 test('flight-time prediction rejects invalid inputs and caps infinite horizons', () => {
-  assert.ok(predictGroundBallFlightTime(0, 0, 1, 0, 18, 5, Number.POSITIVE_INFINITY) <= 1.8);
+  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, 100, Number.POSITIVE_INFINITY), 1.8);
+  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, 100, 25), 10);
+  assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, 100, -4), 0);
   assert.equal(predictGroundBallFlightTime(0, 0, Number.NaN, 0, 18, 5), 1.8);
   assert.equal(predictGroundBallFlightTime(0, 0, 1, 0, 18, Number.NaN), 1.8);
 });
