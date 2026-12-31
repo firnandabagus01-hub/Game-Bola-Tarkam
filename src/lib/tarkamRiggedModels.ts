@@ -446,7 +446,8 @@ export function playRiggedAnim(
       next.getClip().duration,
       speed
     );
-  }}
+  }
+}
 
 export function resetRigToClip(
   rig: RiggedPlayerVisual,
