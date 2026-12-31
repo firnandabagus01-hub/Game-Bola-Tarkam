@@ -89,8 +89,7 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
     var max_target_pose_translation := 0.0
     var max_target_pose_rotation_degrees := 0.0
     for fraction in SAMPLE_FRACTIONS:
-        for bone_index in range(target_skeleton.get_bone_count()):
-            target_skeleton.set_bone_pose(bone_index, Transform3D.IDENTITY)
+        target_skeleton.reset_bone_poses()
         player.play(animation_name)
         player.seek(animation.length * fraction, true)
         source_skeleton.force_update_all_bone_transforms()
@@ -114,13 +113,13 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
                 desired_global = target_global_rest * source_delta
 
             var desired_local := parent_global.affine_inverse() * desired_global
-            var pose_delta := target_local_rest.affine_inverse() * desired_local
-            target_skeleton.set_bone_pose(target_index, pose_delta)
+            target_skeleton.set_bone_pose(target_index, desired_local)
             desired_globals[target_index] = desired_global
 
-            var translation_amount := pose_delta.origin.length()
+            var motion_delta := target_local_rest.affine_inverse() * desired_local
+            var translation_amount := motion_delta.origin.length()
             max_target_pose_translation = max(max_target_pose_translation, translation_amount)
-            var rotation_amount := rad_to_deg(pose_delta.basis.get_rotation_quaternion().get_angle())
+            var rotation_amount := rad_to_deg(motion_delta.basis.get_rotation_quaternion().get_angle())
             max_target_pose_rotation_degrees = max(max_target_pose_rotation_degrees, rotation_amount)
 
         target_skeleton.force_update_all_bone_transforms()
