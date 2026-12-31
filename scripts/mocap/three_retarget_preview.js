@@ -147,8 +147,9 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
     sourceScene.updateMatrixWorld(true);
     for (const item of mapped) {
       const sourceDelta = item.sourceRest.clone().invert().multiply(item.sourceBone.quaternion).normalize();
-      // Diagnostic variant: direct local-delta transfer without a basis correction.
-      const targetDelta = sourceDelta;
+      // Test the inverse rest-basis correction direction against the source/target rigs.
+      const basisChange = item.sourceRest.clone().invert().multiply(item.targetRest).normalize();
+      const targetDelta = basisChange.clone().multiply(sourceDelta).multiply(basisChange.clone().invert()).normalize();
       // Match orientation to gameplay: player facing is owned by the game root, not mocap root tracks.
       const targetRotation = item.targetName === 'Root'
         ? item.targetRest.clone()
@@ -278,7 +279,7 @@ async function main() {
         file,
         sourceBones: sourceBoneInventory.boneByName.size,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
-        retargetMethod: 'local-rest quaternion delta with per-bone basis correction; in-place (no root translation)',
+        retargetMethod: 'local-rest quaternion delta with inverse per-bone basis correction; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
