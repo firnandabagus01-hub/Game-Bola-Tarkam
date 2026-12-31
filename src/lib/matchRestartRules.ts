@@ -180,9 +180,17 @@ export function advancePossessionChallenge(
   eligible: boolean,
   requiredSeconds = POSSESSION_CHALLENGE_TIME,
 ): number {
-  if (!Number.isFinite(current) || !Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return 0;
-  if (eligible) return Math.min(requiredSeconds, current + Math.min(deltaSeconds, 0.05));
-  return Math.max(0, current - deltaSeconds * 2.8);
+  if (
+    !Number.isFinite(current) ||
+    !Number.isFinite(deltaSeconds) ||
+    !Number.isFinite(requiredSeconds) ||
+    deltaSeconds <= 0 ||
+    requiredSeconds <= 0
+  ) return 0;
+  const safeRequired = requiredSeconds;
+  const safeCurrent = clamp(current, 0, safeRequired);
+  if (eligible) return Math.min(safeRequired, safeCurrent + Math.min(deltaSeconds, 0.05));
+  return Math.max(0, safeCurrent - deltaSeconds * 2.8);
 }
 
 export function isRecklessSlideFoul(
