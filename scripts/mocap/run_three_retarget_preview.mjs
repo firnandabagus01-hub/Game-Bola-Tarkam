@@ -14,7 +14,7 @@ try {
     if (message.type() === 'error') browserErrors.push(message.text());
   });
   await page.goto(baseUrl, { waitUntil: 'networkidle', timeout: 60000 });
-  await page.waitForFunction(() => window.previewDone === true, { timeout: 180000 });
+  await page.waitForFunction(() => window.previewDone === true, null, { timeout: 180000 });
   const report = await page.evaluate(() => window.previewReport);
   await mkdir('inspection', { recursive: true });
   await writeFile('inspection/threejs_retarget_preview_report.json', JSON.stringify({ ...report, browserErrors }, null, 2));
