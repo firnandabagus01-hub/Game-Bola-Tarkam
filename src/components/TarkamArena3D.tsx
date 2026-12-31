@@ -5365,7 +5365,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 // A save is a short lateral push, not a full-speed run across the goalmouth.
                 dirZ = p.gkDiveDir * 0.48;
                 sprinting = true;
-                const keeperSaveReach = p.gkDiveTimer > 0 ? 1.18 : 0.96;
+                const keeperSaveReach = p.gkDiveTimer > 0 ? 1.42 : 1.12;
                 const ballDistXZ = Math.hypot(ball.pos.x - p.pos.x, ball.pos.z - p.pos.z);
                 const ballHeightOk = Math.abs(ball.pos.y - (p.airY + 1.02)) < 1.25;
                 if (
@@ -5443,7 +5443,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ballZ: ball.pos.z,
                 ballVelocityX: interceptVelocity.x,
                 ballVelocityZ: interceptVelocity.z,
-                predictionSeconds: 0.36,
+                predictionSeconds: 0.48,
                 opponentHasBall: oppDribbling,
                 looseBallInBox: looseInBox,
                 goalHalfWidth: GOAL_HALF_W,
@@ -5504,7 +5504,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const carrier = ball.owner;
                 const dToBall = p.pos.distanceTo(ball.pos);
                 // Equal keeper intelligence & reach for both teams!
-                const interceptReach = 0.98;
+                const interceptReach = 1.28;
                 if (
                   oppDribbling &&
                   carrier &&
