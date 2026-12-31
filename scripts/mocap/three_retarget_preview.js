@@ -189,7 +189,27 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
   const sourceMixer = new THREE.AnimationMixer(sourceScene);
-  sourceMixer.clipAction(sourceClip).play();
+  const sourceAction = sourceMixer.clipAction(sourceClip);
+  sourceAction.play();
+  const sourceMotionProbe = [];
+  const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
+  for (const probeTime of [0, sourceClip.duration * 0.25, sourceClip.duration * 0.5, sourceClip.duration * 0.75]) {
+    sourceMixer.setTime(probeTime);
+    sourceScene.updateMatrixWorld(true);
+    const moved = mapped.map(item => ({
+      sourceName: item.sourceName,
+      angle: sourceRestProbe.get(item.sourceName).angleTo(item.sourceBone.quaternion),
+    })).filter(item => item.angle > 1e-5);
+    sourceMotionProbe.push({
+      time: probeTime,
+      movedBoneCount: moved.length,
+      maxRotationRadians: Math.max(0, ...moved.map(item => item.angle)),
+      movedBones: moved.sort((a, b) => b.angle - a.angle).slice(0, 12),
+    });
+  }
+  // Reset the mixer to the clip start before deterministic frame sampling.
+  sourceMixer.setTime(0);
+  sourceScene.updateMatrixWorld(true);
 
   for (let frame = 0; frame < frameCount; frame++) {
     // Yield periodically so the browser can paint progress and Playwright can observe completion.
@@ -228,6 +248,8 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     mappedBoneCount: mapped.length,
     missing,
     duplicateSourceBoneNames: [...new Set(duplicateNames)],
+    sourceMotionProbe,
+    sourceTrackNames: sourceClip.tracks.slice(0, 48).map(track => track.name),
     fps,
   };
 }
@@ -343,6 +365,8 @@ async function main() {
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
         retargetMethod: 'local bind-pose rotation-offset transfer; in-place (no root translation)',
         retargetFps: retargetResult.fps,
+        sourceMotionProbe: retargetResult.sourceMotionProbe,
+        sourceTrackNames: retargetResult.sourceTrackNames,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
         selectedSkinnedMesh: target.skinnedMesh.name,
