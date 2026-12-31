@@ -143,6 +143,7 @@ func _load_scene_skeleton(path: String) -> Dictionary:
     var root_transform := _transform_snapshot(root_node.transform) if root_node != null else {}
     var skeleton_transform := _transform_snapshot(skeleton.transform)
     var mesh_bounds := _mesh_bounds_in_root(root_node) if root_node != null else {"available": false}
+    var mesh_details := _mesh_node_details(root_node, skeleton) if root_node != null else []
     instance.queue_free()
     return {
         "bone_count": count,
@@ -150,7 +151,7 @@ func _load_scene_skeleton(path: String) -> Dictionary:
         "root_transform": root_transform,
         "skeleton_transform": skeleton_transform,
         "mesh_bounds_in_root": mesh_bounds,
-        "mesh_node_details": _mesh_node_details(root_node, skeleton) if root_node != null else [],
+        "mesh_node_details": mesh_details,
     }
 
 func _run() -> void:
@@ -242,6 +243,7 @@ func _run() -> void:
             "target_root_transform": target.root_transform,
             "target_skeleton_transform": target.skeleton_transform,
             "target_mesh_bounds_in_root": target.mesh_bounds_in_root,
+            "target_mesh_node_details": target.mesh_node_details,
             "target_bone_hierarchy": target_bones,
             "mapped_pair_count": rows.size(),
             "missing_source_bones": missing_source,
