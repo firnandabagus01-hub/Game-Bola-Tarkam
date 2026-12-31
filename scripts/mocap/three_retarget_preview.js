@@ -203,6 +203,7 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     } catch (error) {
       bindingError = error instanceof Error ? error.message : String(error);
     }
+    const mappedSource = mapped.find(item => item.sourceName === parsed?.nodeName);
     const interpolant = track.createInterpolant();
     const samples = [0, 0.25, 0.5, 0.75].map(fraction => {
       const time = Math.min(track.times[track.times.length - 1] || sourceClip.duration, sourceClip.duration * fraction);
@@ -215,6 +216,10 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
       resolvedNodeName: resolvedNode?.name || null,
       resolvedNodeType: resolvedNode?.type || null,
       resolvedIsBone: !!resolvedNode?.isBone,
+      resolvedNodeUuid: resolvedNode?.uuid || null,
+      mappedBoneUuid: mappedSource?.sourceBone.uuid || null,
+      resolvedIsSelectedMappedBone: !!mappedSource && resolvedNode === mappedSource.sourceBone,
+      mappedBoneQuaternionBeforeMixer: mappedSource?.sourceBone.quaternion.toArray() || null,
       valueSize: track.getValueSize(),
       sampleValues: samples,
       bindingError,
