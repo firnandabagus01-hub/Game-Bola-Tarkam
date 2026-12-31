@@ -2909,8 +2909,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const firstDistance = Math.max(0.1, Math.hypot(firstX - ball.pos.x, firstZ - ball.pos.z));
           const firstSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * firstDistance), 9.5, 16.5);
           const correctedLead = getStandardPassReceiverLead(m.vel.x, m.vel.z, firstDistance / firstSpeed, 0.48);
-          const leadX = THREE.MathUtils.clamp(m.pos.x + correctedLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-          const leadZ = THREE.MathUtils.clamp(m.pos.z + correctedLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          let leadX = THREE.MathUtils.clamp(m.pos.x + correctedLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          let leadZ = THREE.MathUtils.clamp(m.pos.z + correctedLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const correctedDistance = Math.max(0.1, Math.hypot(leadX - ball.pos.x, leadZ - ball.pos.z));
+          const correctedSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * correctedDistance), 9.5, 16.5);
+          const finalLead = getStandardPassReceiverLead(m.vel.x, m.vel.z, correctedDistance / correctedSpeed, 0.48);
+          leadX = THREE.MathUtils.clamp(m.pos.x + finalLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          leadZ = THREE.MathUtils.clamp(m.pos.z + finalLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
           const dz = leadZ - p.pos.z;
           const dist = Math.hypot(dx, dz);
@@ -2934,11 +2939,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           }
         }
         if (mate) {
-          const dir = _vA.set(mateTargetX - ball.pos.x, 0, mateTargetZ - ball.pos.z);
-          const d = dir.length();
+          let dir = _vA.set(mateTargetX - ball.pos.x, 0, mateTargetZ - ball.pos.z);
+          let d = Math.max(0.1, dir.length());
           dir.normalize();
+          let spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.5, 16.5);
+          // Recalculate the lead from the actual delivery distance and its final speed.
+          const deliveryLead = getStandardPassReceiverLead(mate.vel.x, mate.vel.z, d / spd, 0.48);
+          mateTargetX = THREE.MathUtils.clamp(mate.pos.x + deliveryLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          mateTargetZ = THREE.MathUtils.clamp(mate.pos.z + deliveryLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          dir = _vA.set(mateTargetX - ball.pos.x, 0, mateTargetZ - ball.pos.z);
+          d = Math.max(0.1, dir.length());
+          dir.normalize();
+          spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.5, 16.5);
           p.facing.set(dir.x, 0, dir.z);
-          const spd = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * d), 9.5, 16.5);
           // Aim downward toward teammate's feet/chest — never looping back into another header chain!
           ball.vel.set(dir.x * spd, 0.35, dir.z * spd);
           ball.passer = p;
