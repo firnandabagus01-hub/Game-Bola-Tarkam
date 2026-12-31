@@ -13,6 +13,7 @@ import {
   getKickoffTakerPosition,
   isRecklessSlideFoul,
   moveKickoffOpponentOutsideCircle,
+  shouldWaitForManualKickoff,
 } from './matchRestartRules';
 
 test('kickoff puts taker and receiver strictly inside their own half', () => {
@@ -122,4 +123,10 @@ test('possession contest progress stays bounded for invalid or out-of-range inpu
   assert.equal(advancePossessionChallenge(0.04, 0.02, true, -1), 0);
   assert.equal(advancePossessionChallenge(0.04, 0.02, true, 0), 0);
   assert.equal(advancePossessionChallenge(0.04, Number.NaN, true), 0);
+});
+
+test('human kickoff waits for a deliberate pass while CPU kickoff can proceed', () => {
+  assert.equal(shouldWaitForManualKickoff(0, 0), true);
+  assert.equal(shouldWaitForManualKickoff(1, 0), false);
+  assert.equal(shouldWaitForManualKickoff(1, 1), true);
 });
