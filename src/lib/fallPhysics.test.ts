@@ -35,10 +35,21 @@ describe('computeFallPose', () => {
   });
 });
 
-it('somersault recovery starts from the same angle as the impact phase', () => {
-  const atBoundary = computeFallPose('njungkel', 0.68);
-  const justAfter = computeFallPose('njungkel', 0.680001);
-  assert.ok(Math.abs(atBoundary.rotX - justAfter.rotX) < 0.001);
-  const recovered = computeFallPose('njungkel', 1);
-  assert.ok(Math.abs(recovered.rotX) < 0.001);
+it('recovery starts continuously at the 0.78 phase boundary for every fall style', () => {
+  for (const style of FALL_STYLES) {
+    const atBoundary = computeFallPose(style, 0.78);
+    const justAfter = computeFallPose(style, 0.780001);
+    assert.ok(
+      Math.abs(atBoundary.rotX - justAfter.rotX) < 0.001 &&
+      Math.abs(atBoundary.rotY - justAfter.rotY) < 0.001 &&
+      Math.abs(atBoundary.rotZ - justAfter.rotZ) < 0.001 &&
+      Math.abs(atBoundary.hipYOffset - justAfter.hipYOffset) < 0.001,
+      `Expected continuous recovery for ${style}`
+    );
+    const recovered = computeFallPose(style, 1);
+    assert.ok(Math.abs(recovered.rotX) < 0.001);
+    assert.ok(Math.abs(recovered.rotY) < 0.001);
+    assert.ok(Math.abs(recovered.rotZ) < 0.001);
+    assert.ok(Math.abs(recovered.hipYOffset) < 0.001);
+  }
 });
