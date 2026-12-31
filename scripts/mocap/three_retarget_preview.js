@@ -259,6 +259,13 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
       activeMixerBindings: sourceMixer.stats.bindings.inUse,
     });
   }
+  const peakMovedBoneCount = Math.max(0, ...sourceMotionProbe.map(probe => probe.movedBoneCount));
+  if (peakMovedBoneCount === 0) {
+    throw new Error('AnimationMixer did not move any animation-bound source bones; refusing to generate a false-positive retarget preview');
+  }
+  if (unresolvedAnimationBones.length) {
+    throw new Error('Some mapped animation tracks do not resolve to Bone nodes: ' + JSON.stringify(unresolvedAnimationBones));
+  }
   // Reset the mixer to the clip start before deterministic frame sampling.
   sourceMixer.setTime(0);
   sourceScene.updateMatrixWorld(true);
