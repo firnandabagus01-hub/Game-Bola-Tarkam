@@ -78,3 +78,41 @@ test('active off-ball offset shifts sideways when lane is blocked and peels away
   assert.equal(blocked.urgentRun, true);
   assert.ok(Math.hypot(blocked.dx, blocked.dz) > 2.5);
 });
+
+
+test('combined off-ball cues stay within the maximum target offset', () => {
+  const offset = computeActiveOffBallOffset({
+    role: 'STRIKER',
+    attackDir: 1,
+    time: 1.2,
+    playerId: 3,
+    playerX: 4,
+    playerZ: 0,
+    carrierX: -5,
+    carrierZ: 0,
+    nearestOppX: 2.5,
+    nearestOppZ: 0.4,
+    nearestOppDist: 0.1,
+    laneBlocked: true,
+  });
+  assert.ok(Math.hypot(offset.dx, offset.dz) <= 5.2 + 1e-9);
+  assert.equal(offset.urgentRun, true);
+});
+
+test('invalid off-ball movement coordinates safely return no offset', () => {
+  const offset = computeActiveOffBallOffset({
+    role: 'WINGER',
+    attackDir: 1,
+    time: Number.NaN,
+    playerId: 3,
+    playerX: 4,
+    playerZ: 0,
+    carrierX: -5,
+    carrierZ: 0,
+    nearestOppX: 2.5,
+    nearestOppZ: 0.4,
+    nearestOppDist: 1.6,
+    laneBlocked: true,
+  });
+  assert.deepEqual(offset, { dx: 0, dz: 0, urgentRun: false });
+});
