@@ -3008,12 +3008,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
     };
 
     // Utility-based AI passing lane evaluator (prioritizes open teammates waving for the ball & safe recycles)
-    const findOpenPassTarget = (p: PlayerEntity, forceLob = false, forceLow = false): PlayerEntity | null => {
+    const findOpenPassTarget = (p: PlayerEntity, forceLob = false, forceLow = false, avoidImmediateReturnTo: PlayerEntity | null = null): PlayerEntity | null => {
       const attackDir = p.teamId === 0 ? 1 : -1;
       let best: PlayerEntity | null = null;
       let bestScore = -Infinity;
       for (const m of players) {
-        if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
+        if (m.teamId !== p.teamId || m === p || m === avoidImmediateReturnTo || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
         // Match the final kick's corrected lead estimate, not only its first pass.
         const lead = getPredictedStandardReceiverLead(m, p.teamId, forceLob, forceLow);
         const targetX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
@@ -5127,6 +5127,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (target.pos.distanceTo(p.pos) <= TACKLE_REACH * 0.92) {
                   // Only a fast, clearly rearward slide that misses the ball first is a foul;
                   // ordinary body contact, diagonal tackles, and ball-winning slides remain playable.
+                  let confirmedHardFoul = false;
                   if (restartContactGraceTimer <= 0 && foulCooldownTimer <= 0) {
                     const fromTargetX = p.pos.x - target.pos.x;
                     const fromTargetZ = p.pos.z - target.pos.z;
@@ -5137,31 +5138,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const tacklerBallDist = p.pos.distanceTo(ball.pos);
                     const targetBallDist = target.pos.distanceTo(ball.pos);
                     const gotBallFirst = tacklerBallDist + 0.12 < targetBallDist;
-                    const recklessContact = isRecklessSlideFoul(
-                      behindDot,
-                      p.knockback.length(),
-                      ball.owner === target,
-                      targetBallDist,
-                      gotBallFirst
-                    );
-                    if (recklessContact) {
-                      const foulX = target.pos.x;
-                      const foulZ = target.pos.z;
-                      p.slideTimer = 0;
-                      p.knockback.set(0, 0, 0);
-                      const penaltyAwarded = isPenaltyAreaFoul(target.teamId, foulX, foulZ, PITCH_HALF_L);
-                      triggerOutRestart(
-                        penaltyAwarded ? 'PENALTY' : 'FREE_KICK',
-                        penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
-                        penaltyAwarded
-                          ? `Penalti untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`
-                          : `Tendangan bebas untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`,
-                        foulX,
-                        foulZ,
-                        target.teamId
-                      );
-                      break;
-                    }
+                    // A foul is reserved for a genuinely forceful, late rear/side collision
+                    // against the ball carrier or a player immediately contesting the ball.
+                    confirmedHardFoul = behindDot < -0.78 &&
+                      p.knockback.length() >= 9.0 &&
+                      !gotBallFirst &&
+                      (ball.owner === target || targetBallDist <= 0.72);
                   }
                   const hitFx = p.pos.x - target.pos.x;
                   const hitFz = p.pos.z - target.pos.z;
@@ -5183,6 +5165,25 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   showActionToast(FALL_STYLE_LABELS[pickedFall], '#F2C14E', 0.85);
                   if (ball.owner === target) {
                     winBallCleanly(p, target, 6);
+                  }
+                  if (confirmedHardFoul) {
+                    const foulX = target.pos.x;
+                    const foulZ = target.pos.z;
+                    const penaltyAwarded = isPenaltyAreaFoul(target.teamId, foulX, foulZ, PITCH_HALF_L);
+                    tarkamAudio.playWhistle(false);
+                    emitCommentary('foul');
+                    triggerOutRestart(
+                      penaltyAwarded ? 'PENALTY' : 'FREE_KICK',
+                      penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
+                      penaltyAwarded
+                        ? `Penalti untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`
+                        : `Tendangan bebas untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`,
+                      foulX,
+                      foulZ,
+                      target.teamId,
+                      true
+                    );
+                    break;
                   }
                   break;
                 }
@@ -5646,7 +5647,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 passRecvTimer = 0;
                 kickBall(_vA.set(dx, 0, dz), shotSpd, 2.8, p, useAssist, true);
                 p.aiKickCd = shotCd;
-              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.1 || Math.random() < (
+              } else if (p.aiKickCd <= 0 && (nearestOppD < 3.6 || Math.random() < (
                 // Preserve the original 60 FPS decision rate while making AI passing
                 // consistent on devices running at different frame rates.
                 1 - Math.pow(
@@ -5658,7 +5659,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 passRecvTimer = 0;
                 // AI outfield passes are driven along the ground, so do not
                 // select a receiver using the auto-loft candidate model.
-                const mate = findOpenPassTarget(p, false, true);
+                const mate = findOpenPassTarget(p, false, true, ball.passer) ?? findOpenPassTarget(p, false, true);
                 if (mate) {
                   const rawD = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
                   const aiSpd = THREE.MathUtils.clamp(getGroundPassSpeed(rawD) * 1.06, 9.2, 29.0);
