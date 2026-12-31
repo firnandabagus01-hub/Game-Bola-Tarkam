@@ -182,12 +182,12 @@ export function findNearestTurnoverDefenderId(
  * when interpolated speed hovers near a threshold.
  */
 export function pickReplayClipKey(
-  prevClip: 'idle' | 'walk' | 'run' | 'save',
+  prevClip: 'idle' | 'walk' | 'run' | 'slide' | 'save',
   planarSpeed: number,
   animHint?: string
-): 'idle' | 'walk' | 'run' | 'save' {
+): 'idle' | 'walk' | 'run' | 'slide' | 'save' {
   if (animHint === 'save') return 'save';
-  if (animHint === 'slide') return 'run';
+  if (animHint === 'slide') return 'slide';
   if (prevClip === 'run') {
     if (planarSpeed <= 0.32) return 'idle';
     if (planarSpeed <= 3.35) return 'walk';
