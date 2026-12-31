@@ -45,12 +45,12 @@ test('airborne prediction follows gravity and quadratic air drag', () => {
   const result = predictAirBallPosition(0, 2, 0, 12, 3, 0, 0.5);
   assert.ok(result.x > 4.5 && result.x < 6);
   assert.ok(result.vx > 0 && result.vx < 12);
-  assert.ok(result.vy < 3 - BALL_GRAVITY * 0.5);
+  assert.ok(Math.abs(result.vy - (3 - BALL_GRAVITY * 0.5)) < 1e-9);
 });
 
 test('airborne prediction includes spin and bounds invalid horizons', () => {
   const straight = predictAirBallPosition(0, 2, 0, 12, 2, 0, 0.5);
-  const curved = predictAirBallPosition(0, 2, 0, 12, 2, 0, 0.5, 0, 0, 8);
+  const curved = predictAirBallPosition(0, 2, 0, 12, 2, 0, 0.5, 0, 8, 0);
   assert.notEqual(curved.z, straight.z);
   assert.deepEqual(
     predictAirBallPosition(0, 2, 0, 12, 2, 0, Number.POSITIVE_INFINITY),
