@@ -73,6 +73,9 @@ function makeTargetClone(gltf) {
   skinnedMeshes.sort((a, b) => b.skeleton.bones.length - a.skeleton.bones.length);
   const skinnedMesh = skinnedMeshes[0] || null;
   if (!skinnedMesh || !skinnedMesh.skeleton) throw new Error('Target GLB contains no usable SkinnedMesh skeleton');
+  // SkeletonUtils.retargetClip expects the mixer/target root itself to expose .skeleton
+  // and to contain the bone hierarchy, not the individual SkinnedMesh child.
+  clone.skeleton = skinnedMesh.skeleton;
   return {
     clone,
     skinnedMesh,
@@ -141,7 +144,7 @@ async function main() {
   );
   const sourceNames = Object.keys(map.source_to_target);
   const neutral = makeTargetClone(gltf);
-  const neutralMixer = new THREE.AnimationMixer(neutral.skinnedMesh);
+  const neutralMixer = new THREE.AnimationMixer(neutral.clone);
   report.targetSkinnedMeshes = neutral.skinnedMeshes;
   await renderPreview('Neutral GLB bind pose', neutral.clone, neutralMixer, 0, neutral.skinnedMesh.skeleton.bones.length + ' skin joints');
 
@@ -162,7 +165,7 @@ async function main() {
 
       const coverage = trackCoverage(sourceClip, sourceNames);
       const retargetedClip = SkeletonUtils.retargetClip(
-        target.skinnedMesh,
+        target.clone,
         sourceSkeleton,
         sourceClip,
         {
@@ -188,7 +191,7 @@ async function main() {
       }
       const sourcePelvis = sourceSkeleton.bones.find(bone => bone.name === 'pelvis');
       const sourcePelvisWorld = sourcePelvis ? sourcePelvis.getWorldPosition(new THREE.Vector3()).toArray() : null;
-      const mixer = new THREE.AnimationMixer(target.skinnedMesh);
+      const mixer = new THREE.AnimationMixer(target.clone);
       const beforeBones = target.skinnedMesh.skeleton.bones.map(bone => ({
         name: bone.name,
         position: bone.position.clone(),
