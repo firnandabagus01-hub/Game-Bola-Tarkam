@@ -11,12 +11,21 @@ test('carrier crossing either touchline gives the throw-in to the opponents', ()
   });
 });
 
-test('carrier crossing an endline outside the goal mouth gives their team a corner', () => {
-  assert.deepEqual(getCarrierBoundaryRestart(0, 36.4, 8, 36, 23, 4.4), {
+test('defender last touch over own endline awards a corner to opponents', () => {
+  assert.deepEqual(getCarrierBoundaryRestart(1, 36.4, 8, 36, 23, 4.4), {
     kind: 'CORNER', team: 0,
   });
-  assert.deepEqual(getCarrierBoundaryRestart(1, -36.4, -8, 36, 23, 4.4), {
+  assert.deepEqual(getCarrierBoundaryRestart(0, -36.4, -8, 36, 23, 4.4), {
     kind: 'CORNER', team: 1,
+  });
+});
+
+test('attacker last touch over opponent endline awards a goal kick to defenders', () => {
+  assert.deepEqual(getCarrierBoundaryRestart(0, 36.4, 8, 36, 23, 4.4), {
+    kind: 'GOAL_KICK', team: 1,
+  });
+  assert.deepEqual(getCarrierBoundaryRestart(1, -36.4, -8, 36, 23, 4.4), {
+    kind: 'GOAL_KICK', team: 0,
   });
 });
 
