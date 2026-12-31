@@ -91,6 +91,7 @@ import {
   isRecklessSlideFoul,
   moveKickoffOpponentOutsideCircle,
   POSSESSION_CHALLENGE_TIME,
+  shouldWaitForManualKickoff,
 } from '../lib/matchRestartRules';
 import { getCornerRestartSetup, getPenaltySpot, isPenaltyAreaFoul, isPenaltyShootoutDecided, resolvePenaltyAttempt } from '../lib/setPieceRules';
 import {
@@ -4378,7 +4379,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const taker = ball.owner;
             // The human kickoff must remain stationary until the user deliberately taps OPER.
             // Keep the queued pass input intact so the normal pass-selection code handles it.
-            if (taker?.teamId === 0) {
+            if (taker && shouldWaitForManualKickoff(taker.teamId, 0)) {
               if (inputRef.current.pendingPass || inputRef.current.pendingThrough) {
                 for (const player of players) player.aiState = player.role === 'KEEPER' ? 'GK_TRACK' : 'SUPPORT_SPACE';
                 restartContactGraceTimer = 0.7;
