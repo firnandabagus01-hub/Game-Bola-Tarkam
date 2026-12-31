@@ -62,6 +62,7 @@ import {
   isPassTargetInWideFallbackCone,
   isAvailableToReceive,
   shouldLoftThroughPass,
+  shouldLoftStandardPass,
 } from '../lib/passTargeting';
 import { getStandardPassReceiverLead, getThroughPassAimLead, getThroughReceiverLead } from '../lib/throughPassLead';
 import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
@@ -3017,7 +3018,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
           // Mirror performPass exactly: an explicit low gesture overrides
           // auto-loft, while an explicit lob forces the aerial delivery.
-          const candidateLoft = !forceLow && (forceLob || rawDist > 21.0 || candidateBlocked);
+          const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
           const candidateSpeed = candidateLoft
             ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
             : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
