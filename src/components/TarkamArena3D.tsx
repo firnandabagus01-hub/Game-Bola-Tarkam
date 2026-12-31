@@ -74,7 +74,7 @@ import {
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { shouldSprintForBallReception } from '../lib/receiverMovement';
-import { shouldBlockPassTeammate } from '../lib/passReception';
+import { shouldBlockCommittedTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
@@ -6082,14 +6082,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const isIntendedRecv =
               (p === passRecvTarget && passRecvTimer > 0) ||
               (p === throwRecvTarget && throwRecvTimer > 0);
-            const blockedByThrowRecv =
-              throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId && p !== throwRecvTarget;
+            const throwReceiverAvailable = !!throwRecvTarget &&
+              isAvailableToReceive(throwRecvTarget.stunTimer, throwRecvTarget.slideTimer);
+            const blockedByThrowRecv = !!throwRecvTarget &&
+              p.teamId === throwRecvTarget.teamId &&
+              shouldBlockCommittedTeammate(
+                throwRecvTimer > 0,
+                throwReceiverAvailable,
+                false,
+                p === throwRecvTarget,
+                true,
+              );
             const passStillFast = Math.hypot(ball.vel.x, ball.vel.z) >= 3.2;
             const passReceiverAvailable = !!passRecvTarget &&
               isAvailableToReceive(passRecvTarget.stunTimer, passRecvTarget.slideTimer);
             const blockedByPassRecv = !!passRecvTarget &&
               p.teamId === passRecvTarget.teamId &&
-              shouldBlockPassTeammate(
+              shouldBlockCommittedTeammate(
                 passRecvTimer > 0,
                 passReceiverAvailable,
                 p === ball.passer,
