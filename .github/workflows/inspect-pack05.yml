@@ -246,13 +246,19 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --legacy-peer-deps playwright
           npx playwright install --with-deps chromium
-          nohup bunx vite --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          nohup ./node_modules/.bin/vite --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          server_ready=0
           for i in {1..60}; do
             if curl -fsS http://127.0.0.1:4173/scripts/mocap/three_retarget_preview.html >/dev/null; then
+              server_ready=1
               break
             fi
             sleep 2
           done
+          if [ "$server_ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/vite.log"
+            exit 1
+          fi
           node scripts/mocap/run_three_retarget_preview.mjs
 
       - name: Upload inspection report
