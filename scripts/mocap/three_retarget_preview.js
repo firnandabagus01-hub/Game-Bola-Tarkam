@@ -147,8 +147,8 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
     sourceScene.updateMatrixWorld(true);
     for (const item of mapped) {
       const sourceDelta = item.sourceRest.clone().invert().multiply(item.sourceBone.quaternion).normalize();
-      const basisChange = item.targetRest.clone().invert().multiply(item.sourceRest).normalize();
-      const targetDelta = basisChange.clone().multiply(sourceDelta).multiply(basisChange.clone().invert()).normalize();
+      // Diagnostic variant: direct local-delta transfer without a basis correction.
+      const targetDelta = sourceDelta;
       // Match orientation to gameplay: player facing is owned by the game root, not mocap root tracks.
       const targetRotation = item.targetName === 'Root'
         ? item.targetRest.clone()
