@@ -27,7 +27,7 @@ def read_glb_joint_names(path: Path) -> set[str]:
     json_length, json_type = struct.unpack_from("<II", data, 12)
     if json_type != 0x4E4F534A:
         raise ValueError(f"{path.name}: first GLB chunk is not JSON")
-    document = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+    document = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \t\r\n\0"))
     names = set()
     for skin in document.get("skins", []):
         for index in skin.get("joints", []):
@@ -94,7 +94,7 @@ def main() -> int:
         "errors": errors,
         "retargeting_warning": mapping["retargeting_warning"],
     }
-    OUT.write_text(json.dumps(output, indent=2) + "\\n")
+    OUT.write_text(json.dumps(output, indent=2) + "\n")
     print(json.dumps(output, indent=2))
     return 0 if not errors else 1
 
