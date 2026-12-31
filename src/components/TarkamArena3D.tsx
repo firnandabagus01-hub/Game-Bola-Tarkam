@@ -6444,10 +6444,18 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 targetY = p.restY;
                 playRiggedAnim(rig, 'slide', 0.92, 0.08);
               } else {
-                // Missing tackle clip: keep a restrained fallback rather than
-                // pretending a generic run/roll animation is a real slide.
+                // Missing tackle clip: do not leave the previous run/walk action
+                // playing underneath the fallback slide pose. Prefer the authored
+                // hit reaction; if even that clip is unavailable, stop stale actions.
                 targetRotX = -0.44;
                 targetY = p.restY - 0.14;
+                if (rig.actions.hit) {
+                  playRiggedAnim(rig, 'hit', 0.82, 0.08);
+                } else {
+                  rig.mixer.stopAllAction();
+                  rig.oneShotTimer = 0;
+                  rig.currentKey = 'idle';
+                }
               }
             } else if (p.stunTimer > 0) {
               // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
