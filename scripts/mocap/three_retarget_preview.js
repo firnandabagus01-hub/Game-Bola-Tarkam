@@ -178,12 +178,31 @@ async function main() {
       );
       if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
       const mixer = new THREE.AnimationMixer(target.skinnedMesh);
-      mixer.clipAction(retargetedClip).play();
+      const beforeBones = target.skinnedMesh.skeleton.bones.map(bone => ({
+        name: bone.name,
+        position: bone.position.clone(),
+        quaternion: bone.quaternion.clone(),
+      }));
+      const action = mixer.clipAction(retargetedClip);
+      action.play();
+      const sampleTime = retargetedClip.duration * 0.5;
+      mixer.setTime(sampleTime);
+      target.clone.updateMatrixWorld(true);
+      const changedBones = [];
+      for (let index = 0; index < target.skinnedMesh.skeleton.bones.length; index++) {
+        const bone = target.skinnedMesh.skeleton.bones[index];
+        const before = beforeBones[index];
+        const positionDelta = bone.position.distanceTo(before.position);
+        const rotationDelta = bone.quaternion.angleTo(before.quaternion);
+        if (positionDelta > 1e-6 || rotationDelta > 1e-5) {
+          changedBones.push({ name: bone.name, positionDelta, rotationDelta });
+        }
+      }
       const visualBounds = await renderPreview(
         file.replace('_ue5.fbx', ''),
         target.clone,
         mixer,
-        retargetedClip.duration * 0.5,
+        sampleTime,
         retargetedClip.tracks.length + ' retargeted tracks'
       );
       report.clips.push({
@@ -200,6 +219,11 @@ async function main() {
         missingSource,
         scale: target.scale,
         visualBounds,
+        changedBoneCount: changedBones.length,
+        changedBones: changedBones.slice(0, 12),
+        mixerActionsInUse: mixer.stats.actions.inUse,
+        mixerBindingsInUse: mixer.stats.bindings.inUse,
+        retargetTrackNames: retargetedClip.tracks.slice(0, 8).map(track => track.name),
       });
       mixer.stopAllAction();
     } catch (error) {
