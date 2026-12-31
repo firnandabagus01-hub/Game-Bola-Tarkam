@@ -5745,9 +5745,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 : THREE.MathUtils.clamp(descendT, 0.08, 1.05);
               // Predict the reachable point after ground friction / air drag slows the ball.
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+              const groundIntercept = ball.pos.y <= 0.48
+                ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, leadT)
+                : null;
               const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
-              const targetX = THREE.MathUtils.clamp(ball.pos.x + ball.vel.x * travelTime, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
-              const targetZ = THREE.MathUtils.clamp(ball.pos.z + ball.vel.z * travelTime, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+              // Match the committed receiver's uneven-pitch prediction so defenders
+              // contest the same rolling-ball path instead of chasing a flatter estimate.
+              const targetX = THREE.MathUtils.clamp(groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime), -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+              const targetZ = THREE.MathUtils.clamp(groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime), -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
               const dx = targetX - p.pos.x;
               const dz = targetZ - p.pos.z;
               const d = Math.hypot(dx, dz);
@@ -5755,7 +5760,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               if (d > 0.4) {
                 dirX = dx / d;
                 dirZ = dz / d;
-                sprinting = d > 2.4;
+                sprinting = shouldSprintForBallReception(d, p.stamina);
               }
               const tackleChance = 0.010 * p.attributes.tackling;
               if (
