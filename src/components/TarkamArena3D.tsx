@@ -5154,11 +5154,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   (passRecvTimer > 0 && passRecvTarget === p) ||
                   (throwRecvTimer > 0 && throwRecvTarget === p);
                 const catchHeight = intendedReceiver ? 1.65 : 1.45;
-                const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+                const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.85);
                 const descendT = ball.pos.y > catchHeight
                   ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                   : approachT;
-                const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
+                const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 1.05);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
                 const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const groundIntercept = ball.pos.y <= 0.48
@@ -5564,11 +5564,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.aiState = 'CHASE_BALL';
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
               const catchHeight = 1.65;
-              const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+              const approachT = THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.85);
               const descendT = ball.pos.y > catchHeight
                 ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                 : approachT;
-              const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
+              const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 1.05);
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const groundIntercept = ball.pos.y <= 0.48
                 ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
@@ -5596,7 +5596,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               p.aiState = 'CHASE_BALL';
               // Predictive ball interception (chases where fast moving ball WILL be!)
               const ballPlanarSpeed = Math.hypot(ball.vel.x, ball.vel.z);
-              const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.58);
+              const approachT = ball.owner ? 0.08 : THREE.MathUtils.clamp(p.pos.distanceTo(ball.pos) / 9.5, 0.08, 0.85);
               const catchHeight =
                 (passRecvTimer > 0 && passRecvTarget === p) ||
                 (throwRecvTimer > 0 && throwRecvTarget === p)
@@ -5607,7 +5607,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   : approachT;
               const leadT = ball.owner
                 ? 0.08
-                : THREE.MathUtils.clamp(descendT, 0.08, 0.72);
+                : THREE.MathUtils.clamp(descendT, 0.08, 1.05);
               // Predict the reachable point after ground friction / air drag slows the ball.
               const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
