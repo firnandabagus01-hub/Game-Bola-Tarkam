@@ -90,7 +90,7 @@ export function predictBallTrajectoryPosition(
   let sz = Number.isFinite(spinZ) ? spinZ : 0;
   const horizon = Number.isFinite(time) ? Math.max(0, Math.min(5, time)) : 0;
   const safeStep = Number.isFinite(step) ? Math.max(1 / 1000, Math.min(1 / 30, step)) : 1 / 120;
-  const radius = 0.25;
+  const radius = 0.12;
 
   for (let elapsed = 0; elapsed < horizon;) {
     const dt = Math.min(safeStep, horizon - elapsed);
