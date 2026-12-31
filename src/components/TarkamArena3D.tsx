@@ -5420,10 +5420,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (p.aiKickCd <= 0) {
                   passRecvTarget = null;
                   passRecvTimer = 0;
-                  const openMate = findOpenPassTarget(p);
+                  // Keeper distribution is always a driven ground pass; select its
+                  // receiver with the same forced-low flight model as the actual kick.
+                  const openMate = findOpenPassTarget(p, false, true);
                   if (openMate) {
                     const rawD = Math.hypot(openMate.pos.x - ball.pos.x, openMate.pos.z - ball.pos.z);
-                    const kSpd = getGroundPassSpeed(rawD);
+                    const kSpd = THREE.MathUtils.clamp(getGroundPassSpeed(rawD) * 1.06, 9.2, 29.0);
                     const flightT = getGroundPassFlightTime(
                       rawD,
                       kSpd,
@@ -5601,10 +5603,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ))) {
                 passRecvTarget = null;
                 passRecvTimer = 0;
-                const mate = findOpenPassTarget(p);
+                // AI outfield passes are driven along the ground, so do not
+                // select a receiver using the auto-loft candidate model.
+                const mate = findOpenPassTarget(p, false, true);
                 if (mate) {
                   const rawD = Math.hypot(mate.pos.x - ball.pos.x, mate.pos.z - ball.pos.z);
-                  const aiSpd = getGroundPassSpeed(rawD);
+                  const aiSpd = THREE.MathUtils.clamp(getGroundPassSpeed(rawD) * 1.06, 9.2, 29.0);
                   const fT = getGroundPassFlightTime(
                     rawD,
                     aiSpd,
