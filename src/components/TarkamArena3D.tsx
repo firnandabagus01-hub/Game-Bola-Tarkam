@@ -4447,7 +4447,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               ball.lastOwner = ev.taker;
               ball.lastTeamTouch = ev.team;
               ball.lockTimer = 0.42;
-              ball.vel.set((dx / actualDist) * horizSpd, vy, (dz / actualDist) * horizSpd);
+              ball.vel.set(throwDir.x * horizSpd, vy, throwDir.z * horizSpd);
               ev.taker.pos.z = sideSign * (PITCH_HALF_W - 0.65);
               if (ev.taker.rigged) {
                 ev.taker.rigged.oneShotTimer = 0;
