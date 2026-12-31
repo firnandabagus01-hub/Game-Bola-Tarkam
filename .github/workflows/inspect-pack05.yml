@@ -1,0 +1,190 @@
+name: Inspect Soccer Mocap Pack 05
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout game repository
+        uses: actions/checkout@v4
+
+      - name: Verify mocap archive is present
+        run: |
+          if [ ! -f "Tarkam-Soccer-Mocap-Evaluation.zip" ]; then
+            echo "::error::Tarkam-Soccer-Mocap-Evaluation.zip is missing from the repository root."
+            echo "Add the archive to this repository only if you have permission to publish it, then run this workflow again."
+            exit 1
+          fi
+
+      - name: Install inspection dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri unzip python3
+
+      - name: Install Godot 4.4.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fL \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip \
+            -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          sudo ln -sf "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" /usr/local/bin/godot
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Extract seven selected FBX files into an isolated inspection project
+        run: |
+          mkdir -p inspection/assets/mocap_pack05_eval inspection/tools
+          cat > inspection/project.godot <<'GODOT'
+          config_version=5
+
+          [application]
+          config/name="TARKAM Mocap Compatibility Inspection"
+
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          GODOT
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          archive = Path("Tarkam-Soccer-Mocap-Evaluation.zip")
+          target = Path("inspection/assets/mocap_pack05_eval")
+          wanted = {
+              "01_Dribble_01_ue5.fbx",
+              "02_Dribble_02_ue5.fbx",
+              "08_Side_Foot_Kick_ue5.fbx",
+              "09_Power_Kick_ue5.fbx",
+              "15_Goalkeeper_Save_01_ue5.fbx",
+              "18_Defending_01_ue5.fbx",
+              "19_Defending_02_ue5.fbx",
+          }
+
+          with zipfile.ZipFile(archive) as z:
+              found = {}
+              for info in z.infolist():
+                  name = Path(info.filename).name
+                  if name in wanted and not info.is_dir():
+                      if name in found:
+                          raise SystemExit(f"Duplicate FBX entry: {name}")
+                      found[name] = info
+              missing = wanted - found.keys()
+              if missing:
+                  raise SystemExit("Missing FBX: " + ", ".join(sorted(missing)))
+              for name, info in found.items():
+                  data = z.read(info)
+                  if not data.startswith(b"Kaydara FBX Binary"):
+                      raise SystemExit(f"Not a binary FBX: {name}")
+                  (target / name).write_bytes(data)
+                  print(f"Extracted: {name} ({len(data)} bytes)")
+          PY
+
+      - name: Create Godot FBX inspection script
+        run: |
+          cat > inspection/tools/inspect_pack05.gd <<'GD'
+          extends SceneTree
+
+          const ROOT := "res://assets/mocap_pack05_eval"
+          const REPORT := "res://mocap_pack05_report.json"
+
+          func _initialize() -> void:
+              call_deferred("_inspect")
+
+          func _inspect() -> void:
+              var files := DirAccess.get_files_at(ROOT)
+              var results: Array = []
+              var failures: Array[String] = []
+
+              for file in files:
+                  if not file.to_lower().ends_with(".fbx"):
+                      continue
+
+                  var entry := {
+                      "file": file,
+                      "loaded": false,
+                      "skeleton_count": 0,
+                      "bone_count": 0,
+                      "animation_players": 0,
+                      "animations": [],
+                      "errors": []
+                  }
+                  var packed = load(ROOT + "/" + file)
+                  if packed == null or not packed is PackedScene:
+                      entry.errors.append("FBX did not load as PackedScene")
+                      failures.append(file + ": scene load failed")
+                      results.append(entry)
+                      continue
+
+                  var instance = packed.instantiate()
+                  if instance == null:
+                      entry.errors.append("Could not instantiate FBX scene")
+                      failures.append(file + ": instantiate failed")
+                      results.append(entry)
+                      continue
+
+                  entry.loaded = true
+                  var skeletons = instance.find_children("*", "Skeleton3D", true, false)
+                  var players = instance.find_children("*", "AnimationPlayer", true, false)
+                  entry.skeleton_count = skeletons.size()
+                  entry.animation_players = players.size()
+
+                  for skeleton in skeletons:
+                      entry.bone_count = max(entry.bone_count, skeleton.get_bone_count())
+                  for player in players:
+                      for animation_name in player.get_animation_list():
+                          entry.animations.append(str(animation_name))
+
+                  if skeletons.is_empty():
+                      entry.errors.append("No Skeleton3D found")
+                  if players.is_empty():
+                      entry.errors.append("No AnimationPlayer found")
+                  if entry.animations.is_empty():
+                      entry.errors.append("No animation clips found")
+                  if not entry.errors.is_empty():
+                      failures.append(file + ": " + "; ".join(entry.errors))
+
+                  results.append(entry)
+                  instance.free()
+
+              var output := {
+                  "godot_version": Engine.get_version_info(),
+                  "fbx_count": results.size(),
+                  "expected_fbx_count": 7,
+                  "results": results,
+                  "failures": failures
+              }
+              var report_file := FileAccess.open(REPORT, FileAccess.WRITE)
+              if report_file == null:
+                  push_error("Cannot write report")
+                  quit(2)
+                  return
+              report_file.store_string(JSON.stringify(output, "\t"))
+              report_file.close()
+              print(JSON.stringify(output, "\t"))
+              quit(1 if results.size() != 7 or not failures.is_empty() else 0)
+          GD
+
+      - name: Import FBX files
+        run: |
+          godot --version
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --editor --path inspection --import
+
+      - name: Inspect skeletons and animation clips
+        run: |
+          godot --headless --path inspection --script res://tools/inspect_pack05.gd
+
+      - name: Upload inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tarkam-pack05-inspection-report
+          path: inspection/mocap_pack05_report.json
+          if-no-files-found: warn
+          retention-days: 14
