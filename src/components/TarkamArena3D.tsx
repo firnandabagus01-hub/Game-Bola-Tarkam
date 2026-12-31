@@ -130,6 +130,7 @@ import {
   buildRiggedPlayerModel,
   getLoadedRiggedGltfs,
   playRiggedAnim,
+  playRiggedLocomotion,
   preloadRiggedCharacters,
   resetRigToClip,
   setReplayRigPose,
@@ -6521,13 +6522,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               }
               if (rig.oneShotTimer <= 0) {
                 const spd = Math.hypot(p.vel.x, p.vel.z);
-                if (spd < 0.35) {
-                  playRiggedAnim(rig, 'idle', 1.0, 0.16);
-                } else if (spd < 4.5) {
-                  playRiggedAnim(rig, 'walk', Math.max(0.85, spd * 0.32), 0.14);
-                } else {
-                  playRiggedAnim(rig, 'run', THREE.MathUtils.clamp(spd * 0.145, 0.9, 1.65), 0.12);
-                }
+                playRiggedLocomotion(rig, spd, 0.16);
               }
             }
             const poseAlpha = 1 - Math.exp(-16 * dt);
