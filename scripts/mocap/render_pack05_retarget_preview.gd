@@ -91,8 +91,8 @@ func _run() -> void:
     var camera := Camera3D.new()
     camera.position = Vector3(2.5, 1.55, 3.4)
     camera.fov = 38.0
-    camera.look_at(Vector3(0, 0.94, 0), Vector3.UP)
     get_root().add_child(camera)
+    camera.look_at(Vector3(0, 0.94, 0), Vector3.UP)
     camera.current = true
 
     var light := DirectionalLight3D.new()
