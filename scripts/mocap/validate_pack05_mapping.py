@@ -37,6 +37,70 @@ def read_glb_joint_names(path: Path) -> set[str]:
     return names
 
 
+
+def read_glb_rig_details(path: Path) -> tuple[set[str], int]:
+    """Read skin joint names and morph-target count from a glTF 2.0 binary."""
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"{path.name}: invalid or truncated GLB header")
+    version, total_length = struct.unpack_from("<II", data, 4)
+    if version != 2 or total_length != len(data):
+        raise ValueError(f"{path.name}: unsupported or truncated GLB")
+    json_length, json_type = struct.unpack_from("<II", data, 12)
+    if json_type != 0x4E4F534A or 20 + json_length > len(data):
+        raise ValueError(f"{path.name}: invalid GLB JSON chunk")
+    document = json.loads(data[20:20 + json_length].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+
+    nodes = document.get("nodes", [])
+    joints: set[str] = set()
+    for skin in document.get("skins", []):
+        for index in skin.get("joints", []):
+            if not isinstance(index, int) or index < 0 or index >= len(nodes):
+                raise ValueError(f"{path.name}: skin references invalid node index {index}")
+            name = nodes[index].get("name")
+            if name:
+                joints.add(name)
+
+    # Count named morph targets once; fall back to the largest target-slot count
+    # when the exporter omitted targetNames.
+    named_targets: set[str] = set()
+    max_target_slots = 0
+    for mesh in document.get("meshes", []):
+        extras = mesh.get("extras", {})
+        for name in extras.get("targetNames", []) if isinstance(extras, dict) else []:
+            if isinstance(name, str):
+                named_targets.add(name)
+        for primitive in mesh.get("primitives", []):
+            max_target_slots = max(max_target_slots, len(primitive.get("targets", [])))
+    morph_count = len(named_targets) if named_targets else max_target_slots
+    return joints, morph_count
+
+
+def classify_body_rig(target_bones: set[str], mapped_targets: set[str]) -> dict:
+    """Summarize available target joints by body region without inventing rig controls."""
+    groups = {
+        "head_neck": lambda name: name in {"Head", "Neck"},
+        "face_controls": lambda name: any(token in name.lower() for token in
+                                          ("jaw", "eye", "brow", "mouth", "lip", "cheek", "tongue", "face")),
+        "torso_pelvis": lambda name: name in {"Root", "Hips", "Abdomen", "Torso", "Chest"},
+        "arms": lambda name: name.startswith(("Shoulder.", "UpperArm.", "LowerArm.")),
+        "hands_fingers": lambda name: name.startswith(("Wrist.", "Index", "Middle", "Ring", "Pinky", "Thumb")),
+        "legs": lambda name: name.startswith(("UpperLeg.", "LowerLeg.")),
+        "feet": lambda name: name.startswith(("Foot.", "Toe.")),
+    }
+    report = {}
+    for group, predicate in groups.items():
+        bones = sorted(name for name in target_bones if predicate(name))
+        mapped = sorted(name for name in bones if name in mapped_targets)
+        report[group] = {
+            "bones": bones,
+            "mapped_bones": mapped,
+            "bone_count": len(bones),
+            "mapped_count": len(mapped),
+            "coverage_percent": round(100 * len(mapped) / len(bones), 1) if bones else 0.0,
+        }
+    return report
+
 def main() -> int:
     report = json.loads(REPORT.read_text())
     mapping = json.loads(MAP.read_text())
