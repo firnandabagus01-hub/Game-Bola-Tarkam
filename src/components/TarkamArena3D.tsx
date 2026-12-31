@@ -2901,8 +2901,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // 360-degree teammate header search: delivers downward to feet to prevent header ping-pong!
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
-          const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.28, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-          const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.28, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, d / spd, 0.48);
+          const leadX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const leadZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
           const dz = leadZ - p.pos.z;
           const dist = Math.hypot(dx, dz);
@@ -3109,8 +3110,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // find the safest open teammate on the field rather than refusing or kicking blind!
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
-          const leadX = THREE.MathUtils.clamp(m.pos.x + m.vel.x * 0.25, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
-          const leadZ = THREE.MathUtils.clamp(m.pos.z + m.vel.z * 0.25, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+          const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
+          const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
+          const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
+          const candidateSpeed = candidateLoft
+            ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
+            : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
+          const candidateFlight = candidateLoft
+            ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
+            : getGroundPassFlightTime(
+                rawDist,
+                candidateSpeed,
+                (m.pos.x - ball.pos.x) / rawDist,
+                (m.pos.z - ball.pos.z) / rawDist
+              );
+          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, candidateFlight, candidateLoft ? 0.56 : 0.48);
+          const leadX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+          const leadZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
           const dz = leadZ - p.pos.z;
           const dist = Math.hypot(dx, dz);
