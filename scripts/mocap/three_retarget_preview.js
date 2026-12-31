@@ -73,7 +73,18 @@ function makeTargetClone(gltf) {
   skinnedMeshes.sort((a, b) => b.skeleton.bones.length - a.skeleton.bones.length);
   const skinnedMesh = skinnedMeshes[0] || null;
   if (!skinnedMesh || !skinnedMesh.skeleton) throw new Error('Target GLB contains no usable SkinnedMesh skeleton');
-  return { clone, skinnedMesh, skinnedMeshCount: skinnedMeshes.length, scale, rawHeight: height };
+  return {
+    clone,
+    skinnedMesh,
+    skinnedMeshCount: skinnedMeshes.length,
+    skinnedMeshes: skinnedMeshes.map(mesh => ({
+      name: mesh.name,
+      boneCount: mesh.skeleton.bones.length,
+      boneNames: mesh.skeleton.bones.map(bone => bone.name),
+    })),
+    scale,
+    rawHeight: height,
+  };
 }
 
 function sourceSkeletonFromFbx(sourceScene) {
@@ -116,6 +127,7 @@ async function main() {
   const sourceNames = Object.keys(map.source_to_target);
   const neutral = makeTargetClone(gltf);
   const neutralMixer = new THREE.AnimationMixer(neutral.clone);
+  report.targetSkinnedMeshes = neutral.skinnedMeshes;
   await renderPreview('Neutral GLB bind pose', neutral.clone, neutralMixer, 0, neutral.skinnedMesh.skeleton.bones.length + ' skin joints');
 
   for (const file of FBX_FILES) {
@@ -130,7 +142,7 @@ async function main() {
       const missingTarget = Object.keys(targetToSource).filter(name => !targetBoneNames.includes(name));
       const missingSource = Object.values(targetToSource).filter(name => !sourceSkeleton.bones.some(bone => bone.name === name));
       if (missingTarget.length || missingSource.length) {
-        throw new Error('Missing joints; target=' + missingTarget.join(',') + '; source=' + missingSource.join(','));
+        throw new Error('Missing joints; target=' + missingTarget.join(',') + '; source=' + missingSource.join(',') + '; selectedMesh=' + target.skinnedMesh.name + '; selectedBoneNames=' + targetBoneNames.join(',') + '; allSkinnedMeshes=' + JSON.stringify(target.skinnedMeshes.map(mesh => ({ name: mesh.name, boneCount: mesh.boneCount }))));
       }
 
       const coverage = trackCoverage(sourceClip, sourceNames);
