@@ -3006,14 +3006,42 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const throughAimDistance = forThrough
           ? getThroughPassAimLead(passDistance, accurateThrough)
           : 0;
-        const leadT = 0.32;
+        // Estimate normal-pass receiver run-ahead with the same flight model
+        // and lead factor used by the eventual kick, rather than a fixed 0.32s.
+        let normalLeadX = 0;
+        let normalLeadZ = 0;
+        if (!forThrough) {
+          const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
+          const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
+          const candidateLoft = rawDist > 21.0 || candidateBlocked;
+          const candidateSpeed = candidateLoft
+            ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
+            : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
+          const candidateFlight = candidateLoft
+            ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
+            : getGroundPassFlightTime(
+                rawDist,
+                candidateSpeed,
+                (m.pos.x - ball.pos.x) / rawDist,
+                (m.pos.z - ball.pos.z) / rawDist
+              );
+          const leadTime = candidateFlight * (candidateLoft ? 0.56 : 0.48);
+          normalLeadX = m.vel.x * leadTime;
+          normalLeadZ = m.vel.z * leadTime;
+          const leadLength = Math.hypot(normalLeadX, normalLeadZ);
+          if (leadLength > 4.4) {
+            const scale = 4.4 / leadLength;
+            normalLeadX *= scale;
+            normalLeadZ *= scale;
+          }
+        }
         const targetX = THREE.MathUtils.clamp(
-          m.pos.x + (throughLead?.x ?? m.vel.x * leadT) + dirX * throughAimDistance,
+          m.pos.x + (throughLead?.x ?? normalLeadX) + dirX * throughAimDistance,
           -PITCH_HALF_L + 1,
           PITCH_HALF_L - 1
         );
         const targetZ = THREE.MathUtils.clamp(
-          m.pos.z + (throughLead?.z ?? m.vel.z * leadT) + dirZ * throughAimDistance,
+          m.pos.z + (throughLead?.z ?? normalLeadZ) + dirZ * throughAimDistance,
           -PITCH_HALF_W + 1,
           PITCH_HALF_W - 1
         );
