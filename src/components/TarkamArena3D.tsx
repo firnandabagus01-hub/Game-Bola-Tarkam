@@ -3498,12 +3498,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (caster.rigged) {
         // A slide is a low body action, not a short upright jog. Keep the rig low
         // through the tackle window while the lunge impulse carries it across the turf.
-        playRiggedAnim(caster.rigged, 'run', 0.18, 0.06);
-        caster.rigged.modelWrap.rotation.x = -0.62;
-        caster.rigged.modelWrap.position.y = Math.max(caster.restY - 0.22, 0.02);
+        playRiggedAnim(caster.rigged, 'slide', 0.78, 0.06, true);
+        caster.rigged.modelWrap.rotation.x = -0.92;
+        caster.rigged.modelWrap.position.y = Math.max(caster.restY - 0.30, 0.02);
       } else if (caster.visual) {
-        caster.visual.bodyTilt.rotation.x = -0.92;
-        caster.visual.bodyTilt.position.y = -0.16;
+        caster.visual.bodyTilt.rotation.x = -1.08;
+        caster.visual.bodyTilt.position.y = -0.24;
       }
       spawnDust(caster.pos.x, 0, caster.pos.z, 5);
       tarkamAudio.playSlideScrape();
@@ -5130,11 +5130,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
             if (p.rigged) {
-              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.62, 1 - Math.exp(-18 * dt));
-              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.22), 1 - Math.exp(-18 * dt));
+              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.92, 1 - Math.exp(-18 * dt));
+              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.30), 1 - Math.exp(-18 * dt));
             } else if (p.visual) {
-              p.visual.bodyTilt.rotation.x = -0.92;
-              p.visual.bodyTilt.position.y = -0.16;
+              p.visual.bodyTilt.rotation.x = -1.08;
+              p.visual.bodyTilt.position.y = -0.24;
             }
             if (dustCooldown <= 0) {
               spawnDust(p.pos.x, 0, p.pos.z, 1);
@@ -5174,14 +5174,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   const hitBehindDot = (hitFx * target.facing.x + hitFz * target.facing.z) / hitLen;
                   const pickedFall = pickFallStyle(hitBehindDot, target.id + Math.floor(breezeTime * 17));
                   target.fallStyle = pickedFall;
-                  target.fallDuration = pickedFall === 'njungkel' ? 1.05 : 0.92;
+                  target.fallDuration = pickedFall === 'njungkel' || pickedFall === 'gelapan' ? 1.42 : 1.32;
                   target.stunTimer = target.fallDuration;
                   target.stealRecovery = target.fallDuration + 0.08;
                   target.skillId = '';
                   target.skillTime = 0;
                   target.skillContactFired = false;
-                  target.knockback.set(p.facing.x * 7.8, 0, p.facing.z * 7.8);
-                  target.airVy = pickedFall === 'njungkel' ? 3.8 : 2.3;
+                  // The victim is pushed away from the actual contact point, not in the tackler's facing direction.
+                  target.knockback.set(-hitFx / hitLen * 6.2, 0, -hitFz / hitLen * 6.2);
+                  target.airVy = 0.55;
                   target.aiState = 'STUNNED';
                   target.stunGroup.visible = true;
                   spawnDust(target.pos.x, 0.08, target.pos.z, 5);
