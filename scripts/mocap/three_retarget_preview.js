@@ -153,7 +153,7 @@ async function main() {
         {
           names: targetToSource,
           hip: 'pelvis',
-          scale: 1,
+          scale: 0.01,
           useFirstFramePosition: false,
           preserveBoneMatrix: true,
           preserveBonePositions: true,
