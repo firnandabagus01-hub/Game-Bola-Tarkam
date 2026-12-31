@@ -5642,6 +5642,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   toM.normalize();
                   tunedSpeed = THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
                   tunedFlight = getGroundPassFlightTime(targetDist, tunedSpeed, toM.x, toM.z);
+
+                  // Re-evaluate the AI receiver from the final calibrated flight time,
+                  // then recalibrate delivery once more so the kick and receiver agree.
+                  const finalLead = getStandardPassReceiverLead(mate.vel.x, mate.vel.z, tunedFlight, 0.48);
+                  leadX = THREE.MathUtils.clamp(mate.pos.x + finalLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+                  leadZ = THREE.MathUtils.clamp(mate.pos.z + finalLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+                  toM.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z);
+                  targetDist = Math.max(0.1, toM.length());
+                  if (toM.lengthSq() > 0.01) toM.normalize();
+                  tunedSpeed = THREE.MathUtils.clamp(getGroundPassSpeed(targetDist) * 1.06, 9.2, 29.0);
+                  tunedFlight = getGroundPassFlightTime(targetDist, tunedSpeed, toM.x, toM.z);
                   p.facing.set(toM.x, 0, toM.z);
                   kickBall(toM, tunedSpeed, 0.1, p, false, false);
                   ball.passer = p;
