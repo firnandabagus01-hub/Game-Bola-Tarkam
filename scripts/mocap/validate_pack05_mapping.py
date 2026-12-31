@@ -63,13 +63,22 @@ def main() -> int:
         if not model.is_file():
             errors.append(f"Missing target model: {model.relative_to(ROOT)}")
             continue
-        target_bones = read_glb_joint_names(model)
+        target_bones, morph_target_count = read_glb_rig_details(model)
         missing_target = sorted(set(targets) - target_bones)
+        body_groups = classify_body_rig(target_bones, set(targets))
+        facial_bones = body_groups["face_controls"]["bones"]
         model_results.append({
             "model": str(model.relative_to(ROOT)),
             "target_joint_count": len(target_bones),
             "mapped_pairs": len(pairs) - len(missing_target),
             "missing_target_bones": missing_target,
+            "body_rig_coverage": body_groups,
+            "facial_rig": {
+                "facial_bone_count": len(facial_bones),
+                "facial_bones": facial_bones,
+                "morph_target_count": morph_target_count,
+                "ready_for_expression_animation": bool(facial_bones or morph_target_count),
+            },
         })
         if missing_target:
             errors.append(f"{model.name} lacks mapped target bones: " + ", ".join(missing_target))
