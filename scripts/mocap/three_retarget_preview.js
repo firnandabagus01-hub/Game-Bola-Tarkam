@@ -171,26 +171,20 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     }
     mapped.push({
       targetName, sourceName, sourceBone, targetBone,
-      sourceRestWorld: sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize(),
-      targetRestWorld: targetBone.getWorldQuaternion(new THREE.Quaternion()).normalize(),
+      sourceRestLocal: sourceBone.quaternion.clone().normalize(),
       targetRestLocal: targetBone.quaternion.clone().normalize(),
     });
   }
   if (missing.length) throw new Error('Global-rest retarget missing bones: ' + JSON.stringify(missing));
 
-  // Each matched joint has its own rest-pose coordinate basis. Convert its
-  // world-space motion through that joint's basis, then solve target-local
-  // rotation against the already-updated target parent. This avoids assuming
-  // identical local axes between the UE5 and GLB rigs.
+  // Transfer the animated local rotation relative to each rig's own local
+  // bind pose. Do not convert world-space deltas per joint: doing so compounds
+  // parent-axis differences and produces extreme limb rotations on this rig.
   for (const item of mapped) {
-    item.basisChange = item.targetRestWorld.clone()
-      .multiply(item.sourceRestWorld.clone().invert()).normalize();
+    item.localRestOffset = item.targetRestLocal.clone()
+      .multiply(item.sourceRestLocal.clone().invert()).normalize();
   }
 
-  // Parent-first order is required when converting desired world rotations back
-  // into target-local rotations.
-  const boneDepth = bone => { let depth = 0; for (let node = bone; node && node.isBone; node = node.parent) depth++; return depth; };
-  mapped.sort((a, b) => boneDepth(a.targetBone) - boneDepth(b.targetBone));
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
@@ -213,17 +207,9 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     target.clone.updateMatrixWorld(true);
 
     for (const item of mapped) {
-      const sourceCurrentWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
-      const sourceWorldDelta = sourceCurrentWorld.multiply(item.sourceRestWorld.clone().invert()).normalize();
-      const targetWorldDelta = item.basisChange.clone()
-        .multiply(sourceWorldDelta)
-        .multiply(item.basisChange.clone().invert())
-        .normalize();
-      const desiredTargetWorld = targetWorldDelta.multiply(item.targetRestWorld.clone()).normalize();
-      const parentWorld = item.targetBone.parent
-        ? item.targetBone.parent.getWorldQuaternion(new THREE.Quaternion()).normalize()
-        : new THREE.Quaternion();
-      const desiredLocal = parentWorld.invert().multiply(desiredTargetWorld).normalize();
+      const sourceCurrentLocal = item.sourceBone.quaternion.clone().normalize();
+      const desiredLocal = item.localRestOffset.clone()
+        .multiply(sourceCurrentLocal).normalize();
       if (item.targetName === 'Root') desiredLocal.copy(item.targetRestLocal);
       item.targetBone.quaternion.copy(desiredLocal);
       item.targetBone.updateMatrixWorld(true);
@@ -355,7 +341,7 @@ async function main() {
         selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,
         sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
-        retargetMethod: 'per-joint global-rest basis conversion with parent-first world-to-local solve; in-place (no root translation)',
+        retargetMethod: 'local bind-pose rotation-offset transfer; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
