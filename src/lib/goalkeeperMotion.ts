@@ -61,7 +61,7 @@ export function shouldGoalkeeperDiveAtShot(threat: GoalkeeperShotThreat): boolea
   const speed = Math.max(0, threat.planarSpeed);
   const standingReach = height > 1.5 ? 0.5 : 0.72;
   // Earlier commitment gives the keeper time to cover corners instead of reacting at the last instant.
-  return time >= 0.025 && time <= 0.92 && speed >= 4.8 && offset > standingReach && offset <= 4.9;
+  return time >= 0.025 && time <= 0.92 && speed >= 5.5 && offset > standingReach && offset <= 4.9;
 }
 
 /** Small body roll accompanies the lateral leap; it must not look like a foot-pivot fall. */
