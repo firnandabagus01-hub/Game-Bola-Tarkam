@@ -126,7 +126,7 @@ async function main() {
   );
   const sourceNames = Object.keys(map.source_to_target);
   const neutral = makeTargetClone(gltf);
-  const neutralMixer = new THREE.AnimationMixer(neutral.clone);
+  const neutralMixer = new THREE.AnimationMixer(neutral.skinnedMesh);
   report.targetSkinnedMeshes = neutral.skinnedMeshes;
   await renderPreview('Neutral GLB bind pose', neutral.clone, neutralMixer, 0, neutral.skinnedMesh.skeleton.bones.length + ' skin joints');
 
@@ -162,7 +162,7 @@ async function main() {
         }
       );
       if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
-      const mixer = new THREE.AnimationMixer(target.clone);
+      const mixer = new THREE.AnimationMixer(target.skinnedMesh);
       mixer.clipAction(retargetedClip).play();
       await renderPreview(
         file.replace('_ue5.fbx', ''),
