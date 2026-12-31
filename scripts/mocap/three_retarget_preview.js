@@ -149,7 +149,10 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
       const sourceDelta = item.sourceRest.clone().invert().multiply(item.sourceBone.quaternion).normalize();
       const basisChange = item.targetRest.clone().invert().multiply(item.sourceRest).normalize();
       const targetDelta = basisChange.clone().multiply(sourceDelta).multiply(basisChange.clone().invert()).normalize();
-      const targetRotation = item.targetRest.clone().multiply(targetDelta).normalize();
+      // Match orientation to gameplay: player facing is owned by the game root, not mocap root tracks.
+      const targetRotation = item.targetName === 'Root'
+        ? item.targetRest.clone()
+        : item.targetRest.clone().multiply(targetDelta).normalize();
       targetRotation.toArray(valuesByTarget.get(item.targetName), frame * 4);
     }
   }
