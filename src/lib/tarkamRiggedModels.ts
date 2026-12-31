@@ -226,6 +226,14 @@ export function buildRiggedPlayerModel(
     if (/hair/i.test(matName) || isHairMesh(mName)) {
       std.color.setHex(appearance.hairColor);
       std.roughness = 0.88;
+    } else if (/eye/i.test(matName)) {
+      // Preserve the model's actual sclera/iris/pupil colors. The old broad
+      // "head mesh" test tinted these eye submeshes with skin color.
+      std.roughness = 0.22;
+      std.metalness = 0;
+    } else if (/eyebrow/i.test(matName)) {
+      std.roughness = 0.9;
+      std.metalness = 0;
     } else if (/skin/i.test(matName) || isFaceMesh(mName)) {
       // Keep skin tint independent from each roster character's hair color.
       std.color.copy(skinColor);
@@ -236,8 +244,6 @@ export function buildRiggedPlayerModel(
       std.bumpMap = skinDetailBump;
       std.bumpScale = isCompactGpu ? 0.005 : 0.009;
       std.userData.tarkamSkinDetail = true;
-    } else if (/eye|eyebrow/i.test(matName)) {
-      std.roughness = 0.35;
     } else if (/earring/i.test(matName)) {
       std.color.setHex(0xd4a44d);
       std.metalness = 0.6;
