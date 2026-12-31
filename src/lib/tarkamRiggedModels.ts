@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
+import { createFabricTexture, createFabricBumpTexture, createSkinDetailBumpTexture } from './tarkamTextures';
 import { getKeeperSaveAnimationCandidates, isKeeperSaveIdleFallback } from './goalkeeperMotion';
 import type { KidAppearance } from './tarkamModels';
 
@@ -214,6 +214,7 @@ export function buildRiggedPlayerModel(
   const skinColor = new THREE.Color(appearance.skinHex);
   const shoeColor = new THREE.Color(shoeHex);
   const clonedMats: THREE.Material[] = [];
+  const skinDetailBump = createSkinDetailBumpTexture();
 
   const applyMaterial = (mesh: THREE.Mesh, mat: THREE.Material): THREE.Material => {
     const std = mat.clone() as THREE.MeshStandardMaterial;
@@ -229,7 +230,12 @@ export function buildRiggedPlayerModel(
       // Keep skin tint independent from each roster character's hair color.
       std.color.copy(skinColor);
       if (/darker/i.test(matName)) std.color.multiplyScalar(0.84);
-      std.roughness = 0.68;
+      // Matte skin with restrained micro-surface detail; no glossy/plastic finish.
+      std.roughness = 0.82;
+      std.metalness = 0;
+      std.bumpMap = skinDetailBump;
+      std.bumpScale = isCompactGpu ? 0.005 : 0.009;
+      std.userData.tarkamSkinDetail = true;
     } else if (/eye|eyebrow/i.test(matName)) {
       std.roughness = 0.35;
     } else if (/earring/i.test(matName)) {
@@ -344,7 +350,10 @@ export function buildRiggedPlayerModel(
     setSurfaceDetail: (near: boolean) => {
       for (const material of clonedMats) {
         const standard = material as THREE.MeshStandardMaterial;
-        if (standard.bumpMap) standard.bumpScale = near ? 0.024 : 0;
+        if (!standard.bumpMap) continue;
+        standard.bumpScale = standard.userData.tarkamSkinDetail
+          ? (near ? (isCompactGpu ? 0.006 : 0.01) : 0.004)
+          : (near ? 0.024 : 0);
       }
     },
     restY,
