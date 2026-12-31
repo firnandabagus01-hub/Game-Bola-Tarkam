@@ -15,3 +15,14 @@ export const isPassTargetInWideFallbackCone = (alignment: number): boolean =>
 /** A receiver in a stun or slide animation cannot reliably respond to a pass. */
 export const isAvailableToReceive = (stunTimer: number, slideTimer: number): boolean =>
   Number.isFinite(stunTimer) && Number.isFinite(slideTimer) && stunTimer <= 0 && slideTimer <= 0;
+
+
+/**
+ * Lift a through ball over a defender when its chosen lane is blocked.
+ * Accurate mode stays on the ground unless the user explicitly requests a lob.
+ */
+export const shouldLoftThroughPass = (
+  forceLob: boolean,
+  accurate: boolean,
+  laneBlocked: boolean
+): boolean => forceLob || (!accurate && laneBlocked);

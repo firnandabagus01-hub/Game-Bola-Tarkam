@@ -5,6 +5,7 @@ import {
   isPassTargetInAimCone,
   isPassTargetInWideFallbackCone,
   isAvailableToReceive,
+  shouldLoftThroughPass,
 } from './passTargeting';
 
 test('normal passes require a deliberate forward passing lane', () => {
@@ -35,4 +36,15 @@ test('a pass receiver must be free to move and not locked in a slide', () => {
   assert.equal(isAvailableToReceive(0.2, 0), false);
   assert.equal(isAvailableToReceive(0, 0.3), false);
   assert.equal(isAvailableToReceive(Number.NaN, 0), false);
+});
+
+
+test('blocked standard through-ball lanes automatically lift over defenders', () => {
+  assert.equal(shouldLoftThroughPass(false, false, true), true);
+  assert.equal(shouldLoftThroughPass(false, false, false), false);
+});
+
+test('accurate through balls stay grounded unless a lob is explicitly requested', () => {
+  assert.equal(shouldLoftThroughPass(false, true, true), false);
+  assert.equal(shouldLoftThroughPass(true, true, true), true);
 });
