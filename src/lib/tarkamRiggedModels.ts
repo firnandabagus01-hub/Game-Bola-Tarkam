@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getLocomotionBlend } from './locomotionBlend';
+import { getOneShotHoldDuration } from './oneShotTiming';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
@@ -440,19 +441,12 @@ export function playRiggedAnim(
   }
   rig.currentKey = key;
   if (ONE_SHOT_KEYS.has(key)) {
-    const clipDuration = next.getClip().duration / Math.max(0.25, speed);
-    // Keep authored actions alive through their meaningful motion. The old
-    // fixed 0.26/0.38s cap could switch back to locomotion mid-kick.
-    const actionFraction = key === 'kickR' || key === 'kickL' ? 0.84 : 0.82;
-    const minimumHold = key === 'kickR' || key === 'kickL' ? 0.24 : 0.18;
-    const maximumHold = key === 'kickR' || key === 'kickL' ? 0.95 : 0.82;
-    rig.oneShotTimer = THREE.MathUtils.clamp(
-      clipDuration * actionFraction,
-      minimumHold,
-      maximumHold
+    rig.oneShotTimer = getOneShotHoldDuration(
+      key as 'kickR' | 'kickL' | 'roll' | 'slide' | 'hit' | 'interact' | 'save',
+      next.getClip().duration,
+      speed
     );
-  }
-}
+  }}
 
 export function resetRigToClip(
   rig: RiggedPlayerVisual,
