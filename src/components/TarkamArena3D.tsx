@@ -6122,9 +6122,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               emitCommentary('dribble', p.kidName);
             }
 
-            if (Math.hypot(dirX, dirZ) > 0.1) {
+            // Face the direction the body is actually travelling, not the newest input
+            // while momentum is still carrying the player the other way. This prevents
+            // forward-run clips from appearing as backward skating during sharp turns.
+            const facingSpeedSq = p.vel.x * p.vel.x + p.vel.z * p.vel.z;
+            if (facingSpeedSq > 0.65 * 0.65) {
+              _vA.set(p.vel.x, 0, p.vel.z).normalize();
+              p.facing.lerp(_vA, 1 - Math.exp(-11 * dt)).normalize();
+            } else if (Math.hypot(dirX, dirZ) > 0.1) {
               _vA.set(dirX, 0, dirZ).normalize();
-              p.facing.lerp(_vA, 1 - Math.exp(-15 * dt)).normalize();
+              p.facing.lerp(_vA, 1 - Math.exp(-8 * dt)).normalize();
             }
 
             // Crisp loose-ball trap & fair body-duel steal (passer never steals back their own pass!)
