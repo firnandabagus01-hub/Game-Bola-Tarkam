@@ -22,15 +22,15 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
   ctx.fillStyle = '#8B5638';
   ctx.fillRect(0, 0, w, h);
 
-  // Crisp PES-2013-style alternating sunlit mown grass bands (16 bands for grand pitch scale)
-  const bands = 16;
-  const bandW = w / bands;
-  for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(190, 133, 83, 0.10)' : 'rgba(74, 43, 29, 0.10)';
-    ctx.fillRect(i * bandW, 0, bandW, h);
-    // Subtle sunlit mow seam highlight
-    ctx.fillStyle = 'rgba(245, 205, 155, 0.035)';
-    ctx.fillRect(i * bandW, 0, 2, h);
+  // Uneven kampung soil: no mowing stripes. Broad worn areas must remain visible at match camera distance.
+  for (let i = 0; i < 34; i++) {
+    const x = rand() * w, y = rand() * h;
+    const rx = 38 + rand() * 118, ry = 22 + rand() * 64;
+    const shade = rand();
+    ctx.fillStyle = shade < 0.38 ? 'rgba(57,35,25,0.24)' : shade < 0.72 ? 'rgba(177,112,68,0.30)' : 'rgba(199,151,103,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Warm late-afternoon light over the exposed earth.
@@ -106,25 +106,25 @@ export function createRedEarthPitchTexture(maxAnisotropy: number): THREE.CanvasT
     ctx.stroke();
   }
 
-  // Physical surface relief cues: compacted clods, shallow scuffs, pebbles and dry hairline cracks.
-  for (let i = 0; i < 1450; i++) {
+  // High-contrast physical surface relief: larger compacted clods, exposed pale dust, stones and dry cracks visible from broadcast camera.
+  for (let i = 0; i < 2350; i++) {
     const x = rand() * w, y = rand() * h;
-    const rx = 1.2 + rand() * 5.8, ry = 0.6 + rand() * 2.4;
-    ctx.fillStyle = rand() < 0.52 ? 'rgba(55,32,23,0.24)' : 'rgba(226,174,124,0.22)';
+    const rx = 2.0 + rand() * 8.5, ry = 1.0 + rand() * 4.0;
+    ctx.fillStyle = rand() < 0.52 ? 'rgba(43,25,18,0.38)' : 'rgba(238,190,139,0.34)';
     ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(35,25,20,0.16)'; ctx.lineWidth = 0.65;
     ctx.beginPath(); ctx.ellipse(x - rx * 0.18, y - ry * 0.25, rx * 0.72, ry * 0.62, 0, Math.PI, Math.PI * 1.8); ctx.stroke();
   }
-  for (let i = 0; i < 115; i++) {
-    const x = rand() * w, y = rand() * h, len = 7 + rand() * 24, angle = rand() * Math.PI * 2;
-    ctx.strokeStyle = 'rgba(53,32,24,0.23)'; ctx.lineWidth = 0.55 + rand() * 0.55;
+  for (let i = 0; i < 260; i++) {
+    const x = rand() * w, y = rand() * h, len = 10 + rand() * 42, angle = rand() * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(43,25,18,0.34)'; ctx.lineWidth = 0.55 + rand() * 0.55;
     ctx.beginPath(); ctx.moveTo(x, y);
     ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
     ctx.lineTo(x + Math.cos(angle + 0.5) * len * 0.55, y + Math.sin(angle + 0.5) * len * 0.55); ctx.stroke();
   }
-  for (let i = 0; i < 1850; i++) {
-    const x = rand() * w, y = rand() * h, len = 2 + rand() * 5;
-    ctx.strokeStyle = rand() < 0.5 ? 'rgba(63,91,37,0.38)' : 'rgba(135,151,70,0.34)';
+  for (let i = 0; i < 3100; i++) {
+    const x = rand() * w, y = rand() * h, len = 3 + rand() * 10;
+    ctx.strokeStyle = rand() < 0.5 ? 'rgba(48,77,29,0.58)' : 'rgba(150,157,73,0.48)';
     ctx.lineWidth = 0.65 + rand() * 0.7;
     ctx.beginPath(); ctx.moveTo(x, y);
     ctx.quadraticCurveTo(x + (rand() - 0.5) * 3, y - len * 0.6, x + (rand() - 0.5) * 5, y - len); ctx.stroke();
