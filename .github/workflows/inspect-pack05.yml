@@ -97,7 +97,9 @@ jobs:
           mkdir -p inspection/assets/target_models inspection/tools
           cp public/models/*.glb inspection/assets/target_models/
           cp scripts/mocap/pack05_bone_map.json inspection/assets/pack05_bone_map.json
+          cp scripts/mocap/pack05_bone_map_hierarchy_candidate.json inspection/assets/pack05_bone_map_hierarchy_candidate.json
           cp scripts/mocap/inspect_pack05_rest_pose.gd inspection/tools/inspect_pack05_rest_pose.gd
+          cp scripts/mocap/retarget_pack05_pose_smoke_test.gd inspection/tools/retarget_pack05_pose_smoke_test.gd
 
       - name: Create Godot FBX inspection script
         run: |
@@ -227,6 +229,9 @@ jobs:
       - name: Compare source and target rest poses and bone hierarchy
         run: godot --headless --path inspection --script res://tools/inspect_pack05_rest_pose.gd
 
+      - name: Smoke-test global-rest pose retarget on all clips and target models
+        run: godot --headless --path inspection --script res://tools/retarget_pack05_pose_smoke_test.gd
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
@@ -236,5 +241,6 @@ jobs:
             inspection/mocap_pack05_report.json
             inspection/pack05_mapping_validation.json
             inspection/pack05_rest_pose_comparison.json
+            inspection/pack05_retarget_pose_smoke_test.json
           if-no-files-found: warn
           retention-days: 14
