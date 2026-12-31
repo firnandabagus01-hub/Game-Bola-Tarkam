@@ -177,6 +177,17 @@ async function main() {
         }
       );
       if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
+      const bodyPositionTrack = retargetedClip.tracks.find(track => track.name.includes('bones[Body].position'));
+      const bodyPositionSamples = [];
+      if (bodyPositionTrack) {
+        const values = bodyPositionTrack.values;
+        const sampleIndices = [0, Math.floor(values.length / 6) * 3, Math.max(0, values.length - 3)];
+        for (const index of sampleIndices) {
+          bodyPositionSamples.push([values[index], values[index + 1], values[index + 2]]);
+        }
+      }
+      const sourcePelvis = sourceSkeleton.bones.find(bone => bone.name === 'pelvis');
+      const sourcePelvisWorld = sourcePelvis ? sourcePelvis.getWorldPosition(new THREE.Vector3()).toArray() : null;
       const mixer = new THREE.AnimationMixer(target.skinnedMesh);
       const beforeBones = target.skinnedMesh.skeleton.bones.map(bone => ({
         name: bone.name,
@@ -224,6 +235,9 @@ async function main() {
         mixerActionsInUse: mixer.stats.actions.inUse,
         mixerBindingsInUse: mixer.stats.bindings.inUse,
         retargetTrackNames: retargetedClip.tracks.slice(0, 8).map(track => track.name),
+        bodyPositionTrackSamples: bodyPositionSamples,
+        sourcePelvisWorld: sourcePelvisWorld,
+        targetBodyRestPosition: target.skinnedMesh.skeleton.getBoneByName('Body')?.position.toArray() ?? null,
       });
       mixer.stopAllAction();
     } catch (error) {
