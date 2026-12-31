@@ -2901,7 +2901,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // 360-degree teammate header search: delivers downward to feet to prevent header ping-pong!
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer) || m.role === 'KEEPER') continue;
-          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, d / spd, 0.48);
+          const receiveDistance = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
+          const receiveSpeed = THREE.MathUtils.clamp(Math.sqrt(18 + 2 * 4.8 * receiveDistance), 9.5, 16.5);
+          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, receiveDistance / receiveSpeed, 0.48);
           const leadX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
           const leadZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
