@@ -74,6 +74,7 @@ import {
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { shouldSprintForBallReception } from '../lib/receiverMovement';
+import { getFirstTouchSettleHeight } from '../lib/firstTouch';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
@@ -1962,6 +1963,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       lockTimer: 0,
       knuckleTimer: 0,
       goalGuard: false,
+      firstTouchTimer: 0,
+      firstTouchDuration: 0,
+      firstTouchStartHeight: BALL_RADIUS,
     };
 
     let activePlayer: PlayerEntity | null = null;
@@ -6130,11 +6134,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   p.headJumpTimer = 0.36;
                   if (p.teamId === 0) showActionToast('KONTROL KEPALA', '#74E3B0', 0.65);
                 } else if (controlPart === 'chest') {
-                  ball.vel.y = 0.6;
+                  ball.firstTouchDuration = 0.42;
+                  ball.firstTouchTimer = ball.firstTouchDuration;
+                  ball.firstTouchStartHeight = ball.pos.y;
                   if (p.teamId === 0) showActionToast('KONTROL DADA', '#74E3B0', 0.65);
                 } else if (controlPart === 'thigh') {
-                  ball.vel.y = 0.35;
+                  ball.firstTouchDuration = 0.3;
+                  ball.firstTouchTimer = ball.firstTouchDuration;
+                  ball.firstTouchStartHeight = ball.pos.y;
                   if (p.teamId === 0) showActionToast('KONTROL PAHA', '#74E3B0', 0.6);
+                } else {
+                  ball.firstTouchTimer = 0;
+                  ball.firstTouchDuration = 0;
+                  ball.firstTouchStartHeight = BALL_RADIUS;
                 }
                 passRecvTarget = null;
                 passRecvTimer = 0;
@@ -6649,7 +6661,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const leadDist = ownerIsHoldingKeeper ? 0.36 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
             const anchorX = ball.owner.pos.x + ball.owner.facing.x * leadDist - (ownerIsHoldingKeeper ? 0 : ball.owner.facing.z * strideBounce);
             const anchorZ = ball.owner.pos.z + ball.owner.facing.z * leadDist + (ownerIsHoldingKeeper ? 0 : ball.owner.facing.x * strideBounce);
-            const anchorY = ownerIsHoldingKeeper ? 1.16 + Math.sin(breezeTime * 8) * 0.02 : BALL_RADIUS;
+            const firstTouchElapsed = Math.max(0, ball.firstTouchDuration - ball.firstTouchTimer);
+            const anchorY = ownerIsHoldingKeeper
+              ? 1.16 + Math.sin(breezeTime * 8) * 0.02
+              : ball.firstTouchTimer > 0
+                ? getFirstTouchSettleHeight(ball.firstTouchStartHeight, firstTouchElapsed, ball.firstTouchDuration, BALL_RADIUS)
+                : BALL_RADIUS;
+            if (!ownerIsHoldingKeeper && ball.firstTouchTimer > 0) {
+              ball.firstTouchTimer = Math.max(0, ball.firstTouchTimer - dt);
+              if (ball.firstTouchTimer === 0) ball.firstTouchDuration = 0;
+            }
             const ballAlpha = 1 - Math.exp((ownerIsHoldingKeeper ? -32 : -26) * dt);
             ball.pos.x = THREE.MathUtils.lerp(ball.pos.x, anchorX, ballAlpha);
             ball.pos.z = THREE.MathUtils.lerp(ball.pos.z, anchorZ, ballAlpha);
