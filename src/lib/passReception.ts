@@ -1,5 +1,5 @@
-/** Decide whether a teammate must yield a fast pass to its committed receiver. */
-export function shouldBlockPassTeammate(
+/** Decide whether a teammate must yield a committed ball to its committed receiver. */
+export function shouldBlockCommittedTeammate(
   passActive: boolean,
   receiverAvailable: boolean,
   isPasser: boolean,
