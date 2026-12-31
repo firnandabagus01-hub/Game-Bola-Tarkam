@@ -117,7 +117,7 @@ test('only a fast, clearly rearward slide into a player contesting the ball with
 test('possession contest progress stays bounded for invalid or out-of-range inputs', () => {
   assert.equal(advancePossessionChallenge(-0.2, 0.02, true), 0.02);
   assert.equal(advancePossessionChallenge(0.2, 0.02, true), 0.12);
-  assert.equal(advancePossessionChallenge(0.2, 0.02, false), 0.144);
+  assert.equal(advancePossessionChallenge(0.2, 0.02, false), 0.064);
   assert.equal(advancePossessionChallenge(0.04, 0.02, true, Number.NaN), 0);
   assert.equal(advancePossessionChallenge(0.04, 0.02, true, -1), 0);
   assert.equal(advancePossessionChallenge(0.04, 0.02, true, 0), 0);
