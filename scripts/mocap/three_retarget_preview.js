@@ -196,7 +196,7 @@ async function main() {
     }
   }
 
-  status.textContent = JSON.stringify(report, null, 2);
+  status.textContent = 'Three.js retarget complete: ' + report.clips.length + '/' + FBX_FILES.length + ' clips; ' + report.errors.length + ' errors. See the rendered previews below.';
   window.previewReport = report;
   window.previewDone = true;
 }
