@@ -157,13 +157,32 @@ function collectSourceBones(sourceScene) {
 
 async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 15) {
   const { boneByName, duplicateNames, selectedSkeletonBoneCount, selectedSkinnedMesh, sourceSkeletonCandidateCount } = collectSourceBones(sourceScene);
+  // Resolve each source bone through the exact same scene-root lookup used by
+  // AnimationMixer/PropertyBinding. FBXLoader may keep separate Bone instances
+  // in SkinnedMesh.skeleton.bones and in the animated scene hierarchy; sampling
+  // the former silently reads an unchanged duplicate.
+  const animationBoundBoneByName = new Map();
+  const unresolvedAnimationBones = [];
+  for (const track of sourceClip.tracks) {
+    let parsed;
+    try {
+      parsed = THREE.PropertyBinding.parseTrackName(track.name);
+    } catch {
+      continue;
+    }
+    const nodeName = parsed?.nodeName;
+    if (!nodeName || animationBoundBoneByName.has(nodeName)) continue;
+    const resolved = THREE.PropertyBinding.findNode(sourceScene, nodeName);
+    if (resolved?.isBone) animationBoundBoneByName.set(nodeName, resolved);
+    else if (Object.values(targetToSource).includes(nodeName)) unresolvedAnimationBones.push(nodeName);
+  }
   const targetBones = target.skinnedMesh.skeleton.bones;
   const targetBoneByName = new Map(targetBones.map(bone => [bone.name, bone]));
   const mapped = [];
   const missing = [];
 
   for (const [targetName, sourceName] of Object.entries(targetToSource)) {
-    const sourceBone = boneByName.get(sourceName);
+    const sourceBone = animationBoundBoneByName.get(sourceName);
     const targetBone = targetBoneByName.get(targetName);
     if (!sourceBone || !targetBone) {
       missing.push({ targetName, sourceName, sourceFound: !!sourceBone, targetFound: !!targetBone });
@@ -175,7 +194,7 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
       targetRestLocal: targetBone.quaternion.clone().normalize(),
     });
   }
-  if (missing.length) throw new Error('Global-rest retarget missing bones: ' + JSON.stringify(missing));
+  if (missing.length) throw new Error('Animation-bound source bones missing: ' + JSON.stringify(missing) + '; unresolved=' + JSON.stringify(unresolvedAnimationBones));
 
   // Transfer the animated local rotation relative to each rig's own local
   // bind pose. Do not convert world-space deltas per joint: doing so compounds
@@ -283,7 +302,9 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     duplicateSourceBoneNames: [...new Set(duplicateNames)],
     sourceMotionProbe,
     sourceTrackBindingProbe,
-    sourceBoneInventory: [...boneByName.keys()].slice(0, 100),
+    sourceBoneInventory: [...animationBoundBoneByName.keys()].slice(0, 100),
+    sourceSkeletonInventory: [...boneByName.keys()].slice(0, 100),
+    unresolvedAnimationBones,
     sourceTrackNames: sourceClip.tracks.slice(0, 48).map(track => track.name),
     fps,
   };
@@ -403,6 +424,8 @@ async function main() {
         sourceMotionProbe: retargetResult.sourceMotionProbe,
         sourceTrackBindingProbe: retargetResult.sourceTrackBindingProbe,
         sourceBoneInventory: retargetResult.sourceBoneInventory,
+        sourceSkeletonInventory: retargetResult.sourceSkeletonInventory,
+        unresolvedAnimationBones: retargetResult.unresolvedAnimationBones,
         sourceTrackNames: retargetResult.sourceTrackNames,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
