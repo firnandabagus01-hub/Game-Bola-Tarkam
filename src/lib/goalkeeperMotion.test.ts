@@ -48,7 +48,7 @@ test('keeper reacts to high shots with a smaller lateral reach threshold', () =>
 });
 
 test('keeper does not waste a dive on slow, distant, or out-of-mouth shots', () => {
-  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.9, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
+  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 1.0, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 5 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.4, lateralOffset: 5.0, ballHeight: 0.8, planarSpeed: 18 }), false);
   assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: Number.NaN, lateralOffset: 2.0, ballHeight: 0.8, planarSpeed: 18 }), false);
@@ -198,7 +198,7 @@ test('keeper prediction horizon is capped to avoid extreme extrapolation', () =>
     ballZ: 0,
     ballVelocityX: 0,
     ballVelocityZ: 20,
-    predictionSeconds: 0.5,
+    predictionSeconds: 0.72,
     opponentHasBall: false,
     looseBallInBox: true,
     goalHalfWidth: 4.2,
@@ -254,4 +254,8 @@ test('keeper intercept fallback always returns finite coordinates for invalid ma
   });
   assert.equal(Number.isFinite(invalidDirection.targetX), true);
   assert.equal(Number.isFinite(invalidDirection.targetZ), true);
+});
+
+test('keeper commits earlier to a fast corner-bound shot', () => {
+  assert.equal(shouldGoalkeeperDiveAtShot({ timeToGoalLine: 0.82, lateralOffset: 1.9, ballHeight: 0.9, planarSpeed: 13 }), true);
 });
