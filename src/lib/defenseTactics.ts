@@ -150,17 +150,24 @@ export function findNearestTurnoverDefenderId(
   ballCarrierZ: number,
   ownGoalX: number
 ): number | null {
+  if (![ballCarrierX, ballCarrierZ, ownGoalX].every(Number.isFinite)) return null;
   let bestId: number | null = null;
   let bestScore = Infinity;
 
   for (const p of players) {
-    if (p.teamId !== userTeamId || p.role === 'KEEPER') continue;
+    if (
+      p.teamId !== userTeamId ||
+      p.role === 'KEEPER' ||
+      p.stunTimer > 0 ||
+      p.slideTimer > 0 ||
+      ![p.id, p.x, p.z].every(Number.isFinite)
+    ) continue;
+
     const dist = Math.hypot(p.x - ballCarrierX, p.z - ballCarrierZ);
-    const unavailablePenalty = p.stunTimer > 0 || p.slideTimer > 0 ? 5.5 : 0;
     const pGoalDist = Math.abs(p.x - ownGoalX);
     const carrierGoalDist = Math.abs(ballCarrierX - ownGoalX);
     const goalSideBonus = pGoalDist <= carrierGoalDist + 0.6 ? -1.15 : 0.75;
-    const score = dist + unavailablePenalty + goalSideBonus;
+    const score = dist + goalSideBonus;
     if (score < bestScore) {
       bestScore = score;
       bestId = p.id;
