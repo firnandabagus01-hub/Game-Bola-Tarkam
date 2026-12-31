@@ -193,6 +193,33 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   sourceAction.play();
   const sourceMotionProbe = [];
   const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
+  const sourceTrackBindingProbe = sourceClip.tracks.slice(0, 96).map(track => {
+    let parsed = null;
+    let resolvedNode = null;
+    let bindingError = null;
+    try {
+      parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      resolvedNode = THREE.PropertyBinding.findNode(sourceScene, parsed.nodeName);
+    } catch (error) {
+      bindingError = error instanceof Error ? error.message : String(error);
+    }
+    const interpolant = track.createInterpolant();
+    const samples = [0, 0.25, 0.5, 0.75].map(fraction => {
+      const time = Math.min(track.times[track.times.length - 1] || sourceClip.duration, sourceClip.duration * fraction);
+      const value = interpolant.evaluate(time);
+      return Array.from(value).slice(0, 4);
+    });
+    return {
+      track: track.name,
+      parsedNodeName: parsed?.nodeName || null,
+      resolvedNodeName: resolvedNode?.name || null,
+      resolvedNodeType: resolvedNode?.type || null,
+      resolvedIsBone: !!resolvedNode?.isBone,
+      valueSize: track.getValueSize(),
+      sampleValues: samples,
+      bindingError,
+    };
+  });
   for (const probeTime of [0, sourceClip.duration * 0.25, sourceClip.duration * 0.5, sourceClip.duration * 0.75]) {
     sourceMixer.setTime(probeTime);
     sourceScene.updateMatrixWorld(true);
@@ -205,6 +232,7 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
       movedBoneCount: moved.length,
       maxRotationRadians: Math.max(0, ...moved.map(item => item.angle)),
       movedBones: moved.sort((a, b) => b.angle - a.angle).slice(0, 12),
+      activeMixerBindings: sourceMixer.stats.bindings.inUse,
     });
   }
   // Reset the mixer to the clip start before deterministic frame sampling.
@@ -249,6 +277,8 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     missing,
     duplicateSourceBoneNames: [...new Set(duplicateNames)],
     sourceMotionProbe,
+    sourceTrackBindingProbe,
+    sourceBoneInventory: [...boneByName.keys()].slice(0, 100),
     sourceTrackNames: sourceClip.tracks.slice(0, 48).map(track => track.name),
     fps,
   };
