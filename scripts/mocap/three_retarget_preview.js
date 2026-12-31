@@ -107,10 +107,25 @@ async function renderPreview(title, target, mixer, time, details) {
   scene.add(target);
   mixer.setTime(time);
   target.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(target);
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  if (Number.isFinite(size.y) && size.y > 0.1) {
+    const distance = Math.max(3.5, size.length() * 1.5);
+    camera.position.set(center.x + distance * 0.55, center.y + distance * 0.2, center.z + distance * 0.75);
+    camera.lookAt(center);
+    camera.updateProjectionMatrix();
+  }
   renderer.render(scene, camera);
   await new Promise(resolve => requestAnimationFrame(resolve));
   addCard(title, renderer.domElement.toDataURL('image/png'), details);
   scene.remove(target);
+  return {
+    min: bounds.min.toArray(),
+    max: bounds.max.toArray(),
+    size: size.toArray(),
+    center: center.toArray(),
+  };
 }
 
 async function main() {
@@ -164,7 +179,7 @@ async function main() {
       if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
       const mixer = new THREE.AnimationMixer(target.skinnedMesh);
       mixer.clipAction(retargetedClip).play();
-      await renderPreview(
+      const visualBounds = await renderPreview(
         file.replace('_ue5.fbx', ''),
         target.clone,
         mixer,
@@ -184,6 +199,7 @@ async function main() {
         missingTarget,
         missingSource,
         scale: target.scale,
+        visualBounds,
       });
       mixer.stopAllAction();
     } catch (error) {
