@@ -52,10 +52,12 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   kickR: ['CharacterArmature|Kick_Right', 'Kick_Right'],
   kickL: ['CharacterArmature|Kick_Left', 'Kick_Left'],
   roll: ['CharacterArmature|Roll', 'Roll'],
-  // Prefer a dedicated slide/tackle clip; use a low roll clip only when the asset has no tackle clip.
-  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide', 'CharacterArmature|Roll', 'Roll'],
-  // Do NOT map fall to Death — Death translates hips into -Y causing underground clipping!
-  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'CharacterArmature|Idle', 'Idle'],
+  // Only use an authored slide/tackle clip. A generic roll is not a football tackle.
+  // If the asset lacks one, the arena uses its restrained fallback body pose.
+  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide'],
+  // Never substitute Idle for a fall: its looping limb motion fights the impact pose.
+  // Death is also excluded because its root translation can drive the player underground.
+  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
