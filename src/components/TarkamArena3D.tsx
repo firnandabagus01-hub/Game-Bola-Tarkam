@@ -2950,6 +2950,37 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       return true;
     };
 
+    // Predict the receiver lead after recalibrating pass speed to the first led point.
+    // Keep target selection on the same bounded two-pass estimate used by final delivery.
+    const getPredictedStandardReceiverLead = (
+      receiver: PlayerEntity,
+      teamId: 0 | 1,
+      forceLob = false,
+      forceLow = false
+    ) => {
+      const rawDist = Math.max(0.1, Math.hypot(receiver.pos.x - ball.pos.x, receiver.pos.z - ball.pos.z));
+      const blocked = isLaneBlocked(teamId, ball.pos.x, ball.pos.z, receiver.pos.x, receiver.pos.z);
+      const loft = shouldLoftStandardPass(rawDist, blocked, forceLob, forceLow);
+      const leadFactor = loft ? 0.56 : 0.48;
+      const initialSpeed = loft
+        ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
+        : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
+      const initialFlight = loft
+        ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, initialSpeed * 0.78), 0.18, 1.25)
+        : getGroundPassFlightTime(rawDist, initialSpeed, (receiver.pos.x - ball.pos.x) / rawDist, (receiver.pos.z - ball.pos.z) / rawDist);
+      const firstLead = getStandardPassReceiverLead(receiver.vel.x, receiver.vel.z, initialFlight, leadFactor);
+      const firstX = THREE.MathUtils.clamp(receiver.pos.x + firstLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+      const firstZ = THREE.MathUtils.clamp(receiver.pos.z + firstLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+      const firstDistance = Math.max(0.1, Math.hypot(firstX - ball.pos.x, firstZ - ball.pos.z));
+      const finalSpeed = loft
+        ? THREE.MathUtils.clamp(8.6 + firstDistance * 0.94, 15.2, 30.5)
+        : THREE.MathUtils.clamp(getGroundPassSpeed(firstDistance) * 1.06, 9.2, 29.0);
+      const finalFlight = loft
+        ? THREE.MathUtils.clamp(firstDistance / Math.max(7.0, finalSpeed * 0.78), 0.18, 1.25)
+        : getGroundPassFlightTime(firstDistance, finalSpeed, (firstX - ball.pos.x) / firstDistance, (firstZ - ball.pos.z) / firstDistance);
+      return getStandardPassReceiverLead(receiver.vel.x, receiver.vel.z, finalFlight, leadFactor);
+    };
+
     // Utility-based AI passing lane evaluator (prioritizes open teammates waving for the ball & safe recycles)
     const findOpenPassTarget = (p: PlayerEntity, forceLob = false, forceLow = false): PlayerEntity | null => {
       const attackDir = p.teamId === 0 ? 1 : -1;
@@ -2957,22 +2988,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       let bestScore = -Infinity;
       for (const m of players) {
         if (m.teamId !== p.teamId || m === p || m.role === 'KEEPER' || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
-        // Use the same pass height, flight-time and receiver lead model as the final kick.
-        const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
-        const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
-        const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
-        const candidateSpeed = candidateLoft
-          ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
-          : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
-        const candidateFlight = candidateLoft
-          ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
-          : getGroundPassFlightTime(
-              rawDist,
-              candidateSpeed,
-              (m.pos.x - ball.pos.x) / rawDist,
-              (m.pos.z - ball.pos.z) / rawDist
-            );
-        const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, candidateFlight, candidateLoft ? 0.56 : 0.48);
+        // Match the final kick's corrected lead estimate, not only its first pass.
+        const lead = getPredictedStandardReceiverLead(m, p.teamId, forceLob, forceLow);
         const targetX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
         const targetZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
         const dx = targetX - p.pos.x;
@@ -3031,28 +3048,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         let normalLeadX = 0;
         let normalLeadZ = 0;
         if (!forThrough) {
-          const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
-          const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
-          // Mirror performPass exactly: an explicit low gesture overrides
-          // auto-loft, while an explicit lob forces the aerial delivery.
-          const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
-          const candidateSpeed = candidateLoft
-            ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
-            : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
-          const candidateFlight = candidateLoft
-            ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
-            : getGroundPassFlightTime(
-                rawDist,
-                candidateSpeed,
-                (m.pos.x - ball.pos.x) / rawDist,
-                (m.pos.z - ball.pos.z) / rawDist
-              );
-          const normalLead = getStandardPassReceiverLead(
-            m.vel.x,
-            m.vel.z,
-            candidateFlight,
-            candidateLoft ? 0.56 : 0.48
-          );
+          const normalLead = getPredictedStandardReceiverLead(m, p.teamId, forceLob, forceLow);
           normalLeadX = normalLead.x;
           normalLeadZ = normalLead.z;
         }
@@ -3112,21 +3108,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         // find the safest open teammate on the field rather than refusing or kicking blind!
         for (const m of players) {
           if (m.teamId !== p.teamId || m === p || !isAvailableToReceive(m.stunTimer, m.slideTimer)) continue;
-          const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
-          const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
-          const candidateLoft = shouldLoftStandardPass(rawDist, candidateBlocked, forceLob, forceLow);
-          const candidateSpeed = candidateLoft
-            ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
-            : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
-          const candidateFlight = candidateLoft
-            ? THREE.MathUtils.clamp(rawDist / Math.max(7.0, candidateSpeed * 0.78), 0.18, 1.25)
-            : getGroundPassFlightTime(
-                rawDist,
-                candidateSpeed,
-                (m.pos.x - ball.pos.x) / rawDist,
-                (m.pos.z - ball.pos.z) / rawDist
-              );
-          const lead = getStandardPassReceiverLead(m.vel.x, m.vel.z, candidateFlight, candidateLoft ? 0.56 : 0.48);
+          const lead = getPredictedStandardReceiverLead(m, p.teamId, forceLob, forceLow);
           const leadX = THREE.MathUtils.clamp(m.pos.x + lead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
           const leadZ = THREE.MathUtils.clamp(m.pos.z + lead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
           const dx = leadX - p.pos.x;
