@@ -1,13 +1,14 @@
 export interface CarrierBoundaryRestart {
-  kind: 'THROW_IN' | 'CORNER';
+  kind: 'THROW_IN' | 'CORNER' | 'GOAL_KICK';
   team: 0 | 1;
 }
 
 /**
- * Resolves a live ball carrier crossing the pitch markings.
- * A touchline crossing gives the throw-in to the opponents. An endline
- * crossing outside the goal mouth gives the corner to the carrier's team.
- * Goal-mouth crossings are deliberately left to the goal-scoring resolver.
+ * Resolves a live ball carrier crossing the pitch markings using last-touch rules.
+ * Team 0 attacks +X; team 1 attacks -X. A defending-side last touch over its
+ * own endline awards a corner to the opponents; an attacking-side last touch
+ * awards a goal kick to the defending team. Goal-mouth crossings are handled
+ * by the goal resolver.
  */
 export function getCarrierBoundaryRestart(
   carrierTeam: 0 | 1,
@@ -27,11 +28,11 @@ export function getCarrierBoundaryRestart(
   if (Math.abs(z) > pitchHalfWidth + ballRadius) {
     return { kind: 'THROW_IN', team: carrierTeam === 0 ? 1 : 0 };
   }
-  if (
-    Math.abs(x) > pitchHalfLength + ballRadius &&
-    Math.abs(z) >= goalHalfWidth
-  ) {
-    return { kind: 'CORNER', team: carrierTeam };
+  if (Math.abs(x) > pitchHalfLength + ballRadius && Math.abs(z) >= goalHalfWidth) {
+    const defendingTeam: 0 | 1 = x > 0 ? 1 : 0;
+    return carrierTeam === defendingTeam
+      ? { kind: 'CORNER', team: defendingTeam === 0 ? 1 : 0 }
+      : { kind: 'GOAL_KICK', team: defendingTeam };
   }
   return null;
 }

@@ -6513,8 +6513,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               )
             : null;
           // A carrier can cross the markings without being blocked by an invisible wall.
-          // Touchline: opponents take the throw-in. Endline outside the goal mouth:
-          // award the corner to the carrier's team, as requested.
+          // Restarts follow the last-touch law: touchline = opponent throw-in;
+          // endline = corner if defender touched last, otherwise goal kick.
           if (
             curPhase === 'PLAYING' &&
             !ball.goalGuard &&
@@ -6529,6 +6529,22 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               `Throw-in untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[restartTeam]}`,
               THREE.MathUtils.clamp(ball.owner!.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
               sideZ,
+              restartTeam
+            );
+          } else if (
+            curPhase === 'PLAYING' &&
+            !ball.goalGuard &&
+            outGraceTimer <= 0 &&
+            carrierBoundaryRestart?.kind === 'GOAL_KICK'
+          ) {
+            const restartTeam = carrierBoundaryRestart.team;
+            const activeNames = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+            triggerOutRestart(
+              'GOAL_KICK',
+              'TENDANGAN GAWANG',
+              `Goal kick untuk ${activeNames[restartTeam]}`,
+              ball.owner!.pos.x > 0 ? PITCH_HALF_L - 1.5 : -PITCH_HALF_L + 1.5,
+              0,
               restartTeam
             );
           } else if (
