@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from './ballFlight';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight, predictAirBallPosition } from './ballFlight';
 
 test('airborne ball flight uses standard pitch gravity', () => {
   assert.equal(BALL_GRAVITY, 9.81);
@@ -38,4 +38,22 @@ test('goalkeeper can project the ball height at the interception line', () => {
 test('height projection rejects invalid time and gravity', () => {
   assert.equal(getBallHeightAtTime(1, 2, -0.1), null);
   assert.equal(getBallHeightAtTime(1, 2, 0.1, 0), null);
+});
+
+
+test('airborne prediction follows gravity and quadratic air drag', () => {
+  const result = predictAirBallPosition(0, 2, 0, 12, 3, 0, 0.5);
+  assert.ok(result.x > 4.5 && result.x < 6);
+  assert.ok(result.vx > 0 && result.vx < 12);
+  assert.ok(Math.abs(result.vy - (3 - BALL_GRAVITY * 0.5)) < 1e-9);
+});
+
+test('airborne prediction includes spin and bounds invalid horizons', () => {
+  const straight = predictAirBallPosition(0, 2, 0, 12, 2, 0, 0.5);
+  const curved = predictAirBallPosition(0, 2, 0, 12, 2, 0, 0.5, 0, 8, 0);
+  assert.notEqual(curved.z, straight.z);
+  assert.deepEqual(
+    predictAirBallPosition(0, 2, 0, 12, 2, 0, Number.POSITIVE_INFINITY),
+    predictAirBallPosition(0, 2, 0, 12, 2, 0, 0),
+  );
 });

@@ -114,7 +114,7 @@ import {
   type FallStyle,
 } from '../lib/fallPhysics';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
-import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight } from '../lib/ballFlight';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight, predictAirBallPosition } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
 import { getIndividualPlayerAttributes } from '../lib/individualPlayerAttributes';
 import { getRenderQualityProfile } from '../lib/renderQuality';
@@ -5258,20 +5258,25 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   : approachT;
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 1.05);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
-                const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
                 const groundIntercept = ball.pos.y <= 0.48
                   ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
                   : null;
-                const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
+                const airIntercept = ball.pos.y > 0.48
+                  ? predictAirBallPosition(
+                      ball.pos.x, ball.pos.y, ball.pos.z,
+                      ball.vel.x, ball.vel.y, ball.vel.z, interceptT,
+                      ball.spin.x, ball.spin.y, ball.spin.z
+                    )
+                  : null;
                 // Use the same uneven-pitch ground trajectory as AI receivers, while
                 // retaining air-drag prediction for airborne passes and pitch bounds.
                 const rx = THREE.MathUtils.clamp(
-                  groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime),
+                  groundIntercept?.x ?? airIntercept?.x ?? ball.pos.x,
                   -PITCH_HALF_L + 1.0,
                   PITCH_HALF_L - 1.0
                 );
                 const rz = THREE.MathUtils.clamp(
-                  groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime),
+                  groundIntercept?.z ?? airIntercept?.z ?? ball.pos.z,
                   -PITCH_HALF_W + 1.0,
                   PITCH_HALF_W - 1.0
                 );
@@ -5704,18 +5709,23 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? getBallTimeToHeight(ball.pos.y, ball.vel.y, catchHeight) ?? approachT
                 : approachT;
               const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 1.05);
-              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const groundIntercept = ball.pos.y <= 0.48
                 ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
                 : null;
-              const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
+              const airIntercept = ball.pos.y > 0.48
+                ? predictAirBallPosition(
+                    ball.pos.x, ball.pos.y, ball.pos.z,
+                    ball.vel.x, ball.vel.y, ball.vel.z, interceptT,
+                    ball.spin.x, ball.spin.y, ball.spin.z
+                  )
+                : null;
               const targetX = THREE.MathUtils.clamp(
-                groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime),
+                groundIntercept?.x ?? airIntercept?.x ?? ball.pos.x,
                 -PITCH_HALF_L + 1.0,
                 PITCH_HALF_L - 1.0
               );
               const targetZ = THREE.MathUtils.clamp(
-                groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime),
+                groundIntercept?.z ?? airIntercept?.z ?? ball.pos.z,
                 -PITCH_HALF_W + 1.0,
                 PITCH_HALF_W - 1.0
               );
@@ -5744,15 +5754,20 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? 0.08
                 : THREE.MathUtils.clamp(descendT, 0.08, 1.05);
               // Predict the reachable point after ground friction / air drag slows the ball.
-              const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
               const groundIntercept = ball.pos.y <= 0.48
                 ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, leadT)
                 : null;
-              const travelTime = (1 - Math.exp(-dragRate * leadT)) / dragRate;
+              const airIntercept = ball.pos.y > 0.48
+                ? predictAirBallPosition(
+                    ball.pos.x, ball.pos.y, ball.pos.z,
+                    ball.vel.x, ball.vel.y, ball.vel.z, leadT,
+                    ball.spin.x, ball.spin.y, ball.spin.z
+                  )
+                : null;
               // Match the committed receiver's uneven-pitch prediction so defenders
               // contest the same rolling-ball path instead of chasing a flatter estimate.
-              const targetX = THREE.MathUtils.clamp(groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime), -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
-              const targetZ = THREE.MathUtils.clamp(groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime), -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
+              const targetX = THREE.MathUtils.clamp(groundIntercept?.x ?? airIntercept?.x ?? ball.pos.x, -PITCH_HALF_L + 1.0, PITCH_HALF_L - 1.0);
+              const targetZ = THREE.MathUtils.clamp(groundIntercept?.z ?? airIntercept?.z ?? ball.pos.z, -PITCH_HALF_W + 1.0, PITCH_HALF_W - 1.0);
               const dx = targetX - p.pos.x;
               const dz = targetZ - p.pos.z;
               const d = Math.hypot(dx, dz);
