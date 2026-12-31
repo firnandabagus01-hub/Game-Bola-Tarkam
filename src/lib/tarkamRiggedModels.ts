@@ -13,6 +13,7 @@ export type RiggedAnimKey =
   | 'kickR'
   | 'kickL'
   | 'roll'
+  | 'slide'
   | 'fall'
   | 'hit'
   | 'wave'
@@ -51,6 +52,8 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   kickR: ['CharacterArmature|Kick_Right', 'Kick_Right'],
   kickL: ['CharacterArmature|Kick_Left', 'Kick_Left'],
   roll: ['CharacterArmature|Roll', 'Roll'],
+  // Prefer a dedicated slide/tackle clip; use a low roll clip only when the asset has no tackle clip.
+  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide', 'CharacterArmature|Roll', 'Roll'],
   // Do NOT map fall to Death — Death translates hips into -Y causing underground clipping!
   fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'CharacterArmature|Idle', 'Idle'],
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
@@ -59,7 +62,7 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   save: getKeeperSaveAnimationCandidates(),
 };
 
-const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'hit', 'interact', 'save']);
+const ONE_SHOT_KEYS = new Set<RiggedAnimKey>(['kickR', 'kickL', 'roll', 'slide', 'hit', 'interact', 'save']);
 
 let cachedPromise: Promise<GLTF[]> | null = null;
 let cachedGltfs: GLTF[] | null = null;

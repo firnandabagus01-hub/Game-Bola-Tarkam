@@ -140,7 +140,7 @@ const PITCH_HALF_L = 36.0;
 const PITCH_HALF_W = 23.0;
 const GOAL_HALF_W = 4.4;
 const GOAL_HEIGHT = 2.85;
-const BALL_RADIUS = 0.12;
+const BALL_RADIUS = 0.105;
 
 const MAX_BALL_SPEED = 32.0;
 const DRIBBLE_MAGNET_DIST = 1.48;
@@ -2060,6 +2060,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       rz: number;
       team: 0 | 1;
     } | null = null;
+    let delayedVisibleFoul: { rx: number; rz: number; team: 0 | 1; outKind: 'FREE_KICK' | 'PENALTY'; title: string; sub: string } | null = null;
+    let foulFallPresentationTimer = 0;
     const REPLAY_INTRO_SEC = 0.65;
     const REPLAY_OUTRO_SEC = 0.30;
     let replayPlayback: {
@@ -3494,8 +3496,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       caster.skillTime = 0;
       caster.knockback.copy(caster.facing).multiplyScalar(TACKLE_LUNGE_SPEED);
       if (caster.rigged) {
-        // Bent-knee low running frame looks way more athletic than a stiff upright plank!
-        playRiggedAnim(caster.rigged, 'run', 0.25, 0.08);
+        // A slide is a low body action, not a short upright jog. Keep the rig low
+        // through the tackle window while the lunge impulse carries it across the turf.
+        playRiggedAnim(caster.rigged, 'slide', 0.78, 0.06, true);
+        caster.rigged.modelWrap.rotation.x = -0.92;
+        caster.rigged.modelWrap.position.y = Math.max(caster.restY - 0.30, 0.02);
+      } else if (caster.visual) {
+        caster.visual.bodyTilt.rotation.x = -1.08;
+        caster.visual.bodyTilt.position.y = -0.24;
       }
       spawnDust(caster.pos.x, 0, caster.pos.z, 5);
       tarkamAudio.playSlideScrape();
@@ -4339,6 +4347,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         trailCooldown = Math.max(0, trailCooldown - dt);
         outGraceTimer = Math.max(0, outGraceTimer - dt);
         foulCooldownTimer = Math.max(0, foulCooldownTimer - dt);
+        if (delayedVisibleFoul) {
+          foulFallPresentationTimer = Math.max(0, foulFallPresentationTimer - dt);
+          if (foulFallPresentationTimer <= 0) {
+            const foul = delayedVisibleFoul;
+            delayedVisibleFoul = null;
+            triggerOutRestart(foul.outKind, foul.title, foul.sub, foul.rx, foul.rz, foul.team, true);
+          }
+        }
         handballCooldownTimer = Math.max(0, handballCooldownTimer - dt);
         lastShotTimer = Math.max(0, lastShotTimer - dt);
         passBufferTimer = Math.max(0, passBufferTimer - dt);
@@ -5113,8 +5129,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             p.pos.addScaledVector(p.knockback, dt);
             p.knockback.multiplyScalar(Math.exp(-3.4 * dt));
             clampPlayerPosition(p);
-            if (!p.rigged && p.visual) {
-              p.visual.bodyTilt.rotation.x = -0.78;
+            if (p.rigged) {
+              p.rigged.modelWrap.rotation.x = THREE.MathUtils.lerp(p.rigged.modelWrap.rotation.x, -0.92, 1 - Math.exp(-18 * dt));
+              p.rigged.modelWrap.position.y = THREE.MathUtils.lerp(p.rigged.modelWrap.position.y, Math.max(0.02, p.restY - 0.30), 1 - Math.exp(-18 * dt));
+            } else if (p.visual) {
+              p.visual.bodyTilt.rotation.x = -1.08;
+              p.visual.bodyTilt.position.y = -0.24;
             }
             if (dustCooldown <= 0) {
               spawnDust(p.pos.x, 0, p.pos.z, 1);
@@ -5137,13 +5157,16 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                       : 1;
                     const tacklerBallDist = p.pos.distanceTo(ball.pos);
                     const targetBallDist = target.pos.distanceTo(ball.pos);
-                    const gotBallFirst = tacklerBallDist + 0.12 < targetBallDist;
-                    // A foul is reserved for a genuinely forceful, late rear/side collision
-                    // against the ball carrier or a player immediately contesting the ball.
-                    confirmedHardFoul = behindDot < -0.78 &&
-                      p.knockback.length() >= 9.0 &&
-                      !gotBallFirst &&
-                      (ball.owner === target || targetBallDist <= 0.72);
+                    const missedBallBy = tacklerBallDist - targetBallDist;
+                    const activeSlideImpact = p.slideTimer > 0.18 && p.knockback.length() >= 8.5;
+                    // Only punish a committed, forceful slide from behind that clearly misses
+                    // the ball while striking a player who still controls it. A normal run,
+                    // shoulder proximity, loose-ball pickup, or clean ball-winning contact
+                    // must never be converted into a foul.
+                    confirmedHardFoul = activeSlideImpact &&
+                      behindDot < -0.72 &&
+                      ball.owner === target &&
+                      missedBallBy > 0.30;
                   }
                   const hitFx = p.pos.x - target.pos.x;
                   const hitFz = p.pos.z - target.pos.z;
@@ -5151,14 +5174,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   const hitBehindDot = (hitFx * target.facing.x + hitFz * target.facing.z) / hitLen;
                   const pickedFall = pickFallStyle(hitBehindDot, target.id + Math.floor(breezeTime * 17));
                   target.fallStyle = pickedFall;
-                  target.fallDuration = pickedFall === 'njungkel' ? 1.05 : 0.92;
+                  target.fallDuration = pickedFall === 'njungkel' || pickedFall === 'gelapan' ? 1.42 : 1.32;
                   target.stunTimer = target.fallDuration;
                   target.stealRecovery = target.fallDuration + 0.08;
                   target.skillId = '';
                   target.skillTime = 0;
                   target.skillContactFired = false;
-                  target.knockback.set(p.facing.x * 7.8, 0, p.facing.z * 7.8);
-                  target.airVy = pickedFall === 'njungkel' ? 3.8 : 2.3;
+                  // The victim is pushed away from the actual contact point, not in the tackler's facing direction.
+                  target.knockback.set(-hitFx / hitLen * 6.2, 0, -hitFz / hitLen * 6.2);
+                  target.airVy = 0.55;
                   target.aiState = 'STUNNED';
                   target.stunGroup.visible = true;
                   spawnDust(target.pos.x, 0.08, target.pos.z, 5);
@@ -5170,19 +5194,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     const foulX = target.pos.x;
                     const foulZ = target.pos.z;
                     const penaltyAwarded = isPenaltyAreaFoul(target.teamId, foulX, foulZ, PITCH_HALF_L);
+                    const names = flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names;
+                    const outKind = penaltyAwarded ? 'PENALTY' : 'FREE_KICK';
+                    // Do not enter OUT_EVENT yet: that phase clears stun/fall state immediately.
+                    // Hold the restart until the victim has visibly completed the impact and fall.
+                    delayedVisibleFoul = {
+                      rx: foulX, rz: foulZ, team: target.teamId, outKind,
+                      title: penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
+                      sub: penaltyAwarded ? `Penalti untuk ${names[target.teamId]}` : `Tendangan bebas untuk ${names[target.teamId]}`,
+                    };
+                    foulFallPresentationTimer = Math.max(0.72, target.fallDuration * 0.82);
+                    foulCooldownTimer = 12.0;
                     tarkamAudio.playWhistle(false);
                     emitCommentary('foul');
-                    triggerOutRestart(
-                      penaltyAwarded ? 'PENALTY' : 'FREE_KICK',
-                      penaltyAwarded ? 'PELANGGARAN · TENDANGAN PENALTI' : 'PELANGGARAN · TENDANGAN BEBAS',
-                      penaltyAwarded
-                        ? `Penalti untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`
-                        : `Tendangan bebas untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[target.teamId]}`,
-                      foulX,
-                      foulZ,
-                      target.teamId,
-                      true
-                    );
                     break;
                   }
                   break;
@@ -5390,6 +5414,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   if (canCatchCleanly) {
                     // Secure 2-hand catch right into the keeper's chest/gloves!
                     possessionChallengeProgress.clear();
+                    // Snap the ball to the glove-contact pocket before it becomes held.
+                    ball.pos.set(p.pos.x + p.facing.x * 0.31, 1.12, p.pos.z + p.facing.z * 0.31);
                     ball.owner = p;
                     ball.passer = null;
                     ball.lastOwner = p;
@@ -5411,6 +5437,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     showActionToast('TANGKAP!', '#74E3B0', 0.95);
                     emitCommentary('save', p.kidName);
                   } else {
+                    // Resolve the save at the keeper's leading glove, then send the rebound away.
+                    ball.pos.set(p.pos.x + p.facing.x * 0.52, Math.max(0.62, ball.pos.y), p.pos.z + p.facing.z * 0.52);
                     ball.vel.x = attackDir * Math.max(7.2, shotSpeed * 0.52);
                     ball.vel.y = Math.max(3.2, ball.vel.y * 0.5 + 2.4);
                     ball.vel.z += p.gkDiveDir * 5.8;
@@ -6378,7 +6406,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const gather = Math.sin(catchT * Math.PI);
               targetRotX = -0.12 - gather * 0.12;
               targetY = p.restY - gather * 0.04;
-              playRiggedAnim(rig, 'idle', 0.92, 0.1);
+              // The save clip brings both forearms forward around the ball; idle left the gloves apart.
+              playRiggedAnim(rig, 'save', 0.62, 0.08);
             } else if (p.gkRecoveryTimer > 0) {
               const recovery = THREE.MathUtils.clamp(p.gkRecoveryTimer / 0.48, 0, 1);
               targetRotZ = getKeeperDiveBodyRoll(0, recovery, p.gkDiveDir);
@@ -6527,10 +6556,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const gather = Math.sin(catchT * Math.PI);
               p.visual.bodyTilt.rotation.x = -0.1 - gather * 0.16;
               p.visual.bodyTilt.position.y = -gather * 0.035;
-              p.visual.armL.rotation.x = -0.78 - gather * 0.18;
-              p.visual.armR.rotation.x = -0.78 - gather * 0.18;
-              p.visual.armL.rotation.z = 0.28 + gather * 0.18;
-              p.visual.armR.rotation.z = -0.28 - gather * 0.18;
+              p.visual.armL.rotation.x = -1.02 - gather * 0.12;
+              p.visual.armR.rotation.x = -1.02 - gather * 0.12;
+              p.visual.armL.rotation.z = 0.38 + gather * 0.12;
+              p.visual.armR.rotation.z = -0.38 - gather * 0.12;
               p.visual.legL.rotation.x = -gather * 0.12;
               p.visual.legR.rotation.x = -gather * 0.12;
             } else if (p.gkRecoveryTimer > 0) {
@@ -6715,12 +6744,12 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const ownerSpd = Math.hypot(ball.owner.vel.x, ball.owner.vel.z);
             const strideBounce = ownerSpd > 0.8 ? Math.sin(breezeTime * 11.5) * Math.min(0.14, ownerSpd * 0.015) : 0;
             // Tight realistic contact: boots kiss the ball on dribble; gloves cradle flush to chest!
-            const leadDist = ownerIsHoldingKeeper ? 0.24 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
+            const leadDist = ownerIsHoldingKeeper ? 0.31 : 0.42 + Math.min(0.14, ownerSpd * 0.015);
             const anchorX = ball.owner.pos.x + ball.owner.facing.x * leadDist - (ownerIsHoldingKeeper ? 0 : ball.owner.facing.z * strideBounce);
             const anchorZ = ball.owner.pos.z + ball.owner.facing.z * leadDist + (ownerIsHoldingKeeper ? 0 : ball.owner.facing.x * strideBounce);
             const firstTouchElapsed = Math.max(0, ball.firstTouchDuration - ball.firstTouchTimer);
             const anchorY = ownerIsHoldingKeeper
-              ? 1.02
+              ? 1.12
               : ball.firstTouchTimer > 0
                 ? getFirstTouchSettleHeight(ball.firstTouchStartHeight, firstTouchElapsed, ball.firstTouchDuration, BALL_RADIUS)
                 : BALL_RADIUS;

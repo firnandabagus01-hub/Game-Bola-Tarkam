@@ -43,11 +43,15 @@ export function pickFallStyle(hitFromBehindDot: number, seed: number): FallStyle
  */
 export function computeFallPose(style: FallStyle, progress: number): FallPose {
   const t = clamp01(progress);
-  const collapse = smoothstep(0, 0.24, t);
-  const recovery = t <= 0.68 ? 1 : 1 - smoothstep(0.68, 1, t);
-  const settleBounce = t > 0.24 && t < 0.39
-    ? Math.sin(((t - 0.24) / 0.15) * Math.PI) * 0.035
+  // A readable collision sequence: recoil, stagger, ground impact, short skid,
+  // then a deliberate get-up. Holding the impact pose avoids the instant-robot drop.
+  const recoil = smoothstep(0.00, 0.18, t);
+  const impact = smoothstep(0.18, 0.52, t);
+  const recovery = t <= 0.78 ? 1 : 1 - smoothstep(0.78, 1, t);
+  const settleBounce = t > 0.48 && t < 0.62
+    ? Math.sin(((t - 0.48) / 0.14) * Math.PI) * 0.025
     : 0;
+  const collapse = impact * recoil;
 
   let rotX = 0;
   let rotY = 0;
@@ -56,32 +60,33 @@ export function computeFallPose(style: FallStyle, progress: number): FallPose {
 
   switch (style) {
     case 'ndelosor':
-      rotX = 0.82 * collapse;
-      rotZ = 0.08 * Math.sin(t * Math.PI * 2) * collapse;
-      bodyShiftZ = 0.28 * collapse;
+      rotX = 0.98 * collapse;
+      rotY = 0.10 * Math.sin(t * Math.PI * 1.4) * recoil;
+      rotZ = 0.12 * collapse;
+      bodyShiftZ = 0.34 * collapse;
       break;
     case 'njungkel':
       // A compact shoulder-over-hip tumble, not a complete airborne somersault.
-      rotX = -0.92 * collapse;
-      rotY = 0.12 * Math.sin(t * Math.PI * 2) * collapse;
-      rotZ = 0.16 * collapse;
-      bodyShiftZ = 0.22 * collapse;
+      rotX = -1.12 * collapse;
+      rotY = 0.16 * Math.sin(t * Math.PI * 1.5) * recoil;
+      rotZ = 0.24 * collapse;
+      bodyShiftZ = 0.28 * collapse;
       break;
     case 'gelapan':
-      rotX = -0.12 * collapse;
-      rotY = 0.18 * collapse;
-      rotZ = 0.98 * collapse;
-      bodyShiftZ = 0.16 * collapse;
+      rotX = -0.20 * collapse;
+      rotY = 0.28 * recoil;
+      rotZ = 1.18 * collapse;
+      bodyShiftZ = 0.20 * collapse;
       break;
     case 'slorotan':
-      rotX = -0.88 * collapse;
-      rotY = -0.08 * collapse;
-      rotZ = 0.06 * collapse;
-      bodyShiftZ = -0.26 * collapse;
+      rotX = -1.02 * collapse;
+      rotY = -0.14 * recoil;
+      rotZ = 0.10 * collapse;
+      bodyShiftZ = -0.34 * collapse;
       break;
   }
 
-  const hipYOffset = Math.min(0, -0.60 * collapse + settleBounce);
+  const hipYOffset = Math.min(0, -0.66 * collapse + settleBounce);
   return {
     rotX: rotX * recovery,
     rotY: rotY * recovery,
