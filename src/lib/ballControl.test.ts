@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from './ballControl';
 
-test('intended receiver keeps priority on a fast pass', () => {
-  assert.equal(canTrapBall(0.9, getBallTrapRadius(true, true), true, -1, true), true);
+test('intended receiver can cushion a fast pass from the side', () => {
+  assert.equal(canTrapBall(0.9, getBallTrapRadius(true, true), true, -0.1, true), true);
+});
+
+test('intended receiver cannot magnetically absorb a fast pass while facing away', () => {
+  assert.equal(canTrapBall(0.9, getBallTrapRadius(true, true), true, -0.6, true), false);
 });
 
 test('defender facing an incoming fast pass can intercept it', () => {
