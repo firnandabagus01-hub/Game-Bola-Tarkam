@@ -6425,7 +6425,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             } else if (p.slideTimer > 0) {
               targetRotX = -0.44;
               targetY = p.restY - 0.14;
-              playRiggedAnim(rig, 'run', 0.26, 0.08);
+              playRiggedAnim(rig, 'slide', 0.92, 0.08);
             } else if (p.stunTimer > 0) {
               // Stun fall animation is driven directly by computeFallPose above — skip lerp reset!
               rig.mixer.update(dt);
@@ -7416,7 +7416,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 if (animKey === 'slide') {
                   rRotX = -0.44;
                   rY = player.restY + 0.08;
-                  setReplayRigPose(rig, 'run', 0.2, true);
+                  setReplayRigPose(rig, 'slide', nextStride, true);
                 } else if (chosenClip === 'save') {
                   setReplayRigPose(rig, 'save', nextStride, false);
                 } else if (chosenClip === 'run') {
