@@ -59,6 +59,7 @@ func _mesh_node_details(root: Node3D, skeleton: Skeleton3D) -> Array:
             "root_relative_transform": _transform_snapshot(root.global_transform.affine_inverse() * mesh_node.global_transform),
             "mesh_aabb_position": _vec(mesh_node.get_aabb().position),
             "mesh_aabb_size": _vec(mesh_node.get_aabb().size),
+            "skeleton_path": str(mesh_node.skeleton),
             "skin_bind_count": 0,
             "skin_bind_bones": [],
         }
@@ -70,6 +71,7 @@ func _mesh_node_details(root: Node3D, skeleton: Skeleton3D) -> Array:
                 item.skin_bind_bones.append({
                     "bind_index": bind_index,
                     "bone_index": bone_index,
+                    "bind_name": skin.get_bind_name(bind_index),
                     "bone_name": skeleton.get_bone_name(bone_index) if bone_index >= 0 and bone_index < skeleton.get_bone_count() else "",
                     "bind_pose_origin": _vec(skin.get_bind_pose(bind_index).origin),
                     "bind_pose_scale": _vec(skin.get_bind_pose(bind_index).basis.get_scale()),
