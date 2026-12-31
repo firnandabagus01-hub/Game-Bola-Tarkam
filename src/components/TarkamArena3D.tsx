@@ -71,6 +71,7 @@ import {
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
+import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
   advancePossessionChallenge,
   getFreeKickMarkingPosition,
@@ -5794,13 +5795,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   separateZ += (sz / sd) * force;
                 }
               }
+              const spacingOffset = limitTeammateSpacingOffset(separateX, separateZ);
               tx = THREE.MathUtils.clamp(
-                tx + separateX,
+                tx + spacingOffset.x,
                 -PITCH_HALF_L + 2.8,
                 PITCH_HALF_L - 2.8
               );
               tz = THREE.MathUtils.clamp(
-                tz + separateZ,
+                tz + spacingOffset.z,
                 -PITCH_HALF_W + 1.8,
                 PITCH_HALF_W - 1.8
               );
