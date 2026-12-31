@@ -78,6 +78,7 @@ import { shouldSprintForBallReception } from '../lib/receiverMovement';
 import { shouldBlockCommittedTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
+import { resolveFacingDirection } from '../lib/playerMovement';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
   advancePossessionChallenge,
@@ -2168,7 +2169,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         pl.callRing.visible = false;
         const snap = firstFrame?.players.find((entry) => entry.id === pl.id);
         const initialSpeed = snap?.spd ?? 0;
-        const initialKey: 'idle' | 'walk' | 'run' | 'save' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
+        const initialKey: 'idle' | 'walk' | 'run' | 'save' | 'slide' = pickReplayClipKey('idle', initialSpeed, snap?.anim);
         replayClipByPlayer.set(pl.id, initialKey);
         replaySpeedByPlayer.set(pl.id, initialSpeed);
         replayStrideByPlayer.set(pl.id, (pl.id * 0.27) % 1);
@@ -6122,9 +6123,13 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               emitCommentary('dribble', p.kidName);
             }
 
-            if (Math.hypot(dirX, dirZ) > 0.1) {
-              _vA.set(dirX, 0, dirZ).normalize();
-              p.facing.lerp(_vA, 1 - Math.exp(-15 * dt)).normalize();
+            // Keep the rig aligned with actual travel while momentum is present;
+            // near a standstill, allow input to turn the player before acceleration.
+            const facingTarget = resolveFacingDirection(p.vel.x, p.vel.z, dirX, dirZ);
+            if (facingTarget) {
+              _vA.set(facingTarget.x, 0, facingTarget.z);
+              const turnRate = Math.hypot(p.vel.x, p.vel.z) > 0.65 ? 11 : 8;
+              p.facing.lerp(_vA, 1 - Math.exp(-turnRate * dt)).normalize();
             }
 
             // Crisp loose-ball trap & fair body-duel steal (passer never steals back their own pass!)
