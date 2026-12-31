@@ -5138,16 +5138,19 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 const interceptT = THREE.MathUtils.clamp(descendT, 0.08, 0.72);
                 // Predict horizontal travel with drag, timed to the receiver's reachable ball height.
                 const dragRate = ball.pos.y <= 0.48 ? getSurfaceGroundDrag(ball.pos.x, ball.pos.z) : THREE.MathUtils.clamp(0.02 * ballPlanarSpeed, 0.18, 0.72);
+                const groundIntercept = ball.pos.y <= 0.48
+                  ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
+                  : null;
                 const travelTime = (1 - Math.exp(-dragRate * interceptT)) / dragRate;
-                // Keep the controlled receiver's interception point inside the playable pitch,
-                // matching the boundary handling used by the AI teammate chase path.
+                // Use the same uneven-pitch ground trajectory as AI receivers, while
+                // retaining air-drag prediction for airborne passes and pitch bounds.
                 const rx = THREE.MathUtils.clamp(
-                  ball.pos.x + ball.vel.x * travelTime,
+                  groundIntercept?.x ?? (ball.pos.x + ball.vel.x * travelTime),
                   -PITCH_HALF_L + 1.0,
                   PITCH_HALF_L - 1.0
                 );
                 const rz = THREE.MathUtils.clamp(
-                  ball.pos.z + ball.vel.z * travelTime,
+                  groundIntercept?.z ?? (ball.pos.z + ball.vel.z * travelTime),
                   -PITCH_HALF_W + 1.0,
                   PITCH_HALF_W - 1.0
                 );
