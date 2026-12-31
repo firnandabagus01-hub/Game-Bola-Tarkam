@@ -61,6 +61,7 @@ import {
   isPassTargetInAimCone,
   isPassTargetInWideFallbackCone,
   isAvailableToReceive,
+  shouldLoftThroughPass,
 } from '../lib/passTargeting';
 import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
 import {
@@ -3283,7 +3284,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (dist > 0.1) toSpace.normalize();
         else toSpace.set(dirX, 0, dirZ);
 
-        const loftThrough = forceLob;
+        // A blocked standard TEROBOS lane lifts over the defender; the accurate mode
+        // remains a deliberate ground delivery unless the user explicitly requests lob.
+        const laneBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, tx, tz);
+        const loftThrough = shouldLoftThroughPass(forceLob, accurate, laneBlocked);
         const thruSpd = loftThrough
           ? THREE.MathUtils.clamp(dist * 0.88 + 4.8, 11.2, 21.2)
           : accurate
