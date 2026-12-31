@@ -49,6 +49,12 @@ test('isKeeperHandlingOutsideBox detects hands outside own penalty box only', ()
   // Team 1 defends x >= 25
   assert.equal(isKeeperHandlingOutsideBox(1, 31, 3, 36), false);
   assert.equal(isKeeperHandlingOutsideBox(1, 20, 0, 36), true);
+  // Behind either goal line is outside the penalty area, even if still aligned with the box.
+  assert.equal(isKeeperHandlingOutsideBox(0, -36.5, 0, 36), true);
+  assert.equal(isKeeperHandlingOutsideBox(1, 36.5, 0, 36), true);
+  // Beyond the lateral edge of the box is also outside.
+  assert.equal(isKeeperHandlingOutsideBox(0, -30, 9.3, 36), true);
+  assert.equal(isKeeperHandlingOutsideBox(1, 30, -9.3, 36), true);
 });
 
 test('getFoulRestartKind awards PENALTY inside defending penalty box and FREE_KICK outside', () => {

@@ -82,8 +82,16 @@ export function isKeeperHandlingOutsideBox(
   if (![x, z, pitchHalfLength, penaltyDepth, penaltyHalfWidth].every(Number.isFinite)) {
     return false;
   }
-  const attackingTeam: 0 | 1 = keeperTeam === 0 ? 1 : 0;
-  return !isPenaltyAreaFoul(attackingTeam, x, z, pitchHalfLength, penaltyDepth, penaltyHalfWidth);
+  // The keeper's own penalty area ends at the goal line. Do not let a
+  // keeper remain "inside" the box after carrying the ball behind that line.
+  const ownGoalLineX = keeperTeam === 0 ? -pitchHalfLength : pitchHalfLength;
+  const innerBoxEdgeX = keeperTeam === 0
+    ? ownGoalLineX + penaltyDepth
+    : ownGoalLineX - penaltyDepth;
+  const withinGoalLine = keeperTeam === 0 ? x >= ownGoalLineX : x <= ownGoalLineX;
+  const withinInnerEdge = keeperTeam === 0 ? x <= innerBoxEdgeX : x >= innerBoxEdgeX;
+  const withinWidth = Math.abs(z) <= penaltyHalfWidth;
+  return !(withinGoalLine && withinInnerEdge && withinWidth);
 }
 
 /**
