@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getLocomotionBlend } from './locomotionBlend';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
@@ -367,6 +368,44 @@ export function buildRiggedPlayerModel(
       starMat.dispose();
     },
   };
+}
+
+/**
+ * Blend idle, walk and run continuously from measured ground speed.
+ * Non-locomotion actions fade away on entry; locomotion clips then share
+ * normalized weights rather than snapping between discrete animation states.
+ */
+export function playRiggedLocomotion(rig: RiggedPlayerVisual, speed: number, fadeSec = 0.14) {
+  const blend = getLocomotionBlend(speed);
+  const keys: RiggedAnimKey[] = ['idle', 'walk', 'run'];
+  if (!keys.includes(rig.currentKey)) {
+    for (const key of Object.keys(rig.actions) as RiggedAnimKey[]) {
+      if (!keys.includes(key)) rig.actions[key]?.fadeOut(fadeSec);
+    }
+  }
+  for (const key of keys) {
+    const action = rig.actions[key];
+    if (!action) continue;
+    action.enabled = true;
+    action.paused = false;
+    action.setEffectiveWeight(blend[key]);
+    action.setEffectiveTimeScale(
+      key === 'walk'
+        ? THREE.MathUtils.clamp(speed / 2.2, 0.72, 1.42)
+        : key === 'run'
+          ? THREE.MathUtils.clamp(speed / 5.0, 0.78, 1.42)
+          : 1
+    );
+    if (!action.isRunning()) {
+      action.reset();
+      action.play();
+    }
+  }
+  rig.currentKey = blend.run >= blend.walk && blend.run > 0.001
+    ? 'run'
+    : blend.walk > 0.001
+      ? 'walk'
+      : 'idle';
 }
 
 export function playRiggedAnim(
