@@ -5947,7 +5947,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const facingBallDot = bd > 0.001
                 ? p.facing.x * ((ball.pos.x - p.pos.x) / bd) + p.facing.z * ((ball.pos.z - p.pos.z) / bd)
                 : 1;
-              const baseTrapDist = getBallTrapRadius(isIntendedRecv, passStillFast);
+              const baseTrapDist = getBallTrapRadius(isIntendedRecv, passStillFast, ball.pos.y);
               const keeperInOwnBox =
                 p.role === 'KEEPER' &&
                 !isKeeperHandlingOutsideBox(p.teamId, p.pos.x, p.pos.z, PITCH_HALF_L);
