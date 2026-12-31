@@ -205,11 +205,16 @@ jobs:
         run: |
           godot --headless --path inspection --script res://tools/inspect_pack05.gd
 
+      - name: Validate Pack 05 bone-name mapping against all game character rigs
+        run: python3 scripts/mocap/validate_pack05_mapping.py
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tarkam-pack05-inspection-report
-          path: inspection/mocap_pack05_report.json
+          path: |
+            inspection/mocap_pack05_report.json
+            inspection/pack05_mapping_validation.json
           if-no-files-found: warn
           retention-days: 14
