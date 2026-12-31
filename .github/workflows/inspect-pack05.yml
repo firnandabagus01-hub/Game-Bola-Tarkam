@@ -90,29 +90,31 @@ jobs:
         run: |
           cat > inspection/tools/inspect_pack05.gd <<'GD'
           extends SceneTree
-
+          
           const ROOT := "res://assets/mocap_pack05_eval"
           const REPORT := "res://mocap_pack05_report.json"
-
+          
           func _initialize() -> void:
               call_deferred("_inspect")
-
+          
           func _inspect() -> void:
               var files := DirAccess.get_files_at(ROOT)
               var results: Array = []
               var failures: Array[String] = []
-
+          
               for file in files:
                   if not file.to_lower().ends_with(".fbx"):
                       continue
-
+          
                   var entry := {
                       "file": file,
                       "loaded": false,
                       "skeleton_count": 0,
                       "bone_count": 0,
+                      "bone_names": [],
                       "animation_players": 0,
                       "animations": [],
+                      "animation_details": [],
                       "errors": []
                   }
                   var packed = load(ROOT + "/" + file)
@@ -121,26 +123,48 @@ jobs:
                       failures.append(file + ": scene load failed")
                       results.append(entry)
                       continue
-
+          
                   var instance = packed.instantiate()
                   if instance == null:
                       entry.errors.append("Could not instantiate FBX scene")
                       failures.append(file + ": instantiate failed")
                       results.append(entry)
                       continue
-
+          
                   entry.loaded = true
                   var skeletons = instance.find_children("*", "Skeleton3D", true, false)
                   var players = instance.find_children("*", "AnimationPlayer", true, false)
                   entry.skeleton_count = skeletons.size()
                   entry.animation_players = players.size()
-
+          
                   for skeleton in skeletons:
+                      var names: Array[String] = []
+                      for bone_index in range(skeleton.get_bone_count()):
+                          names.append(skeleton.get_bone_name(bone_index))
+                      if names.size() > entry.bone_names.size():
+                          entry.bone_names = names
                       entry.bone_count = max(entry.bone_count, skeleton.get_bone_count())
+          
                   for player in players:
                       for animation_name in player.get_animation_list():
+                          var animation = player.get_animation(animation_name)
                           entry.animations.append(str(animation_name))
-
+                          if animation == null:
+                              continue
+                          var tracks: Array = []
+                          for track_index in range(animation.get_track_count()):
+                              tracks.append({
+                                  "path": str(animation.track_get_path(track_index)),
+                                  "type": animation.track_get_type(track_index)
+                              })
+                          entry.animation_details.append({
+                              "name": str(animation_name),
+                              "length_seconds": animation.length,
+                              "loop_mode": animation.loop_mode,
+                              "track_count": animation.get_track_count(),
+                              "tracks": tracks
+                          })
+          
                   if skeletons.is_empty():
                       entry.errors.append("No Skeleton3D found")
                   if players.is_empty():
@@ -149,10 +173,10 @@ jobs:
                       entry.errors.append("No animation clips found")
                   if not entry.errors.is_empty():
                       failures.append(file + ": " + "; ".join(entry.errors))
-
+          
                   results.append(entry)
                   instance.free()
-
+          
               var output := {
                   "godot_version": Engine.get_version_info(),
                   "fbx_count": results.size(),
@@ -169,6 +193,7 @@ jobs:
               report_file.close()
               print(JSON.stringify(output, "\t"))
               quit(1 if results.size() != 7 or not failures.is_empty() else 0)
+          
           GD
 
       - name: Import FBX files
