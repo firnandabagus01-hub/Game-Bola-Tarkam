@@ -6492,6 +6492,15 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             ball.vel.copy(ball.owner.vel);
             // Allow dribbling straight across the goal line (scores normal goal or own goal!).
             const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
+            if (curPhase === 'PLAYING' && !ball.goalGuard && carrierInGoalMouthZ) {
+              if (ball.pos.x < -PITCH_HALF_L - 0.18) {
+                awardGoal(1, ball.owner);
+              } else if (ball.pos.x > PITCH_HALF_L + 0.18) {
+                awardGoal(0, ball.owner);
+              }
+            }
+          }
+          const carrierInGoalMouthZ = Math.abs(ball.pos.z) < GOAL_HALF_W - 0.16 && ball.pos.y < GOAL_HEIGHT;
           const carrierBoundaryRestart = ball.owner
             ? getCarrierBoundaryRestart(
                 ball.owner.teamId,
