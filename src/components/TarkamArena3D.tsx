@@ -6504,8 +6504,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
           const carrierBoundaryRestart = ball.owner
             ? getCarrierBoundaryRestart(
                 ball.owner.teamId,
-                ball.owner.pos.x,
-                ball.owner.pos.z,
+                ball.pos.x,
+                ball.pos.z,
                 PITCH_HALF_L,
                 PITCH_HALF_W,
                 GOAL_HALF_W,
@@ -6527,7 +6527,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               'THROW_IN',
               'LEMPARAN KE DALAM',
               `Throw-in untuk ${(flagsRef.current.teamNames ?? TEAM_PRESETS[flagsRef.current.teamPreset].names)[restartTeam]}`,
-              THREE.MathUtils.clamp(ball.owner!.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
+              THREE.MathUtils.clamp(ball.pos.x, -PITCH_HALF_L + 3.0, PITCH_HALF_L - 3.0),
               sideZ,
               restartTeam
             );
@@ -6543,7 +6543,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               'GOAL_KICK',
               'TENDANGAN GAWANG',
               `Goal kick untuk ${activeNames[restartTeam]}`,
-              ball.owner!.pos.x > 0 ? PITCH_HALF_L - 1.5 : -PITCH_HALF_L + 1.5,
+              ball.pos.x > 0 ? PITCH_HALF_L - 1.5 : -PITCH_HALF_L + 1.5,
               0,
               restartTeam
             );
@@ -6559,8 +6559,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               'CORNER',
               'TENDANGAN SUDUT',
               `Sepak pojok untuk ${activeNames[restartTeam]}`,
-              Math.sign(ball.owner!.pos.x || 1) * PITCH_HALF_L,
-              Math.sign(ball.owner!.pos.z || 1) * PITCH_HALF_W,
+              Math.sign(ball.pos.x || 1) * PITCH_HALF_L,
+              Math.sign(ball.pos.z || 1) * PITCH_HALF_W,
               restartTeam
             );
           } else if (
