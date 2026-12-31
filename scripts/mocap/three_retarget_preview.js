@@ -100,6 +100,75 @@ function sourceSkeletonFromFbx(sourceScene) {
   return new THREE.Skeleton(bones);
 }
 
+function collectSourceBones(sourceScene) {
+  const boneByName = new Map();
+  const duplicateNames = [];
+  sourceScene.traverse(object => {
+    if (!object.isBone) return;
+    if (boneByName.has(object.name)) duplicateNames.push(object.name);
+    else boneByName.set(object.name, object);
+  });
+  return { boneByName, duplicateNames };
+}
+
+function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 30) {
+  const { boneByName, duplicateNames } = collectSourceBones(sourceScene);
+  const targetBoneByName = new Map(target.skinnedMesh.skeleton.bones.map(bone => [bone.name, bone]));
+  const mapped = [];
+  const missing = [];
+  for (const [targetName, sourceName] of Object.entries(targetToSource)) {
+    const sourceBone = boneByName.get(sourceName);
+    const targetBone = targetBoneByName.get(targetName);
+    if (!sourceBone || !targetBone) {
+      missing.push({ targetName, sourceName, sourceFound: !!sourceBone, targetFound: !!targetBone });
+      continue;
+    }
+    mapped.push({
+      targetName,
+      sourceName,
+      sourceBone,
+      targetBone,
+      sourceRest: sourceBone.quaternion.clone().normalize(),
+      targetRest: targetBone.quaternion.clone().normalize(),
+    });
+  }
+  if (missing.length) throw new Error('Local-rest retarget missing bones: ' + JSON.stringify(missing));
+
+  const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
+  const times = new Float32Array(frameCount);
+  const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
+  const sourceMixer = new THREE.AnimationMixer(sourceScene);
+  sourceMixer.clipAction(sourceClip).play();
+
+  for (let frame = 0; frame < frameCount; frame++) {
+    const time = Math.min(frame / fps, Math.max(0, sourceClip.duration - 1e-5));
+    times[frame] = time;
+    sourceMixer.setTime(time);
+    sourceScene.updateMatrixWorld(true);
+    for (const item of mapped) {
+      const sourceDelta = item.sourceRest.clone().invert().multiply(item.sourceBone.quaternion).normalize();
+      const basisChange = item.targetRest.clone().invert().multiply(item.sourceRest).normalize();
+      const targetDelta = basisChange.clone().multiply(sourceDelta).multiply(basisChange.clone().invert()).normalize();
+      const targetRotation = item.targetRest.clone().multiply(targetDelta).normalize();
+      targetRotation.toArray(valuesByTarget.get(item.targetName), frame * 4);
+    }
+  }
+  sourceMixer.stopAllAction();
+  const tracks = mapped.map(item => new THREE.QuaternionKeyframeTrack(
+    '.bones[' + item.targetName + '].quaternion',
+    times,
+    valuesByTarget.get(item.targetName),
+    THREE.InterpolateLinear
+  ));
+  return {
+    clip: new THREE.AnimationClip('Pack05_LocalRestRetarget', sourceClip.duration, tracks),
+    mappedBoneCount: mapped.length,
+    missing,
+    duplicateSourceBoneNames: [...new Set(duplicateNames)],
+    fps,
+  };
+}
+
 function trackCoverage(clip, sourceNames) {
   const tracks = clip.tracks.map(track => track.name);
   const matched = sourceNames.filter(name => tracks.some(path => path.toLowerCase().includes(name.toLowerCase())));
@@ -158,45 +227,22 @@ async function main() {
     status.textContent = 'Retargeting ' + file + '…';
     try {
       const sourceScene = await new FBXLoader().loadAsync(FBX_BASE + file);
-      const sourceSkeleton = sourceSkeletonFromFbx(sourceScene);
+      sourceScene.updateMatrixWorld(true);
       const sourceClip = sourceScene.animations && sourceScene.animations[0];
       if (!sourceClip) throw new Error('FBXLoader found no AnimationClip');
       const target = makeTargetClone(gltf);
       const targetBoneNames = target.skinnedMesh.skeleton.bones.map(bone => bone.name);
       const missingTarget = Object.keys(targetToSource).filter(name => !targetBoneNames.includes(name));
-      const missingSource = Object.values(targetToSource).filter(name => !sourceSkeleton.bones.some(bone => bone.name === name));
+      const sourceBoneInventory = collectSourceBones(sourceScene);
+      const missingSource = Object.values(targetToSource).filter(name => !sourceBoneInventory.boneByName.has(name));
       if (missingTarget.length || missingSource.length) {
-        throw new Error('Missing joints; target=' + missingTarget.join(',') + '; source=' + missingSource.join(',') + '; selectedMesh=' + target.skinnedMesh.name + '; selectedBoneNames=' + targetBoneNames.join(',') + '; allSkinnedMeshes=' + JSON.stringify(target.skinnedMeshes.map(mesh => ({ name: mesh.name, boneCount: mesh.boneCount }))));
+        throw new Error('Missing joints; target=' + missingTarget.join(',') + '; source=' + missingSource.join(','));
       }
 
       const coverage = trackCoverage(sourceClip, sourceNames);
-      const retargetedClip = SkeletonUtils.retargetClip(
-        target.clone,
-        sourceSkeleton,
-        sourceClip,
-        {
-          names: targetToSource,
-          hip: 'pelvis',
-          scale: 0.01,
-          useFirstFramePosition: false,
-          preserveBoneMatrix: true,
-          preserveBonePositions: true,
-          useTargetMatrix: false,
-          fps: 30,
-        }
-      );
-      if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
-      const bodyPositionTrack = retargetedClip.tracks.find(track => track.name.includes('bones[Body].position'));
-      const bodyPositionSamples = [];
-      if (bodyPositionTrack) {
-        const values = bodyPositionTrack.values;
-        const sampleIndices = [0, Math.floor(values.length / 6) * 3, Math.max(0, values.length - 3)];
-        for (const index of sampleIndices) {
-          bodyPositionSamples.push([values[index], values[index + 1], values[index + 2]]);
-        }
-      }
-      const sourcePelvis = sourceSkeleton.bones.find(bone => bone.name === 'pelvis');
-      const sourcePelvisWorld = sourcePelvis ? sourcePelvis.getWorldPosition(new THREE.Vector3()).toArray() : null;
+      const retargetResult = buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, 30);
+      const retargetedClip = retargetResult.clip;
+      if (!retargetedClip.tracks.length) throw new Error('Local-rest retargeter produced zero target tracks');
       const mixer = new THREE.AnimationMixer(target.clone);
       const beforeBones = target.skinnedMesh.skeleton.bones.map(bone => ({
         name: bone.name,
@@ -227,13 +273,17 @@ async function main() {
       );
       report.clips.push({
         file,
-        sourceBones: sourceSkeleton.bones.length,
+        sourceBones: sourceBoneInventory.boneByName.size,
+        duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
+        retargetMethod: 'local-rest quaternion delta with per-bone basis correction; in-place (no root translation)',
+        retargetFps: retargetResult.fps,
         targetSkinJoints: targetBoneNames.length,
         targetSkinnedMeshCount: target.skinnedMeshCount,
         selectedSkinnedMesh: target.skinnedMesh.name,
         sourceTracks: sourceClip.tracks.length,
         ...coverage,
         retargetedTracks: retargetedClip.tracks.length,
+        mappedBones: retargetResult.mappedBoneCount,
         duration: retargetedClip.duration,
         missingTarget,
         missingSource,
@@ -244,9 +294,6 @@ async function main() {
         mixerActionsInUse: mixer.stats.actions.inUse,
         mixerBindingsInUse: mixer.stats.bindings.inUse,
         retargetTrackNames: retargetedClip.tracks.slice(0, 8).map(track => track.name),
-        bodyPositionTrackSamples: bodyPositionSamples,
-        sourcePelvisWorld: sourcePelvisWorld,
-        targetBodyRestPosition: target.skinnedMesh.skeleton.getBoneByName('Body')?.position.toArray() ?? null,
       });
       mixer.stopAllAction();
     } catch (error) {
