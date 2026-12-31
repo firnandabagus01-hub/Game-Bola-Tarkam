@@ -100,6 +100,7 @@ jobs:
           cp scripts/mocap/pack05_bone_map_hierarchy_candidate.json inspection/assets/pack05_bone_map_hierarchy_candidate.json
           cp scripts/mocap/inspect_pack05_rest_pose.gd inspection/tools/inspect_pack05_rest_pose.gd
           cp scripts/mocap/retarget_pack05_pose_smoke_test.gd inspection/tools/retarget_pack05_pose_smoke_test.gd
+          cp scripts/mocap/render_pack05_retarget_preview.gd inspection/tools/render_pack05_retarget_preview.gd
 
       - name: Create Godot FBX inspection script
         run: |
@@ -232,6 +233,9 @@ jobs:
       - name: Smoke-test global-rest pose retarget on all clips and target models
         run: godot --headless --path inspection --script res://tools/retarget_pack05_pose_smoke_test.gd
 
+      - name: Render visual retarget previews with software OpenGL
+        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path inspection --script res://tools/render_pack05_retarget_preview.gd
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
@@ -242,5 +246,7 @@ jobs:
             inspection/pack05_mapping_validation.json
             inspection/pack05_rest_pose_comparison.json
             inspection/pack05_retarget_pose_smoke_test.json
+            inspection/pack05_visual_preview_report.json
+            inspection/previews/pack05_retarget/*.png
           if-no-files-found: warn
           retention-days: 14
