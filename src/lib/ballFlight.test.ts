@@ -57,3 +57,19 @@ test('airborne prediction includes spin and bounds invalid horizons', () => {
     predictAirBallPosition(0, 2, 0, 12, 2, 0, 0),
   );
 });
+
+
+test('full ball trajectory transitions from flight into an uneven-pitch bounce and roll', async () => {
+  const { predictBallTrajectoryPosition } = await import('./ballFlight');
+  const result = predictBallTrajectoryPosition(0, 0.7, 0, 8, -2, 0, 0.8);
+  assert.ok(result.y !== undefined && result.y >= 0.25);
+  assert.ok(result.vx > 0 && result.vx < 8);
+  assert.ok(Number.isFinite(result.x));
+});
+
+test('full ball trajectory keeps ground contact stable after settling', async () => {
+  const { predictBallTrajectoryPosition } = await import('./ballFlight');
+  const result = predictBallTrajectoryPosition(0, 0.25, 0, 4, 0, 0, 1.2);
+  assert.equal(result.y, 0.25);
+  assert.ok(result.vx < 4);
+});

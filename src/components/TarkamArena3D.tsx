@@ -114,7 +114,7 @@ import {
   type FallStyle,
 } from '../lib/fallPhysics';
 import { getSurfaceGroundDrag, predictGroundBallFlightTime, predictGroundBallPosition } from '../lib/groundBallTrajectory';
-import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight, predictAirBallPosition } from '../lib/ballFlight';
+import { BALL_GRAVITY, getBallHeightAtTime, getBallTimeToHeight, predictBallTrajectoryPosition } from '../lib/ballFlight';
 import { advancePlayerStamina } from '../lib/stamina';
 import { getIndividualPlayerAttributes } from '../lib/individualPlayerAttributes';
 import { getRenderQualityProfile } from '../lib/renderQuality';
@@ -5262,7 +5262,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                   ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
                   : null;
                 const airIntercept = ball.pos.y > 0.48
-                  ? predictAirBallPosition(
+                  ? predictBallTrajectoryPosition(
                       ball.pos.x, ball.pos.y, ball.pos.z,
                       ball.vel.x, ball.vel.y, ball.vel.z, interceptT,
                       ball.spin.x, ball.spin.y, ball.spin.z
@@ -5713,7 +5713,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, interceptT)
                 : null;
               const airIntercept = ball.pos.y > 0.48
-                ? predictAirBallPosition(
+                ? predictBallTrajectoryPosition(
                     ball.pos.x, ball.pos.y, ball.pos.z,
                     ball.vel.x, ball.vel.y, ball.vel.z, interceptT,
                     ball.spin.x, ball.spin.y, ball.spin.z
@@ -5758,7 +5758,7 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 ? predictGroundBallPosition(ball.pos.x, ball.pos.z, ball.vel.x, ball.vel.z, leadT)
                 : null;
               const airIntercept = ball.pos.y > 0.48
-                ? predictAirBallPosition(
+                ? predictBallTrajectoryPosition(
                     ball.pos.x, ball.pos.y, ball.pos.z,
                     ball.vel.x, ball.vel.y, ball.vel.z, leadT,
                     ball.spin.x, ball.spin.y, ball.spin.z
