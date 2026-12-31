@@ -420,7 +420,12 @@ export function playRiggedAnim(
 ) {
   const next = rig.actions[key];
   if (!next) return;
-  if (rig.currentKey === key && !forceRestart) {
+  if (
+    rig.currentKey === key &&
+    !forceRestart &&
+    key !== 'kickR' &&
+    key !== 'kickL'
+  ) {
     next.setEffectiveTimeScale(speed);
     return;
   }
