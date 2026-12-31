@@ -101,14 +101,49 @@ function sourceSkeletonFromFbx(sourceScene) {
 }
 
 function collectSourceBones(sourceScene) {
+  // FBXLoader can expose repeated Bone objects when an FBX contains both
+  // skeleton hierarchy nodes and mesh-bound skeleton instances. Never select
+  // the first matching name from the whole scene: it may not be the hierarchy
+  // that actually deforms the source mesh.
+  const skinnedMeshes = [];
+  sourceScene.traverse(object => {
+    if (object.isSkinnedMesh && object.skeleton?.bones?.length) skinnedMeshes.push(object);
+  });
+  const skeletonCounts = new Map();
+  for (const mesh of skinnedMeshes) {
+    const bones = mesh.skeleton.bones;
+    const signature = bones.map(bone => bone.uuid).join('|');
+    const current = skeletonCounts.get(signature);
+    if (!current || mesh.skeleton.bones.length > current.bones.length) {
+      skeletonCounts.set(signature, { bones, meshName: mesh.name, meshCount: 1 });
+    } else {
+      current.meshCount++;
+    }
+  }
+  const candidates = [...skeletonCounts.values()].sort((a, b) => b.bones.length - a.bones.length);
+  const selected = candidates[0];
+  const sourceBones = selected?.bones || [];
   const boneByName = new Map();
   const duplicateNames = [];
-  sourceScene.traverse(object => {
-    if (!object.isBone) return;
-    if (boneByName.has(object.name)) duplicateNames.push(object.name);
-    else boneByName.set(object.name, object);
-  });
-  return { boneByName, duplicateNames };
+  for (const bone of sourceBones) {
+    if (boneByName.has(bone.name)) duplicateNames.push(bone.name);
+    else boneByName.set(bone.name, bone);
+  }
+  // Diagnostic fallback only for FBXs that genuinely have no SkinnedMesh.
+  if (!sourceBones.length) {
+    sourceScene.traverse(object => {
+      if (!object.isBone) return;
+      if (boneByName.has(object.name)) duplicateNames.push(object.name);
+      else boneByName.set(object.name, object);
+    });
+  }
+  return {
+    boneByName,
+    duplicateNames,
+    selectedSkeletonBoneCount: sourceBones.length,
+    selectedSkinnedMesh: selected?.meshName || null,
+    sourceSkeletonCandidateCount: candidates.length,
+  };
 }
 
 function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 30) {
@@ -301,7 +336,7 @@ async function main() {
       );
       report.clips.push({
         file,
-        sourceBones: sourceBoneInventory.boneByName.size,
+        sourceBones: sourceBoneInventory.boneByName.size,\n        selectedSourceSkeletonBoneCount: retargetResult.selectedSkeletonBoneCount,\n        selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,\n        sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
         retargetMethod: 'per-joint global-rest basis conversion with parent-first world-to-local solve; in-place (no root translation)',
         retargetFps: retargetResult.fps,
