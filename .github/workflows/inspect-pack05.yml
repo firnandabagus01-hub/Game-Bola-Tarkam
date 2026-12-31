@@ -212,6 +212,12 @@ jobs:
           
           GD
 
+      - name: Stage FBX files for the Three.js browser preview
+        run: |
+          mkdir -p public/assets/mocap_pack05_eval
+          cp inspection/assets/mocap_pack05_eval/*.fbx public/assets/mocap_pack05_eval/
+          cp scripts/mocap/pack05_bone_map_hierarchy_candidate.json public/assets/mocap_pack05_eval/pack05_bone_map_hierarchy_candidate.json
+
       - name: Unit-test GLB rig validation helpers
         run: python3 scripts/mocap/test_pack05_validator.py
 
@@ -236,6 +242,19 @@ jobs:
       - name: Render visual retarget previews with software OpenGL
         run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path inspection --script res://tools/render_pack05_retarget_preview.gd
 
+      - name: Validate retarget in the game's Three.js renderer
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          nohup bunx vite --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:4173/scripts/mocap/three_retarget_preview.html >/dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          node scripts/mocap/run_three_retarget_preview.mjs
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
@@ -248,5 +267,7 @@ jobs:
             inspection/pack05_retarget_pose_smoke_test.json
             inspection/pack05_visual_preview_report.json
             inspection/previews/pack05_retarget/*.png
+            inspection/threejs_retarget_preview_report.json
+            inspection/threejs_retarget_preview.png
           if-no-files-found: warn
           retention-days: 14
