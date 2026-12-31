@@ -78,6 +78,7 @@ import { shouldSprintForBallReception } from '../lib/receiverMovement';
 import { shouldBlockCommittedTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
+import { resolveFacingDirection } from '../lib/playerMovement';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
 import {
   advancePossessionChallenge,
