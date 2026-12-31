@@ -3,9 +3,18 @@
  * A fast pass may be intercepted by a defender only when they face the ball;
  * the intended receiver keeps priority and slow loose balls remain playable.
  */
-export function getBallTrapRadius(isIntendedReceiver: boolean, isFastBall: boolean): number {
-  if (isIntendedReceiver) return 1.02;
-  return isFastBall ? 0.56 : 0.76;
+export function getBallTrapRadius(
+  isIntendedReceiver: boolean,
+  isFastBall: boolean,
+  ballHeight = 0
+): number {
+  const baseRadius = isIntendedReceiver ? 1.02 : isFastBall ? 0.56 : 0.76;
+  if (!Number.isFinite(ballHeight) || ballHeight < 0) return baseRadius;
+  // High balls need a real step/jump into the control zone; do not let the
+  // receiver claim them from the same generous ground-ball distance.
+  if (ballHeight >= 1.55) return baseRadius * 0.84;
+  if (ballHeight >= 1.05) return baseRadius * 0.93;
+  return baseRadius;
 }
 
 export function canTrapBall(
