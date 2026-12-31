@@ -63,7 +63,7 @@ import {
   isAvailableToReceive,
   shouldLoftThroughPass,
 } from '../lib/passTargeting';
-import { getThroughPassAimLead, getThroughReceiverLead } from '../lib/throughPassLead';
+import { getStandardPassReceiverLead, getThroughPassAimLead, getThroughReceiverLead } from '../lib/throughPassLead';
 import { computeActiveOffBallOffset, evaluateTeammateCallForBall } from '../lib/offBallMovement';
 import {
   classifyActionSwipe,
@@ -3026,14 +3026,14 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                 (m.pos.z - ball.pos.z) / rawDist
               );
           const leadTime = candidateFlight * (candidateLoft ? 0.56 : 0.48);
-          normalLeadX = m.vel.x * leadTime;
-          normalLeadZ = m.vel.z * leadTime;
-          const leadLength = Math.hypot(normalLeadX, normalLeadZ);
-          if (leadLength > 4.4) {
-            const scale = 4.4 / leadLength;
-            normalLeadX *= scale;
-            normalLeadZ *= scale;
-          }
+          const normalLead = getStandardPassReceiverLead(
+            m.vel.x,
+            m.vel.z,
+            candidateFlight,
+            candidateLoft ? 0.56 : 0.48
+          );
+          normalLeadX = normalLead.x;
+          normalLeadZ = normalLead.z;
         }
         const targetX = THREE.MathUtils.clamp(
           m.pos.x + (throughLead?.x ?? normalLeadX) + dirX * throughAimDistance,
