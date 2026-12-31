@@ -5430,15 +5430,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                       (openMate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
                       (openMate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
                     );
-                    const leadX = openMate.vel.x * (flightT * 0.42);
-                    const leadZ = openMate.vel.z * (flightT * 0.42);
-                    const leadLen = Math.hypot(leadX, leadZ);
-                    const leadScale = leadLen > 4.2 ? 4.2 / leadLen : 1;
-                    const toM = _vA.set(
-                      openMate.pos.x + leadX * leadScale - ball.pos.x,
-                      0,
-                      openMate.pos.z + leadZ * leadScale - ball.pos.z
-                    ).normalize();
+                    const receiverLead = getStandardPassReceiverLead(openMate.vel.x, openMate.vel.z, flightT, 0.48);
+                    const leadX = THREE.MathUtils.clamp(openMate.pos.x + receiverLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+                    const leadZ = THREE.MathUtils.clamp(openMate.pos.z + receiverLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+                    const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z).normalize();
                     kickBall(toM, kSpd, 0.5, p, false, false);
                     ball.passer = p;
                     passRecvTarget = openMate;
@@ -5616,11 +5611,10 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
                     (mate.pos.x - ball.pos.x) / Math.max(0.1, rawD),
                     (mate.pos.z - ball.pos.z) / Math.max(0.1, rawD)
                   );
-                  const toM = _vA.set(
-                    mate.pos.x + mate.vel.x * (fT * 0.42) - ball.pos.x,
-                    0,
-                    mate.pos.z + mate.vel.z * (fT * 0.42) - ball.pos.z
-                  ).normalize();
+                  const receiverLead = getStandardPassReceiverLead(mate.vel.x, mate.vel.z, fT, 0.48);
+                  const leadX = THREE.MathUtils.clamp(mate.pos.x + receiverLead.x, -PITCH_HALF_L + 1, PITCH_HALF_L - 1);
+                  const leadZ = THREE.MathUtils.clamp(mate.pos.z + receiverLead.z, -PITCH_HALF_W + 1, PITCH_HALF_W - 1);
+                  const toM = _vA.set(leadX - ball.pos.x, 0, leadZ - ball.pos.z).normalize();
                   p.facing.set(toM.x, 0, toM.z);
                   kickBall(toM, aiSpd, rawD > 13 ? 0.45 : 0.18, p, false, false);
                   ball.passer = p;
