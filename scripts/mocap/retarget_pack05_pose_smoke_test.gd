@@ -88,6 +88,9 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
     var max_reconstruction_error := 0.0
     var max_target_pose_translation := 0.0
     var max_target_pose_rotation_degrees := 0.0
+    var max_translation_detail := {}
+    var max_rotation_detail := {}
+    var root_motion_samples: Array = []
     for fraction in SAMPLE_FRACTIONS:
         target_skeleton.reset_bone_poses()
         player.play(animation_name)
@@ -110,6 +113,18 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
                 var source_pose := source_skeleton.get_bone_global_pose(source_index)
                 var source_delta := source_rest.affine_inverse() * source_pose
                 source_delta.origin *= TRANSLATION_SCALE
+                if target_skeleton.get_bone_name(target_index) == "Root":
+                    root_motion_samples.append({
+                        "fraction": fraction,
+                        "source_root_motion": [
+                            source_delta.origin.x / TRANSLATION_SCALE,
+                            source_delta.origin.y / TRANSLATION_SCALE,
+                            source_delta.origin.z / TRANSLATION_SCALE,
+                        ],
+                        "scaled_root_motion": [source_delta.origin.x, source_delta.origin.y, source_delta.origin.z],
+                    })
+                    # Gameplay physics owns player translation; do not double-apply FBX root travel.
+                    source_delta.origin = Vector3.ZERO
                 desired_global = target_global_rest * source_delta
 
             var desired_local := parent_global.affine_inverse() * desired_global
@@ -118,9 +133,21 @@ func _run_one(source_file: String, model_file: String, pairs: Dictionary) -> Dic
 
             var motion_delta := target_local_rest.affine_inverse() * desired_local
             var translation_amount := motion_delta.origin.length()
-            max_target_pose_translation = max(max_target_pose_translation, translation_amount)
-            var rotation_amount := rad_to_deg(motion_delta.basis.get_rotation_quaternion().get_angle())
-            max_target_pose_rotation_degrees = max(max_target_pose_rotation_degrees, rotation_amount)
+            if translation_amount > max_target_pose_translation:
+                max_target_pose_translation = translation_amount
+                max_translation_detail = {
+                    "bone": target_skeleton.get_bone_name(target_index),
+                    "sample_fraction": fraction,
+                    "length": translation_amount,
+                }
+            var rotation_amount := rad_to_deg(motion_delta.basis.get_rotation_quaternion().angle_to(Quaternion.IDENTITY))
+            if rotation_amount > max_target_pose_rotation_degrees:
+                max_target_pose_rotation_degrees = rotation_amount
+                max_rotation_detail = {
+                    "bone": target_skeleton.get_bone_name(target_index),
+                    "sample_fraction": fraction,
+                    "degrees": rotation_amount,
+                }
 
         target_skeleton.force_update_all_bone_transforms()
         var sample_error := 0.0
