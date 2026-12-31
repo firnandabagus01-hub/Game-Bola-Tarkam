@@ -341,7 +341,8 @@ async function main() {
       );
       report.clips.push({
         file,
-        sourceBones: sourceBoneInventory.boneByName.size,\n        selectedSourceSkeletonBoneCount: retargetResult.selectedSkeletonBoneCount,\n        selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,\n        sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
+        sourceBones: sourceBoneInventory.boneByName.size,
+        selectedSourceSkeletonBoneCount: retargetResult.selectedSkeletonBoneCount,\n        selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,\n        sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
         retargetMethod: 'per-joint global-rest basis conversion with parent-first world-to-local solve; in-place (no root translation)',
         retargetFps: retargetResult.fps,
