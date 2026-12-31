@@ -2988,7 +2988,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       dirZ: number,
       forThrough = false,
       wideFallback = false,
-      accurateThrough = false
+      accurateThrough = false,
+      forceLob = false,
+      forceLow = false
     ): PlayerEntity | null => {
       let bestMate: PlayerEntity | null = null;
       let bestScore = -Infinity;
@@ -3013,7 +3015,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         if (!forThrough) {
           const rawDist = Math.max(0.1, Math.hypot(m.pos.x - ball.pos.x, m.pos.z - ball.pos.z));
           const candidateBlocked = isLaneBlocked(p.teamId, ball.pos.x, ball.pos.z, m.pos.x, m.pos.z);
-          const candidateLoft = rawDist > 21.0 || candidateBlocked;
+          // Mirror performPass exactly: an explicit low gesture overrides
+          // auto-loft, while an explicit lob forces the aerial delivery.
+          const candidateLoft = !forceLow && (forceLob || rawDist > 21.0 || candidateBlocked);
           const candidateSpeed = candidateLoft
             ? THREE.MathUtils.clamp(8.6 + rawDist * 0.94, 15.2, 30.5)
             : THREE.MathUtils.clamp(getGroundPassSpeed(rawDist) * 1.06, 9.2, 29.0);
@@ -3179,8 +3183,8 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
         const bestMate = sendOutForThrowIn
           ? null
           : hasAim
-            ? (findBestPassMate(p, dirX, dirZ, false, false) ?? findBestPassMate(p, dirX, dirZ, false, true))
-            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false, false) ?? findBestPassMate(p, dirX, dirZ, false, true));
+            ? (findBestPassMate(p, dirX, dirZ, false, false, false, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, true, false, forceLob, forceLow))
+            : (findOpenPassTarget(p) ?? findBestPassMate(p, dirX, dirZ, false, false, false, forceLob, forceLow) ?? findBestPassMate(p, dirX, dirZ, false, true, false, forceLob, forceLow));
         // A new kick replaces any previous receiver commitment, including open-space passes.
         if (!bestMate && !sendOutForThrowIn) {
           // Do NOT blindly kick the ball away at slow speed when no teammate is open!
