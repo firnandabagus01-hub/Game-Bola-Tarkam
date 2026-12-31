@@ -1,0 +1,195 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const MODEL_URL = '/models/beach_character.glb';
+const MAP_URL = '/assets/mocap_pack05_eval/pack05_bone_map_hierarchy_candidate.json';
+const FBX_BASE = '/assets/mocap_pack05_eval/';
+const FBX_FILES = [
+  '01_Dribble_01_ue5.fbx',
+  '02_Dribble_02_ue5.fbx',
+  '08_Side_Foot_Kick_ue5.fbx',
+  '09_Power_Kick_ue5.fbx',
+  '15_Goalkeeper_Save_01_ue5.fbx',
+  '18_Defending_01_ue5.fbx',
+  '19_Defending_02_ue5.fbx',
+];
+
+const status = document.querySelector('#status');
+const grid = document.querySelector('#grid');
+const report = { model: MODEL_URL, clips: [], errors: [] };
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(420, 600);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x202a34);
+const camera = new THREE.PerspectiveCamera(36, 420 / 600, 0.05, 50);
+camera.position.set(2.35, 1.55, 3.25);
+camera.lookAt(0, 0.94, 0);
+scene.add(new THREE.HemisphereLight(0xc9d8eb, 0x343a2f, 1.8));
+const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
+keyLight.position.set(3, 6, 4);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x9db8dc, 0.7);
+fillLight.position.set(-4, 2, -3);
+scene.add(fillLight);
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(8, 8),
+  new THREE.MeshStandardMaterial({ color: 0x344638, roughness: 1 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.025;
+scene.add(ground);
+
+function addCard(title, imageUrl, details = '') {
+  const card = document.createElement('section');
+  card.className = 'card';
+  const heading = document.createElement('h2');
+  heading.textContent = title + (details ? ' — ' + details : '');
+  const image = document.createElement('img');
+  image.src = imageUrl;
+  image.alt = title;
+  card.append(heading, image);
+  grid.append(card);
+}
+
+function makeTargetClone(gltf) {
+  const clone = SkeletonUtils.clone(gltf.scene);
+  clone.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(clone);
+  const height = bounds.max.y - bounds.min.y;
+  if (!Number.isFinite(height) || height < 0.25) throw new Error('Invalid target model height: ' + height);
+  const scale = 1.92 / height;
+  clone.scale.setScalar(scale);
+  clone.position.y = -bounds.min.y * scale;
+  clone.updateMatrixWorld(true);
+  let skinnedMesh = null;
+  clone.traverse(object => {
+    if (!skinnedMesh && object.isSkinnedMesh) skinnedMesh = object;
+  });
+  if (!skinnedMesh || !skinnedMesh.skeleton) throw new Error('Target GLB contains no usable SkinnedMesh skeleton');
+  return { clone, skinnedMesh, scale, rawHeight: height };
+}
+
+function sourceSkeletonFromFbx(sourceScene) {
+  sourceScene.updateMatrixWorld(true);
+  const bones = [];
+  sourceScene.traverse(object => {
+    if (object.isBone) bones.push(object);
+  });
+  if (!bones.length) throw new Error('FBXLoader found no Bone objects');
+  return new THREE.Skeleton(bones);
+}
+
+function trackCoverage(clip, sourceNames) {
+  const tracks = clip.tracks.map(track => track.name);
+  const matched = sourceNames.filter(name => tracks.some(path => path.toLowerCase().includes(name.toLowerCase())));
+  return { trackCount: tracks.length, matchedSourceBoneNames: matched, sourceNamesMatched: matched.length };
+}
+
+async function renderPreview(title, target, mixer, time, details) {
+  scene.add(target);
+  mixer.setTime(time);
+  target.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  addCard(title, renderer.domElement.toDataURL('image/png'), details);
+  scene.remove(target);
+}
+
+async function main() {
+  const [gltf, map] = await Promise.all([
+    new GLTFLoader().loadAsync(MODEL_URL),
+    fetch(MAP_URL).then(response => {
+      if (!response.ok) throw new Error('Bone map HTTP ' + response.status);
+      return response.json();
+    }),
+  ]);
+  const targetToSource = Object.fromEntries(
+    Object.entries(map.source_to_target).map(([sourceName, targetName]) => [targetName, sourceName])
+  );
+  const sourceNames = Object.keys(map.source_to_target);
+  const neutral = makeTargetClone(gltf);
+  const neutralMixer = new THREE.AnimationMixer(neutral.clone);
+  await renderPreview('Neutral GLB bind pose', neutral.clone, neutralMixer, 0, neutral.skinnedMesh.skeleton.bones.length + ' skin joints');
+
+  for (const file of FBX_FILES) {
+    status.textContent = 'Retargeting ' + file + '…';
+    try {
+      const sourceScene = await new FBXLoader().loadAsync(FBX_BASE + file);
+      const sourceSkeleton = sourceSkeletonFromFbx(sourceScene);
+      const sourceClip = sourceScene.animations && sourceScene.animations[0];
+      if (!sourceClip) throw new Error('FBXLoader found no AnimationClip');
+      const target = makeTargetClone(gltf);
+      const targetBoneNames = target.skinnedMesh.skeleton.bones.map(bone => bone.name);
+      const missingTarget = Object.keys(targetToSource).filter(name => !targetBoneNames.includes(name));
+      const missingSource = Object.values(targetToSource).filter(name => !sourceSkeleton.bones.some(bone => bone.name === name));
+      if (missingTarget.length || missingSource.length) {
+        throw new Error('Missing joints; target=' + missingTarget.join(',') + '; source=' + missingSource.join(','));
+      }
+
+      const coverage = trackCoverage(sourceClip, sourceNames);
+      const retargetedClip = SkeletonUtils.retargetClip(
+        target.skinnedMesh,
+        sourceSkeleton,
+        sourceClip,
+        {
+          names: targetToSource,
+          hip: 'pelvis',
+          scale: 1,
+          useFirstFramePosition: false,
+          preserveBoneMatrix: true,
+          preserveBonePositions: true,
+          useTargetMatrix: false,
+          fps: 30,
+        }
+      );
+      if (!retargetedClip.tracks.length) throw new Error('Retargeter produced zero target tracks');
+      const mixer = new THREE.AnimationMixer(target.clone);
+      mixer.clipAction(retargetedClip).play();
+      await renderPreview(
+        file.replace('_ue5.fbx', ''),
+        target.clone,
+        mixer,
+        retargetedClip.duration * 0.5,
+        retargetedClip.tracks.length + ' retargeted tracks'
+      );
+      report.clips.push({
+        file,
+        sourceBones: sourceSkeleton.bones.length,
+        targetSkinJoints: targetBoneNames.length,
+        sourceTracks: sourceClip.tracks.length,
+        ...coverage,
+        retargetedTracks: retargetedClip.tracks.length,
+        duration: retargetedClip.duration,
+        missingTarget,
+        missingSource,
+        scale: target.scale,
+      });
+      mixer.stopAllAction();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      report.errors.push({ file, message });
+      const card = document.createElement('section');
+      card.className = 'card error';
+      card.textContent = file + ': ' + message;
+      grid.append(card);
+    }
+  }
+
+  status.textContent = JSON.stringify(report, null, 2);
+  window.previewReport = report;
+  window.previewDone = true;
+}
+
+main().catch(error => {
+  const message = error instanceof Error ? error.stack || error.message : String(error);
+  status.textContent = message;
+  status.className = 'error';
+  report.errors.push({ fatal: message });
+  window.previewReport = report;
+  window.previewDone = true;
+});
