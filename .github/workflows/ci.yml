@@ -33,7 +33,7 @@ jobs:
       - name: TypeScript check
         run: bun run lint
 
-      - name: Ground-ball prediction tests
+      - name: Unit and simulation regression tests
         run: bun run test
 
       - name: Set up Godot 4.3
