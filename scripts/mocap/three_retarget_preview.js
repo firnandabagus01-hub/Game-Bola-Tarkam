@@ -113,9 +113,11 @@ function collectSourceBones(sourceScene) {
 
 function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSource, fps = 30) {
   const { boneByName, duplicateNames } = collectSourceBones(sourceScene);
-  const targetBoneByName = new Map(target.skinnedMesh.skeleton.bones.map(bone => [bone.name, bone]));
+  const targetBones = target.skinnedMesh.skeleton.bones;
+  const targetBoneByName = new Map(targetBones.map(bone => [bone.name, bone]));
   const mapped = [];
   const missing = [];
+
   for (const [targetName, sourceName] of Object.entries(targetToSource)) {
     const sourceBone = boneByName.get(sourceName);
     const targetBone = targetBoneByName.get(targetName);
@@ -124,16 +126,26 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
       continue;
     }
     mapped.push({
-      targetName,
-      sourceName,
-      sourceBone,
-      targetBone,
-      sourceRest: sourceBone.quaternion.clone().normalize(),
-      targetRest: targetBone.quaternion.clone().normalize(),
+      targetName, sourceName, sourceBone, targetBone,
+      sourceRestWorld: sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize(),
+      targetRestWorld: targetBone.getWorldQuaternion(new THREE.Quaternion()).normalize(),
+      targetRestLocal: targetBone.quaternion.clone().normalize(),
     });
   }
-  if (missing.length) throw new Error('Local-rest retarget missing bones: ' + JSON.stringify(missing));
+  if (missing.length) throw new Error('Global-rest retarget missing bones: ' + JSON.stringify(missing));
 
+  const sourceRoot = boneByName.get('root');
+  const targetRoot = targetBoneByName.get('Root');
+  if (!sourceRoot || !targetRoot) throw new Error('Global-rest retarget requires mapped source/target root bones');
+  const sourceRootRest = sourceRoot.getWorldQuaternion(new THREE.Quaternion()).normalize();
+  const targetRootRest = targetRoot.getWorldQuaternion(new THREE.Quaternion()).normalize();
+  // One consistent coordinate-frame conversion for the whole skeleton. Per-bone
+  // basis conjugation was unstable when source and target parent hierarchies differ.
+  const frameChange = targetRootRest.clone().multiply(sourceRootRest.clone().invert()).normalize();
+
+  // Parent-first order is required when converting desired world rotations back
+  // into target-local rotations.
+  mapped.sort((a, b) => targetBones.indexOf(a.targetBone) - targetBones.indexOf(b.targetBone));
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
@@ -145,16 +157,27 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
     times[frame] = time;
     sourceMixer.setTime(time);
     sourceScene.updateMatrixWorld(true);
+
+    // Restore target bind-local rotations before solving this frame.
+    for (const item of mapped) item.targetBone.quaternion.copy(item.targetRestLocal);
+    target.clone.updateMatrixWorld(true);
+
     for (const item of mapped) {
-      const sourceDelta = item.sourceRest.clone().invert().multiply(item.sourceBone.quaternion).normalize();
-      // Test the inverse rest-basis correction direction against the source/target rigs.
-      const basisChange = item.sourceRest.clone().invert().multiply(item.targetRest).normalize();
-      const targetDelta = basisChange.clone().multiply(sourceDelta).multiply(basisChange.clone().invert()).normalize();
-      // Match orientation to gameplay: player facing is owned by the game root, not mocap root tracks.
-      const targetRotation = item.targetName === 'Root'
-        ? item.targetRest.clone()
-        : item.targetRest.clone().multiply(targetDelta).normalize();
-      targetRotation.toArray(valuesByTarget.get(item.targetName), frame * 4);
+      const sourceCurrentWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+      const sourceWorldDelta = sourceCurrentWorld.multiply(item.sourceRestWorld.clone().invert()).normalize();
+      const targetWorldDelta = frameChange.clone()
+        .multiply(sourceWorldDelta)
+        .multiply(frameChange.clone().invert())
+        .normalize();
+      const desiredTargetWorld = targetWorldDelta.multiply(item.targetRestWorld.clone()).normalize();
+      const parentWorld = item.targetBone.parent
+        ? item.targetBone.parent.getWorldQuaternion(new THREE.Quaternion()).normalize()
+        : new THREE.Quaternion();
+      const desiredLocal = parentWorld.invert().multiply(desiredTargetWorld).normalize();
+      if (item.targetName === 'Root') desiredLocal.copy(item.targetRestLocal);
+      item.targetBone.quaternion.copy(desiredLocal);
+      item.targetBone.updateMatrixWorld(true);
+      desiredLocal.toArray(valuesByTarget.get(item.targetName), frame * 4);
     }
   }
   sourceMixer.stopAllAction();
@@ -165,7 +188,7 @@ function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targetToSou
     THREE.InterpolateLinear
   ));
   return {
-    clip: new THREE.AnimationClip('Pack05_LocalRestRetarget', sourceClip.duration, tracks),
+    clip: new THREE.AnimationClip('Pack05_GlobalRestRetarget', sourceClip.duration, tracks),
     mappedBoneCount: mapped.length,
     missing,
     duplicateSourceBoneNames: [...new Set(duplicateNames)],
