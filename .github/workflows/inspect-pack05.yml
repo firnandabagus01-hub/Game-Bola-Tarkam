@@ -196,6 +196,9 @@ jobs:
           
           GD
 
+      - name: Unit-test GLB rig validation helpers
+        run: python3 scripts/mocap/test_pack05_validator.py
+
       - name: Import FBX files
         run: |
           godot --version
