@@ -74,6 +74,7 @@ import {
 } from '../lib/defenseTactics';
 import { canChallengeForPossession, canTrapBall, getBallTrapRadius } from '../lib/ballControl';
 import { shouldSprintForBallReception } from '../lib/receiverMovement';
+import { shouldBlockPassTeammate } from '../lib/passReception';
 import { getFirstTouchSettleHeight } from '../lib/firstTouch';
 import { getPlayerSeparationCorrection } from '../lib/playerCollision';
 import { limitTeammateSpacingOffset } from '../lib/teammateSpacing';
@@ -6084,11 +6085,17 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
             const blockedByThrowRecv =
               throwRecvTimer > 0 && throwRecvTarget && p.teamId === throwRecvTarget.teamId && p !== throwRecvTarget;
             const passStillFast = Math.hypot(ball.vel.x, ball.vel.z) >= 3.2;
-            const blockedByPassRecv =
-              passRecvTimer > 0 &&
-              passRecvTarget &&
+            const passReceiverAvailable = !!passRecvTarget &&
+              isAvailableToReceive(passRecvTarget.stunTimer, passRecvTarget.slideTimer);
+            const blockedByPassRecv = !!passRecvTarget &&
               p.teamId === passRecvTarget.teamId &&
-              (p === ball.passer || (p !== passRecvTarget && passStillFast));
+              shouldBlockPassTeammate(
+                passRecvTimer > 0,
+                passReceiverAvailable,
+                p === ball.passer,
+                p === passRecvTarget,
+                passStillFast,
+              );
             const maxTrapHeight = isIntendedRecv ? 2.45 : 2.15;
             if (
               !blockedByThrowRecv &&
