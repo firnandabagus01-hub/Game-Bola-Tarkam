@@ -105,5 +105,5 @@ export const predictGroundBallFlightTime = (
     elapsed += dt;
   }
 
-  return maxTime;
+  return safeMaxTime;
 };
