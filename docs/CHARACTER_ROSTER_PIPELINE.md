@@ -31,7 +31,7 @@ Current male child leads:
 
 Important: the source pages publish only the total of 80 bones, not the detailed hierarchy proving finger, toe and face coverage. Therefore both are **unverified candidates**, not accepted rigs. The actual GLB skeleton must be inspected before either can pass. No claim is made that their 80 bones include complete fingers or toes.
 
-A useful rig/animation reference is [Vinish 65-bone humanoid library](https://vinish.dev/free-3d-models/base-bodies) and its [143-clip animation library](https://vinish.dev/free-3d-models/animation-library). Its documentation explicitly lists three articulated joints plus end bones for each finger and compatible locomotion clips. However, the listed base male bodies are adult-height (1.66–1.93 m), so they are a skeleton/animation reference only, not approved child/teen player bodies. CC BY 4.0 credit is required.
+A useful rig/animation reference is [Vinish 65-bone humanoid library](https://vinish.dev/free-3d-models/base-bodies) and its [143-clip animation library](https://vinish.dev/free-3d-models/animation-library). Its documentation explicitly lists three articulated joints plus end bones for each finger and compatible locomotion clips. However, the listed base male bodies are adult-height (1.66–1.93 m), so they are a skeleton/animation reference only, not approved child/teen player bodies. CC BY 4.0 credit is required.\n\nA second technical reference is [Innerscene male base mesh](https://www.innerscene.com/tools/library/3d-parts/male-base-mesh-3d-person-rigged-a-pose-380e6d89): CC0, 163 bones, with fingers, toes and face explicitly listed. It is an adult male, about 109k triangles, so it is **not** a production youth character and is too heavy to adopt unchanged for mobile. It is useful as a detailed rig-coverage reference only.
 
 ## Automated acceptance gate
 
@@ -46,7 +46,7 @@ A model cannot be marked approved unless all of these are verified from the actu
 8. Visual inspection from front, side, back and three-quarter views confirms natural human anatomy.
 9. Android match-roster performance meets the 60 FPS target with suitable LODs.
 
-The code registry defaults every uninspected rig field to unverified. Production assignment rejects any asset without explicit complete-rig approval.
+The code registry defaults every uninspected rig field to unverified. Production assignment rejects any asset without explicit complete-rig approval. The new `npm run validate:character-rig -- path/to/model.glb` command checks GLB v2 structure, skinned joint names, all 15 articulated finger chains (3 joints × 5 fingers × 2 hands), toe base/end on both feet, body chain, inverse-bind-matrix presence and JOINTS_0/WEIGHTS_0 attributes. This is a structural gate only; visual deformation, ball grip and keeper motion still require viewport testing.
 
 ## Roster and production rules
 
