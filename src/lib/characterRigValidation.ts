@@ -47,44 +47,16 @@ export function auditHumanoidBoneNames(rawNames: readonly string[]): RigBoneAudi
   }
 
   const missingFingerSegments: string[] = [];
+  const fingerLabels = ['thumb', 'index', 'middle', 'ring', 'pinky'];
   for (const side of ['left', 'right'] as const) {
     for (let finger = 0; finger < 5; finger++) {
       for (let segment = 0; segment < 3; segment++) {
-        const suffix = finger === 0
+        const bipSuffix = finger === 0
           ? segment === 0 ? /finger0$/ : segment === 1 ? /finger01$/ : /finger02$/
           : new RegExp('finger' + finger + (segment === 0 ? '' : String(segment)) + '$');
-        const standardFinger = new RegExp(side + 'hand' + ['thumb', 'index', 'middle', 'ring', 'pinky'][finger] + (segment + 1) + '
-          const fingerName = ['thumb', 'index', 'middle', 'ring', 'pinky'][finger];
-          missingFingerSegments.push(side + ' ' + fingerName + ' segment ' + (segment + 1));
-        }
-      }
-    }
-  }
-
-  const missingToeSegments: string[] = [];
-  const toeBaseOnly: string[] = [];
-  for (const side of ['left', 'right'] as const) {
-    const hasToeBase = findSideBone(names, side, /toe(?:base|0)?$/);
-    const hasToeEnd = findSideBone(names, side, /toe(?:end|tip)$/);
-    if (!hasToeBase) missingToeSegments.push(side + ' toe base');
-    if (!hasToeEnd) {
-      missingToeSegments.push(side + ' toe end');
-      if (hasToeBase) toeBaseOnly.push(side);
-    }
-  }
-
-  const allMissing = [
-    ...missingBody,
-    ...missingFingerSegments.map((value) => 'finger: ' + value),
-    ...missingToeSegments.map((value) => 'toe: ' + value),
-  ];
-  return { present, missingBody, missing: allMissing, missingFingerSegments, missingToeSegments, toeBaseOnly, complete: allMissing.length === 0 };
-}
-);
-        if (!findSideBone(names, side, suffix) && ![...names].some((name) => standardFinger.test(name))) {
-          const fingerName = ['thumb', 'index', 'middle', 'ring', 'pinky'][finger];
-          missingFingerSegments.push(side + ' ' + fingerName + ' segment ' + (segment + 1));
-        }
+        const standardSuffix = new RegExp(side + 'hand' + fingerLabels[finger] + (segment + 1) + '$');
+        const found = findSideBone(names, side, bipSuffix) || [...names].some((name) => standardSuffix.test(name));
+        if (!found) missingFingerSegments.push(side + ' ' + fingerLabels[finger] + ' segment ' + (segment + 1));
       }
     }
   }
