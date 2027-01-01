@@ -196,12 +196,17 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   }
   if (missing.length) throw new Error('Animation-bound source bones missing: ' + JSON.stringify(missing) + '; unresolved=' + JSON.stringify(unresolvedAnimationBones));
 
-  // Transfer the animated local rotation relative to each rig's own local
-  // bind pose. Do not convert world-space deltas per joint: doing so compounds
-  // parent-axis differences and produces extreme limb rotations on this rig.
+  // Experimental world-space retarget: transfer each source bone's motion
+  // relative to its imported world bind pose through a per-bone rest-space
+  // basis, then solve back into the target parent's local coordinate system.
+  // This avoids assuming that corresponding local bone axes are identical.
+  sourceScene.updateMatrixWorld(true);
+  target.clone.updateMatrixWorld(true);
   for (const item of mapped) {
-    item.localRestOffset = item.targetRestLocal.clone()
-      .multiply(item.sourceRestLocal.clone().invert()).normalize();
+    item.sourceRestWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+    item.targetRestWorld = item.targetBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+    item.worldBasis = item.targetRestWorld.clone()
+      .multiply(item.sourceRestWorld.clone().invert()).normalize();
   }
 
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
@@ -284,14 +289,24 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
     sourceMixer.setTime(time);
     sourceScene.updateMatrixWorld(true);
 
-    // Restore target bind-local rotations before solving this frame.
+    // Restore the target bind pose before solving this frame. The mapped
+    // bones are ordered parent-first in the source map, so each target parent's
+    // world transform is current when its child is solved.
     for (const item of mapped) item.targetBone.quaternion.copy(item.targetRestLocal);
     target.clone.updateMatrixWorld(true);
 
     for (const item of mapped) {
-      const sourceCurrentLocal = item.sourceBone.quaternion.clone().normalize();
-      const desiredLocal = item.localRestOffset.clone()
-        .multiply(sourceCurrentLocal).normalize();
+      const sourceCurrentWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+      const sourceWorldDelta = sourceCurrentWorld
+        .multiply(item.sourceRestWorld.clone().invert()).normalize();
+      const targetWorldDelta = item.worldBasis.clone()
+        .multiply(sourceWorldDelta)
+        .multiply(item.worldBasis.clone().invert()).normalize();
+      const desiredWorld = targetWorldDelta.multiply(item.targetRestWorld.clone()).normalize();
+      const parentWorld = item.targetBone.parent
+        ? item.targetBone.parent.getWorldQuaternion(new THREE.Quaternion()).normalize()
+        : new THREE.Quaternion();
+      const desiredLocal = parentWorld.invert().multiply(desiredWorld).normalize();
       if (item.targetName === 'Root') desiredLocal.copy(item.targetRestLocal);
       item.targetBone.quaternion.copy(desiredLocal);
       item.targetBone.updateMatrixWorld(true);
@@ -429,7 +444,7 @@ async function main() {
         selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,
         sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
-        retargetMethod: 'local bind-pose rotation-offset transfer; in-place (no root translation)',
+        retargetMethod: 'experimental world-space rest-basis delta transfer; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         sourceMotionProbe: retargetResult.sourceMotionProbe,
         sourceTrackBindingProbe: retargetResult.sourceTrackBindingProbe,
