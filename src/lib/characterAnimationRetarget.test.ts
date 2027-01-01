@@ -13,6 +13,29 @@ import {
   type YouthFootballClipId,
 } from './characterAnimationRetarget';
 
+test('canonical humanoid mapping preserves all 40 finger joints across Biped and Mixamo naming', () => {
+  const fingers = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const;
+  const sides = ['left', 'right'] as const;
+  for (const side of sides) {
+    for (const finger of fingers) {
+      for (let segment = 1; segment <= 4; segment++) {
+        const key = `${side}${finger}${segment}`;
+        const semanticName = `${side === 'left' ? 'Left' : 'Right'}Hand${finger[0].toUpperCase()}${finger.slice(1)}${segment}`;
+        assert.equal(canonicalHumanoidBone(semanticName), key, semanticName);
+      }
+    }
+  }
+
+  const bipedFingerNames = [
+    'Bip02 L Finger0', 'Bip02 L Finger01', 'Bip02 L Finger02', 'Bip02 L Finger03',
+    'Bip02 R Finger4', 'Bip02 R Finger41', 'Bip02 R Finger42', 'Bip02 R Finger43',
+  ];
+  assert.deepEqual(
+    bipedFingerNames.map(canonicalHumanoidBone),
+    ['leftthumb1', 'leftthumb2', 'leftthumb3', 'leftthumb4', 'rightpinky1', 'rightpinky2', 'rightpinky3', 'rightpinky4'],
+  );
+});
+
 function createSyntheticBipedRig(prefix: 'Bip02' | 'Bip01', scale = 1): THREE.Group {
   const root = new THREE.Group();
   root.name = `${prefix}Root`;
