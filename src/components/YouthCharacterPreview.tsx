@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import {
   auditAnimationRigCompatibility,
+  canonicalHumanoidBone,
   auditClipDeformation,
   auditClipTransition,
   auditLoadedCharacterSkeleton,
@@ -48,6 +49,18 @@ const CANDIDATES = [
     kind: 'Referensi dewasa · bukan roster',
     isAdultReference: true,
   },
+] as const;
+
+const CURATED_MOCAP_SOURCES = [
+  { name: 'Mocap GK Dive', path: '/models/mocap/curated/Cosindra_goalkeeper_dive_take5.fbx.glb' },
+  { name: 'Mocap Dribble', path: '/models/mocap/curated/Cosindra_soccer_dribble_take3_Loop.fbx.glb' },
+  { name: 'Mocap Header', path: '/models/mocap/curated/Cosindra_soccer_header_take5.fbx.glb' },
+  { name: 'Mocap Kick', path: '/models/mocap/curated/Cosindra_soccer_kick_take5.fbx.glb' },
+  { name: 'Mocap Soccer Passing', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__Sports__Soccer_Passing_mixamo.fbx.glb' },
+  { name: 'Mocap Penalty Kick', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__Sports__Soccer_PenaltyKick_mixamo.fbx.glb' },
+  { name: 'Mocap Celebration', path: '/models/mocap/curated/Rokoko_Studio_Legacy_Mocap_(older)__Misc__Celebration_HUMANIK_TF1.fbx.glb' },
+  { name: 'Mocap Dive', path: '/models/mocap/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Dive_HUMANIK_TF1.fbx.glb' },
+  { name: 'Mocap Falling', path: '/models/mocap/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Falling_HUMANIK_TF1.fbx.glb' },
 ] as const;
 
 type ClipSourceMode = 'football' | 'legacy';
@@ -449,13 +462,13 @@ export function YouthCharacterPreview() {
           }
         });
 
-        setStatus('Membandingkan rig & meretarget klip legacy casual_character.glb…');
-        const loadLegacy = (entry: (typeof LEGACY_RIGS)[number]) =>
-          new Promise<{ name: string; gltf: import('three/addons/loaders/GLTFLoader.js').GLTF }>((resolve, reject) => {
-            loader.load(entry.path, (legacy) => resolve({ name: entry.name, gltf: legacy }), undefined, reject);
+        setStatus('Membandingkan rig & meretarget mocap sepak bola ke model anak…');
+        const loadSource = (entry: { name: string; path: string }) =>
+          new Promise<{ name: string; path: string; gltf: import('three/addons/loaders/GLTFLoader.js').GLTF }>((resolve, reject) => {
+            loader.load(entry.path, (source) => resolve({ name: entry.name, path: entry.path, gltf: source }), undefined, reject);
           });
 
-        Promise.allSettled(LEGACY_RIGS.map(loadLegacy)).then((results) => {
+        Promise.allSettled([...LEGACY_RIGS, ...CURATED_MOCAP_SOURCES].map(loadSource)).then((results) => {
           const audits: CharacterRigMatch[] = [];
           const legacyRetargeted: PlaybackEntry[] = [];
 
@@ -466,6 +479,9 @@ export function YouthCharacterPreview() {
               const skinned = obj as THREE.SkinnedMesh;
               if (skinned.isSkinnedMesh && skinned.skeleton) {
                 skinned.skeleton.bones.forEach((bone) => sourceBoneNames.push(bone.name));
+              } else if ((obj as THREE.Bone).isBone || canonicalHumanoidBone(obj.name)) {
+                // Animation-only mocap GLBs may carry a skeleton without a skinned mesh.
+                sourceBoneNames.push(obj.name);
               }
             });
             audits.push(
@@ -502,6 +518,40 @@ export function YouthCharacterPreview() {
                   clip: retargeted.clip,
                   report,
                 });
+              }
+            }
+
+            const isCuratedMocap = CURATED_MOCAP_SOURCES.some((entry) => entry.path === result.value.path);
+            if (!disposed && model && isCuratedMocap) {
+              const referencePose =
+                result.value.gltf.animations.find((a) => /^(restpose|tpose)$/i.test(a.name)) ?? null;
+              for (const srcClip of result.value.gltf.animations) {
+                if (/^(restpose|tpose)$/i.test(srcClip.name)) continue;
+                try {
+                  const retargeted = retargetClipToTargetRig(result.value.gltf.scene, srcClip, model, {
+                    referenceClip: referencePose,
+                    clipName: `mocap_${result.value.name.replace(/[^a-z0-9]+/gi, '_')}_${srcClip.name}`,
+                    sampleFps: 24,
+                  });
+                  const label = `${result.value.name} · ${srcClip.name}`;
+                  const report = verifyRetargetedAnimationClip(model, retargeted.clip, label, 'legacy');
+                  const path = result.value.path.toLowerCase();
+                  const ballSync =
+                    path.includes('header') ? 'header_apex' :
+                    path.includes('kick') || path.includes('penalty') ? 'kick_contact' :
+                    path.includes('dribble') ? 'dribble_feet' : 'none';
+                  legacyRetargeted.push({
+                    key: `mocap:${result.value.path}:${srcClip.name}`,
+                    label,
+                    source: 'legacy',
+                    loop: path.includes('dribble'),
+                    ballSync,
+                    clip: retargeted.clip,
+                    report,
+                  });
+                } catch (error) {
+                  console.warn(`Mocap retarget skipped: ${result.value.name} / ${srcClip.name}`, error);
+                }
               }
             }
 
@@ -794,7 +844,7 @@ export function YouthCharacterPreview() {
                 clipMode === 'legacy' ? 'bg-[#F2C14E] text-[#1a1715]' : 'bg-[#2a2520] text-[#CFC8BE]'
               }`}
             >
-              Legacy casual_character.glb ({legacyReports.length})
+              Mocap + Legacy Retarget ({legacyReports.length})
             </button>
           </div>
 

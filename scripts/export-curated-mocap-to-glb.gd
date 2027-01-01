@@ -26,6 +26,11 @@ func _list_sources(path: String) -> Array[String]:
 	dir.list_dir_end()
 	return files
 
+func _set_owner_recursive(node: Node, scene_root: Node) -> void:
+	for child in node.get_children():
+		child.owner = scene_root
+		_set_owner_recursive(child, scene_root)
+
 func _run() -> void:
 	var output_absolute := ProjectSettings.globalize_path(OUTPUT_ROOT)
 	DirAccess.make_dir_recursive_absolute(output_absolute)
@@ -66,8 +71,11 @@ func _run() -> void:
 
 func _export_one(source_path: String) -> Dictionary:
 	var relative := source_path.trim_prefix(SOURCE_ROOT + "/")
-	var stem := source_path.get_file().get_basename()
-	var output_path := OUTPUT_ROOT.path_join(stem + ".glb")
+	var source_extension := source_path.get_extension().to_lower()
+	# Keep source extension in the output name so FBX and GLB files with the
+	# same basename cannot overwrite one another.
+	var safe_name := relative.replace("/", "__").replace(" ", "_")
+	var output_path := OUTPUT_ROOT.path_join(safe_name + ".glb")
 	var resource = load(source_path)
 	if resource == null or not resource is PackedScene:
 		return {"source": relative, "ok": false, "error": "Source did not load as PackedScene"}
@@ -98,6 +106,16 @@ func _export_one(source_path: String) -> Dictionary:
 		await process_frame
 		return {"source": relative, "ok": false, "error": "No non-RESET animation clips found"}
 
+	# Preserve each imported AnimationPlayer's original parent. Godot 4.4's
+	# GLTF exporter resolves animation track paths relative to player.get_parent(),
+	# so reparenting players changes the path base and silently drops every track.
+	# Scene ownership is enough for the exporter to include these nodes.
+	var normalized_players := 0
+	for player in players:
+		player.owner = instance
+		normalized_players += 1
+	_set_owner_recursive(instance, instance)
+
 	var document := GLTFDocument.new()
 	document.image_format = "None"
 	var state := GLTFState.new()
@@ -111,31 +129,47 @@ func _export_one(source_path: String) -> Dictionary:
 		await process_frame
 		return {"source": relative, "ok": false, "error": "GLTFDocument.append_from_scene failed: " + error_string(append_error)}
 
-	var exported_animations := state.get_animations().size()
-	if exported_animations == 0:
-		instance.queue_free()
-		await process_frame
-		return {"source": relative, "ok": false, "error": "GLTF export contains zero animations"}
-
+	# append_from_scene() only collects AnimationPlayer nodes. Godot creates
+	# GLTFAnimation objects later, inside write_to_filesystem() -> _serialize()
+	# -> _serialize_animations(). Checking state.get_animations() before writing
+	# will therefore always report zero even when the source clips are valid.
 	var write_error := document.write_to_filesystem(state, output_path)
 	instance.queue_free()
 	await process_frame
 	if write_error != OK:
 		return {"source": relative, "ok": false, "error": "GLB write failed: " + error_string(write_error)}
 
-	var absolute_output := ProjectSettings.globalize_path(output_path)
 	if not FileAccess.file_exists(output_path):
 		return {"source": relative, "ok": false, "error": "Output GLB was not created"}
-	var output_size := FileAccess.get_file_as_bytes(output_path).size()
+	var output_bytes := FileAccess.get_file_as_bytes(output_path)
+	var output_size := output_bytes.size()
 	if output_size < 1024:
 		return {"source": relative, "ok": false, "error": "Output GLB is unexpectedly small"}
+
+	# Verify the actual written GLB by parsing it back. This checks the
+	# serialized animation array rather than the pre-serialization GLTFState.
+	var verify_document := GLTFDocument.new()
+	var verify_state := GLTFState.new()
+	var verify_error := verify_document.append_from_file(output_path, verify_state)
+	if verify_error != OK:
+		return {"source": relative, "ok": false, "error": "Written GLB could not be parsed: " + error_string(verify_error)}
+	var exported_animations := verify_state.get_animations().size()
+	if exported_animations == 0:
+		return {
+			"source": relative,
+			"ok": false,
+			"error": "Written GLB contains zero animations after round-trip verification (source_players=%d, source_clips=%d)" % [players.size(), source_clips.size()]
+		}
 
 	return {
 		"source": relative,
 		"output": output_path.trim_prefix("res://"),
 		"output_bytes": output_size,
 		"source_animation_count": source_clips.size(),
+		"source_animation_player_count": players.size(),
+		"normalized_animation_player_count": normalized_players,
 		"exported_animation_count": exported_animations,
 		"source_clips": source_clips,
+		"source_extension": source_extension,
 		"ok": true
 	}
