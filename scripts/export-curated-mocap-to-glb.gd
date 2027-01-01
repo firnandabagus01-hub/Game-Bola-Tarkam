@@ -138,14 +138,13 @@ func _export_one(source_path: String) -> Dictionary:
 		return {"source": relative, "ok": false, "error": "GLTFDocument.append_from_scene failed: " + error_string(append_error)}
 
 	var exported_animations := state.get_animations().size()
-	var exported_players := state.get_animation_players_count()
 	if exported_animations == 0:
 		instance.queue_free()
 		await process_frame
 		return {
 			"source": relative,
 			"ok": false,
-			"error": "GLTF export contains zero animations (source_players=%d, normalized_players=%d, exporter_players=%d, source_clips=%d)" % [players.size(), normalized_players, exported_players, source_clips.size()]
+			"error": "GLTF export contains zero animations (source_players=%d, normalized_players=%d, source_clips=%d)" % [players.size(), normalized_players, source_clips.size()]
 		}
 
 	var write_error := document.write_to_filesystem(state, output_path)
@@ -166,7 +165,7 @@ func _export_one(source_path: String) -> Dictionary:
 		"output_bytes": output_size,
 		"source_animation_count": source_clips.size(),
 		"source_animation_player_count": players.size(),
-		"exported_animation_player_count": exported_players,
+		"normalized_animation_player_count": normalized_players,
 		"exported_animation_count": exported_animations,
 		"source_clips": source_clips,
 		"source_extension": source_extension,
