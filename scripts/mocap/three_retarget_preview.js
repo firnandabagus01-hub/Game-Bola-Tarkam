@@ -207,11 +207,14 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
+  // Capture the imported FBX rest pose BEFORE activating its animation.
+  // Capturing after play() can record an already-evaluated first frame and
+  // makes the motion probe report false movement at t=0.
+  const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
   const sourceMixer = new THREE.AnimationMixer(sourceScene);
   const sourceAction = sourceMixer.clipAction(sourceClip);
   sourceAction.play();
   const sourceMotionProbe = [];
-  const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
   const sourceTrackBindingProbe = sourceClip.tracks.slice(0, 96).map(track => {
     let parsed = null;
     let resolvedNode = null;
