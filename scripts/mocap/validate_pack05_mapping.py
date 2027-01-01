@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REPORT = ROOT / "inspection" / "mocap_pack05_report.json"
-MAP = ROOT / "scripts" / "mocap" / "pack05_bone_map.json"
+MAP = ROOT / "scripts" / "mocap" / "pack05_bone_map_hierarchy_candidate.json"
 MODELS = [
     ROOT / "public/models/beach_character.glb",
     ROOT / "public/models/casual_character.glb",
