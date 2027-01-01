@@ -49,10 +49,10 @@ test('a distinct approved mesh can be assigned once', () => {
 });
 
 test('a team roster is not ready while its assets are only candidates', () => {
-  const assignments = Array.from({ length: 10 }, (_, index) => ({
+  const assignments = YOUTH_CHARACTER_ASSETS.slice(0, 10).map((asset, index) => ({
     teamId: 'kampung-a',
     playerId: `a-${index + 1}`,
-    assetId: YOUTH_CHARACTER_ASSETS[index].id,
+    assetId: asset.id,
   }));
   assert.equal(isTeamRosterReady('kampung-a', assignments), false);
 });
