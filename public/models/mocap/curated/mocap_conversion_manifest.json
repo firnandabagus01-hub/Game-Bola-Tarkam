@@ -1,0 +1,341 @@
+{
+	"expected_source_count": 17,
+	"export_count": 17,
+	"export_fps": 60.0,
+	"failures": [],
+	"godot_version": {
+		"build": "official",
+		"hash": "49a5bc7b616bd04689a2c89e89bda41f50241464",
+		"hex": 263169,
+		"major": 4,
+		"minor": 4,
+		"patch": 1,
+		"status": "stable",
+		"string": "4.4.1-stable (official)",
+		"timestamp": 0
+	},
+	"limitations": [
+		"GLB conversion preserves source animation tracks but does not retarget them to the TARKAM youth rig.",
+		"Successful export does not prove visual motion quality, foot contact, or gameplay suitability.",
+		"Retargeted clips still require target-rig deformation and camera review."
+	],
+	"results": [
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Cosindra_goalkeeper_dive_take5.fbx.glb",
+			"output_bytes": 141512,
+			"source": "Cosindra_goalkeeper_dive_take5.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 1.86666667461395,
+					"name": "Cosindra_goalkeeper_dive_take5",
+					"track_count": 78
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Cosindra_soccer_dribble_take3_Loop.fbx.glb",
+			"output_bytes": 99848,
+			"source": "Cosindra_soccer_dribble_take3_Loop.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 0.733333349227905,
+					"name": "Cosindra_soccer_dribble_take3",
+					"track_count": 82
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Cosindra_soccer_header_take5.fbx.glb",
+			"output_bytes": 137112,
+			"source": "Cosindra_soccer_header_take5.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 1.66666662693024,
+					"name": "Cosindra_soccer_header_take5",
+					"track_count": 82
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Cosindra_soccer_kick_take5.fbx.glb",
+			"output_bytes": 195528,
+			"source": "Cosindra_soccer_kick_take5.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 3.26666665077209,
+					"name": "Cosindra_soccer_kick_take5",
+					"track_count": 82
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 3,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Cosindra_soccer_kick_take5.glb.glb",
+			"output_bytes": 1413968,
+			"source": "Cosindra_soccer_kick_take5.glb",
+			"source_animation_count": 3,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 0.0333333350718021,
+					"name": "RestPose",
+					"track_count": 82
+				},
+				{
+					"duration_seconds": 0.0333333350718021,
+					"name": "TPose",
+					"track_count": 82
+				},
+				{
+					"duration_seconds": 3.26666665077209,
+					"name": "soccer_kick_take5",
+					"track_count": 82
+				}
+			],
+			"source_extension": "glb"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_01_mixamo.fbx.glb",
+			"output_bytes": 502168,
+			"source": "Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_01_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 23.9583339691162,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_02_mixamo.fbx.glb",
+			"output_bytes": 515620,
+			"source": "Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_02_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 16.2916660308838,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_03_mixamo.fbx.glb",
+			"output_bytes": 590000,
+			"source": "Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_03_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 25.9583339691162,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_04_Smooth_mixamo.fbx.glb",
+			"output_bytes": 487056,
+			"source": "Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_04_Smooth_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 20.2083339691162,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_05_Smooth2_mixamo.fbx.glb",
+			"output_bytes": 488936,
+			"source": "Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_05_Smooth2_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 20.7083339691162,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__Sports__Soccer_Passing_mixamo.fbx.glb",
+			"output_bytes": 838180,
+			"source": "Rokoko Studio (Mocap)/Sports/Soccer_Passing_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 24.375,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_(Mocap)__Sports__Soccer_PenaltyKick_mixamo.fbx.glb",
+			"output_bytes": 874304,
+			"source": "Rokoko Studio (Mocap)/Sports/Soccer_PenaltyKick_mixamo.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 28.3333339691162,
+					"name": "clip",
+					"track_count": 106
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_Legacy_Mocap_(older)__Misc__Celebration_HUMANIK_TF1.fbx.glb",
+			"output_bytes": 3595616,
+			"source": "Rokoko Studio Legacy Mocap (older)/Misc/Celebration_HUMANIK_TF1.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 24.3104610443115,
+					"name": "clip",
+					"track_count": 52
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Dive_HUMANIK_TF1.fbx.glb",
+			"output_bytes": 2424840,
+			"source": "Rokoko Studio Legacy Mocap (older)/Movement/Dive_HUMANIK_TF1.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 22.0404090881348,
+					"name": "clip",
+					"track_count": 52
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Emote_Celebrate_HUMANIK_769.fbx.glb",
+			"output_bytes": 1435236,
+			"source": "Rokoko Studio Legacy Mocap (older)/Movement/Emote_Celebrate_HUMANIK_769.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 14.4902362823486,
+					"name": "clip",
+					"track_count": 52
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Falling_HUMANIK_769.fbx.glb",
+			"output_bytes": 2473016,
+			"source": "Rokoko Studio Legacy Mocap (older)/Movement/Falling_HUMANIK_769.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 18.0803184509277,
+					"name": "clip",
+					"track_count": 52
+				}
+			],
+			"source_extension": "fbx"
+		},
+		{
+			"exported_animation_count": 1,
+			"normalized_animation_player_count": 1,
+			"ok": true,
+			"output": "output/curated/Rokoko_Studio_Legacy_Mocap_(older)__Movement__Falling_HUMANIK_TF1.fbx.glb",
+			"output_bytes": 2956052,
+			"source": "Rokoko Studio Legacy Mocap (older)/Movement/Falling_HUMANIK_TF1.fbx",
+			"source_animation_count": 1,
+			"source_animation_player_count": 1,
+			"source_clips": [
+				{
+					"duration_seconds": 19.8303565979004,
+					"name": "clip",
+					"track_count": 52
+				}
+			],
+			"source_extension": "fbx"
+		}
+	],
+	"source_count": 17
+}
