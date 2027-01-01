@@ -13,7 +13,7 @@ export interface YouthCharacterAsset {
   sourceUrl: string;
   licenseUrl: string;
   license: 'MIT' | 'CC BY 4.0';
-  bodyPresentation: 'teen-boy' | 'child-boy';
+  bodyPresentation: 'teen-boy' | 'child-boy' | 'adult-reference';
   defaultTriangles: number;
   boneCount: number;
   fingerBones: 'unverified' | 'complete';
@@ -66,7 +66,7 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     sourceUrl: 'https://models.codelove.in/models/sports-male-02/',
     licenseUrl: 'https://models.codelove.in/licensing/',
     license: 'MIT',
-    bodyPresentation: 'teen-boy',
+    bodyPresentation: 'adult-reference',
     defaultTriangles: 0,
     boneCount: 80,
     fingerBones: 'complete',
@@ -105,6 +105,7 @@ export function validateUniqueTeamCharacterAssignments(
       continue;
     }
     if (
+      asset.bodyPresentation === 'adult-reference' ||
       asset.status !== 'approved' ||
       !asset.localGlb ||
       asset.rigCompleteness !== 'complete' ||
@@ -136,6 +137,7 @@ export function isTeamRosterReady(
   return teamAssignments.every((entry) => {
     const asset = YOUTH_CHARACTER_ASSETS.find((candidate) => candidate.id === entry.assetId);
     return Boolean(
+      asset?.bodyPresentation !== 'adult-reference' &&
       asset?.status === 'approved' &&
       asset.localGlb &&
       asset.rigCompleteness === 'complete' &&
