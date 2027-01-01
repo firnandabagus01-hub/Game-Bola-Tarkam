@@ -5,6 +5,7 @@
  */
 export type YouthAssetStatus = 'candidate' | 'imported' | 'rig-passed' | 'motion-passed' | 'approved';
 export type RigCompleteness = 'unverified' | 'complete';
+export type ToeRigStatus = 'unverified' | 'base-only' | 'complete';
 
 export interface YouthCharacterAsset {
   id: string;
@@ -16,7 +17,7 @@ export interface YouthCharacterAsset {
   defaultTriangles: number;
   boneCount: number;
   fingerBones: 'unverified' | 'complete';
-  toeBones: 'unverified' | 'complete';
+  toeBones: ToeRigStatus;
   faceBones: 'unverified' | 'complete';
   rigCompleteness: RigCompleteness;
   includedAnimations: number;
@@ -34,12 +35,13 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     bodyPresentation: 'child-boy',
     defaultTriangles: 6660,
     boneCount: 80,
-    fingerBones: 'unverified',
-    toeBones: 'unverified',
+    fingerBones: 'complete',
+    toeBones: 'base-only',
     faceBones: 'unverified',
     rigCompleteness: 'unverified',
-    includedAnimations: 10,
-    status: 'candidate',
+    includedAnimations: 0,
+    status: 'imported',
+    localGlb: '/models/youth/Male_Child_01.glb',
   },
   {
     id: 'codelove-male-child-02',
@@ -50,12 +52,30 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     bodyPresentation: 'child-boy',
     defaultTriangles: 7310,
     boneCount: 80,
-    fingerBones: 'unverified',
-    toeBones: 'unverified',
+    fingerBones: 'complete',
+    toeBones: 'base-only',
     faceBones: 'unverified',
     rigCompleteness: 'unverified',
-    includedAnimations: 10,
-    status: 'candidate',
+    includedAnimations: 0,
+    status: 'imported',
+    localGlb: '/models/youth/Male_Child_02.glb',
+  },
+  {
+    id: 'codelove-sports-male-02',
+    displayName: 'Sports Male 02',
+    sourceUrl: 'https://models.codelove.in/models/sports-male-02/',
+    licenseUrl: 'https://models.codelove.in/licensing/',
+    license: 'MIT',
+    bodyPresentation: 'teen-boy',
+    defaultTriangles: 0,
+    boneCount: 80,
+    fingerBones: 'complete',
+    toeBones: 'base-only',
+    faceBones: 'unverified',
+    rigCompleteness: 'unverified',
+    includedAnimations: 0,
+    status: 'imported',
+    localGlb: '/models/youth/Sports_Male_02.glb',
   },
 ] as const;
 
