@@ -31,7 +31,14 @@ export type CanonicalBoneKey =
   | 'rightupperleg'
   | 'rightlowerleg'
   | 'rightfoot'
-  | 'righttoe';
+  | 'righttoe'
+  | `${'left' | 'right'}${'thumb' | 'index' | 'middle' | 'ring' | 'pinky'}${1 | 2 | 3 | 4}`;
+
+const FINGER_BONE_KEYS: CanonicalBoneKey[] = (['left', 'right'] as const).flatMap((side) =>
+  (['thumb', 'index', 'middle', 'ring', 'pinky'] as const).flatMap((finger) =>
+    ([1, 2, 3, 4] as const).map((segment) => `${side}${finger}${segment}` as CanonicalBoneKey),
+  ),
+);
 
 export const CANONICAL_BONE_ORDER: readonly CanonicalBoneKey[] = [
   'hips',
@@ -56,6 +63,7 @@ export const CANONICAL_BONE_ORDER: readonly CanonicalBoneKey[] = [
   'rightlowerleg',
   'rightfoot',
   'righttoe',
+  ...FINGER_BONE_KEYS,
 ] as const;
 
 export type YouthFootballClipCategory =
@@ -263,7 +271,18 @@ export function canonicalHumanoidBone(name: string): string {
   if (/(upperleg|upleg|thigh)$/.test(n)) return prefix + 'upperleg';
   if (/(lowerleg|calf|leg)$/.test(n)) return prefix + 'lowerleg';
   if (/(foot|ankle)$/.test(n)) return prefix + 'foot';
-  if (/toe\d*$/.test(n) || /toebase$/.test(n) || /toeend$/.test(n)) return prefix + 'toe';
+  if (/toe\\d*$/.test(n) || /toebase$/.test(n) || /toeend$/.test(n)) return prefix + 'toe';
+  // Preserve metacarpal/base joints and phalanges as independent animated bones.
+  if (side) {
+    const semanticFinger = n.match(/(?:lefthand|righthand)?(thumb|index|middle|ring|pinky)([1-4])$/);
+    if (semanticFinger) return `${prefix}${semanticFinger[1]}${semanticFinger[2]}`;
+    const bipedFinger = n.match(/finger([0-4])([0-3])?$/);
+    if (bipedFinger) {
+      const finger = (['thumb', 'index', 'middle', 'ring', 'pinky'] as const)[Number(bipedFinger[1])];
+      const segment = bipedFinger[2] === undefined ? 1 : Number(bipedFinger[2]) + 1;
+      return `${prefix}${finger}${segment}`;
+    }
+  }
   return '';
 }
 
