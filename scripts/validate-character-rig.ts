@@ -45,7 +45,7 @@ try {
     primitive.attributes?.JOINTS_0 !== undefined && primitive.attributes?.WEIGHTS_0 !== undefined
   );
 
-  process.stdout.write(`GLB: ${file}\nBones in skin: ${names.length}\nFinger chains: ${audit.missingFingerSegments.length === 0 ? 'PASS' : 'FAIL'}\nToe articulation: ${audit.missingToeSegments.length === 0 ? 'PASS' : 'FAIL'}\nBody chain: ${audit.missingBody.length === 0 ? 'PASS' : 'FAIL'}\nSkin present: ${hasSkin ? 'YES' : 'NO'}\nInverse bind matrices: ${hasInverseBindMatrices ? 'YES' : 'NO'}\nJoint/weight attributes: ${hasJointWeights ? 'YES' : 'NO'}\n`);
+  process.stdout.write(`GLB: ${file}\nBones in skin: ${names.length}\nFinger chains: ${audit.missingFingerSegments.length === 0 ? 'PASS' : 'FAIL'}\nToe articulation: ${audit.missingToeSegments.length === 0 ? (audit.toeBaseOnly.length ? 'BASE + END PASS' : 'PASS') : audit.toeBaseOnly.length ? 'BASE-ONLY' : 'FAIL'}\nBody chain: ${audit.missingBody.length === 0 ? 'PASS' : 'FAIL'}\nSkin present: ${hasSkin ? 'YES' : 'NO'}\nInverse bind matrices: ${hasInverseBindMatrices ? 'YES' : 'NO'}\nJoint/weight attributes: ${hasJointWeights ? 'YES' : 'NO'}\nEmbedded animations: ${(gltf.animations ?? []).length}\n`);
   if (!audit.complete || !hasSkin || !hasInverseBindMatrices || !hasJointWeights) {
     process.stderr.write(`Missing requirements:\n- ${audit.missing.join('\n- ') || 'None'}\n`);
     process.exitCode = 1;
