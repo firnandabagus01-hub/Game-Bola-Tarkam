@@ -2,6 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { auditAnimationRigCompatibility, type CharacterRigMatch } from '../lib/characterAnimationRetarget';
+
+const LEGACY_RIGS = [
+  { name: 'Casual', path: '/models/casual_character.glb' },
+  { name: 'Beach', path: '/models/beach_character.glb' },
+  { name: 'Hoodie', path: '/models/hoodie_character.glb' },
+  { name: 'Punk', path: '/models/punk.glb' },
+] as const;
 
 const CANDIDATES = [
   { name: 'Male Child 01', path: '/models/youth/Male_Child_01.glb', kind: 'Kandidat anak' },
@@ -14,6 +22,7 @@ export function YouthCharacterPreview() {
   const [selected, setSelected] = useState(0);
   const [status, setStatus] = useState('Memuat model…');
   const [details, setDetails] = useState<{ height: number; meshes: number; materials: string[] } | null>(null);
+  const [animationAudit, setAnimationAudit] = useState<CharacterRigMatch[]>([]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -76,6 +85,7 @@ export function YouthCharacterPreview() {
     loader.setMeshoptDecoder(MeshoptDecoder);
     setStatus('Memuat ' + CANDIDATES[selected].name + '…');
     setDetails(null);
+    setAnimationAudit([]);
     loader.load(CANDIDATES[selected].path, (gltf) => {
       if (disposed) {
         gltf.scene.traverse((obj) => {
@@ -123,7 +133,38 @@ export function YouthCharacterPreview() {
         mats.forEach((mat) => materialNames.add(mat.name || '(material tanpa nama)'));
       });
       setDetails({ height: rawHeight, meshes: meshCount, materials: [...materialNames] });
-      setStatus('Model berhasil dimuat · putar dengan menggeser karakter');
+      const targetBoneNames: string[] = [];
+      model.traverse((obj) => {
+        const skinned = obj as THREE.SkinnedMesh;
+        if (skinned.isSkinnedMesh && skinned.skeleton) {
+          skinned.skeleton.bones.forEach((bone) => targetBoneNames.push(bone.name));
+        }
+      });
+      setStatus('Model berhasil dimuat · sedang membandingkan rig dengan empat karakter lama…');
+      const loadLegacy = (entry: typeof LEGACY_RIGS[number]) => new Promise<{ name: string; gltf: import('three/addons/loaders/GLTFLoader.js').GLTF }>((resolve, reject) => {
+        loader.load(entry.path, (legacy) => resolve({ name: entry.name, gltf: legacy }), undefined, reject);
+      });
+      Promise.allSettled(LEGACY_RIGS.map(loadLegacy)).then((results) => {
+        if (disposed) return;
+        const audits = results.flatMap((result) => {
+          if (result.status !== 'fulfilled') return [];
+          const sourceBoneNames: string[] = [];
+          result.value.gltf.scene.traverse((obj) => {
+            const skinned = obj as THREE.SkinnedMesh;
+            if (skinned.isSkinnedMesh && skinned.skeleton) {
+              skinned.skeleton.bones.forEach((bone) => sourceBoneNames.push(bone.name));
+            }
+          });
+          return [auditAnimationRigCompatibility(
+            result.value.name,
+            sourceBoneNames,
+            targetBoneNames,
+            result.value.gltf.animations.length,
+          )];
+        });
+        setAnimationAudit(audits);
+        setStatus('Preview siap · audit kecocokan nama tulang selesai; animasi belum dipindahkan ke model anak.');
+      });
     }, undefined, (error) => {
       if (!disposed) setStatus('Gagal memuat GLB: ' + (error instanceof Error ? error.message : 'periksa file /models/youth/'));
     });
@@ -209,8 +250,30 @@ export function YouthCharacterPreview() {
           <div><p className="text-[11px] text-[#A89F94]">Material sumber</p><p className="text-sm">{details.materials.join(', ')}</p></div>
         </section>
       )}
+      {animationAudit.length > 0 && (
+        <section className="space-y-3 rounded-lg border border-[#39332d] bg-[#191614] p-4">
+          <div>
+            <h2 className="font-semibold">Audit kecocokan rig animasi</h2>
+            <p className="text-xs text-[#A89F94]">Perbandingan nama tulang model lama dengan model terpilih. Ini hanya gerbang kompatibilitas awal, bukan bukti deformasi atau retarget berhasil.</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-xs">
+              <thead className="text-[#A89F94]"><tr><th className="py-2">Model lama</th><th>Tulang cocok</th><th>Tulang sumber</th><th>Klip animasi</th><th>Tulang target belum cocok</th></tr></thead>
+              <tbody>{animationAudit.map((audit) => (
+                <tr key={audit.sourceName} className="border-t border-[#39332d]">
+                  <td className="py-2 font-semibold">{audit.sourceName}</td>
+                  <td className="font-mono">{audit.matchedBones}/{audit.targetBones}</td>
+                  <td className="font-mono">{audit.sourceBones}</td>
+                  <td className="font-mono">{audit.sourceAnimations}</td>
+                  <td className="max-w-[240px] text-[#CFC8BE]">{audit.unmatchedTarget.slice(0, 8).join(', ') || '—'}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <p className="text-xs text-[#A89F94]">
-        Pemeriksaan ini hanya preview statis. Animasi, skin-weight, deformasi sendi, tangan kiper, dan FPS pertandingan masih harus diuji terpisah.
+        Audit nama tulang di atas belum memindahkan animasi. Setelah rig kompatibel dipetakan, deformasi sendi, skin-weight, tangan kiper, dan FPS pertandingan tetap wajib diuji.
       </p>
     </main>
   );
