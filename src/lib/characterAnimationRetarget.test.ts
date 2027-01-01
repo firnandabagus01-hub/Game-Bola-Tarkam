@@ -245,7 +245,7 @@ test('canonicalizes common Mixamo, CharacterArmature, Bip01, and Bip02 humanoid 
   assert.equal(canonicalHumanoidBone('Root'), '');
   assert.equal(canonicalHumanoidBone('Bip02 LEye'), '');
   assert.equal(canonicalHumanoidBone('Bip02 RMasseter'), '');
-  assert.equal(canonicalHumanoidBone('Bip02 L Finger01'), '');
+  assert.equal(canonicalHumanoidBone('Bip02 L Finger01'), 'leftthumb2');
 });
 
 test('reports compatible body joints without claiming a retarget has happened', () => {
