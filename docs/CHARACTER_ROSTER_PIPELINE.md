@@ -4,7 +4,7 @@ Status: asset intake and compatibility gate. No production model is replaced by 
 
 ## Product requirement
 
-Every club/team owns a separate roster of human-looking child/teen footballers. A player is an individual, not a shared mesh with a different shirt tint. Identity must remain unique across teams and across saved career data.
+Every club/team owns a separate roster of human-looking male child/teen footballers. The playable roster is boys only; do not include female character assets. A player is an individual, not a shared mesh with a different shirt tint. Identity must remain unique across teams and across saved career data.
 
 A valid player needs a visibly human head/face, hair, ears, neck, torso, hands, legs and feet; balanced child/teen proportions (not adult bodies scaled down, not extremely thin or obese); a distinct silhouette and appearance; a skinned humanoid rig; and tested football locomotion/actions.
 
@@ -22,7 +22,7 @@ Do not use the "Casual People: Kids — 100" pack: the current itch.io listing r
 
 Use Poly Molly's free character library as the first compatibility pool because its individual pages document GLB/FBX, a 25-bone Mixamo-named humanoid rig, built-in Idle/Walk/Run and additional locomotion clips, and a free commercial-use license. This is a stylized low-poly fallback pool, not yet the final realism target. It has no finger bones, so it does not satisfy a full-finger rig requirement; inspect hands and avoid finger-specific animation until a better rig passes.
 
-Initial distinct candidates to download and test (all individual pages specify the Poly Molly Free License):
+Initial male-only candidates to download and test (all individual pages specify the Poly Molly Free License):
 - Athlete (teen): https://polymolly.dev/characters/athlete
 - Teen learner: https://polymolly.dev/characters/teen-learner
 - Schoolboy: https://polymolly.dev/characters/schoolboy
@@ -35,7 +35,7 @@ Initial distinct candidates to download and test (all individual pages specify t
 - Arcade kid: https://polymolly.dev/characters/arcade-kid
 - Colony kid: https://polymolly.dev/characters/colony-kid
 
-Do not assume these 11 candidates are enough to create a large roster: they are a first intake set. Some share the same base body style and need a visual-distinctness review. If faces/silhouettes are too similar, reject duplicates and add more independently modelled free characters or author distinct human heads/bodies on a shared validated rig.
+The male-only catalogue currently has nine candidates. Do not assume these nine are enough to create a large roster: they are a first intake set. Some share the same base body style and need a visual-distinctness review. If faces/silhouettes are too similar, reject duplicates and add more independently modelled free characters or author distinct human heads/bodies on a shared validated rig.
 
 ## Roster architecture
 
