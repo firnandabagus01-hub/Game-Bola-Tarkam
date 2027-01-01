@@ -1,5 +1,5 @@
 /**
- * Free youth/teen character intake catalogue.
+ * Free male youth/teen character intake catalogue.
  *
  * IMPORTANT:
  * - These are candidate source records, NOT local production assets yet.
@@ -16,7 +16,7 @@ export interface YouthCharacterAsset {
   sourceUrl: string;
   licenseUrl: string;
   license: 'Poly Molly Free License';
-  bodyPresentation: 'teen-boy' | 'teen-girl' | 'child-boy' | 'child-girl';
+  bodyPresentation: 'teen-boy' | 'child-boy';
   defaultTriangles: number;
   humanoidBones: 25;
   fingerBones: false;
@@ -58,19 +58,6 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     status: 'candidate',
   },
   {
-    id: 'pm-teen-learner-girl',
-    displayName: 'Teen learner (girl)',
-    sourceUrl: 'https://polymolly.dev/characters/teen-learner-f',
-    licenseUrl: 'https://polymolly.dev/license',
-    license: 'Poly Molly Free License',
-    bodyPresentation: 'teen-girl',
-    defaultTriangles: 3048,
-    humanoidBones: 25,
-    fingerBones: false,
-    includedAnimations: 34,
-    status: 'candidate',
-  },
-  {
     id: 'pm-schoolboy',
     displayName: 'Schoolboy',
     sourceUrl: 'https://polymolly.dev/characters/schoolboy',
@@ -81,19 +68,6 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     humanoidBones: 25,
     fingerBones: false,
     includedAnimations: 30,
-    status: 'candidate',
-  },
-  {
-    id: 'pm-schoolgirl',
-    displayName: 'Schoolgirl',
-    sourceUrl: 'https://polymolly.dev/characters/schoolgirl',
-    licenseUrl: 'https://polymolly.dev/license',
-    license: 'Poly Molly Free License',
-    bodyPresentation: 'child-girl',
-    defaultTriangles: 3556,
-    humanoidBones: 25,
-    fingerBones: false,
-    includedAnimations: 19,
     status: 'candidate',
   },
   {
@@ -110,19 +84,6 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     status: 'candidate',
   },
   {
-    id: 'pm-high-school-girl',
-    displayName: 'High-school student (girl)',
-    sourceUrl: 'https://polymolly.dev/characters/student-jp-f',
-    licenseUrl: 'https://polymolly.dev/license',
-    license: 'Poly Molly Free License',
-    bodyPresentation: 'teen-girl',
-    defaultTriangles: 3508,
-    humanoidBones: 25,
-    fingerBones: false,
-    includedAnimations: 20,
-    status: 'candidate',
-  },
-  {
     id: 'pm-y2k-teen-boy',
     displayName: 'Y2K teen',
     sourceUrl: 'https://polymolly.dev/characters/y2k-teen',
@@ -130,19 +91,6 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     license: 'Poly Molly Free License',
     bodyPresentation: 'teen-boy',
     defaultTriangles: 3212,
-    humanoidBones: 25,
-    fingerBones: false,
-    includedAnimations: 34,
-    status: 'candidate',
-  },
-  {
-    id: 'pm-y2k-teen-girl',
-    displayName: 'Y2K teen (girl)',
-    sourceUrl: 'https://polymolly.dev/characters/y2k-teen-f',
-    licenseUrl: 'https://polymolly.dev/license',
-    license: 'Poly Molly Free License',
-    bodyPresentation: 'teen-girl',
-    defaultTriangles: 2640,
     humanoidBones: 25,
     fingerBones: false,
     includedAnimations: 34,
