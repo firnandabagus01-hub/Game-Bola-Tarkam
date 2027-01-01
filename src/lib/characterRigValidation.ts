@@ -1,5 +1,6 @@
 export interface RigBoneAudit {
   present: string[];
+  missingBody: string[];
   missing: string[];
   missingFingerSegments: string[];
   missingToeSegments: string[];
@@ -15,10 +16,10 @@ function findBone(names: Set<string>, patterns: RegExp[]): boolean {
 export function auditHumanoidBoneNames(rawNames: readonly string[]): RigBoneAudit {
   const names = new Set(rawNames.map(normalize));
   const present: string[] = [];
-  const missing: string[] = [];
+  const missingBody: string[] = [];
   const requireBone = (label: string, patterns: RegExp[]) => {
     if (findBone(names, patterns)) present.push(label);
-    else missing.push(label);
+    else missingBody.push(label);
   };
 
   requireBone('hips/pelvis', [/hips$/, /pelvis$/]);
@@ -56,9 +57,9 @@ export function auditHumanoidBoneNames(rawNames: readonly string[]): RigBoneAudi
   }
 
   const allMissing = [
-    ...missing,
+    ...missingBody,
     ...missingFingerSegments.map((value) => `finger: ${value}`),
     ...missingToeSegments.map((value) => `toe: ${value}`),
   ];
-  return { present, missing: allMissing, missingFingerSegments, missingToeSegments, complete: allMissing.length === 0 };
+  return { present, missingBody, missing: allMissing, missingFingerSegments, missingToeSegments, complete: allMissing.length === 0 };
 }
