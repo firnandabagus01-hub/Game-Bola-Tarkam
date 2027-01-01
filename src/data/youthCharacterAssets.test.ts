@@ -8,16 +8,21 @@ import {
 } from './youthCharacterAssets';
 
 test('catalog contains only distinct male child candidates', () => {
-  assert.equal(YOUTH_CHARACTER_ASSETS.length, 2);
-  assert.equal(new Set(YOUTH_CHARACTER_ASSETS.map((asset) => asset.id)).size, 2);
-  assert.ok(YOUTH_CHARACTER_ASSETS.every((asset) => asset.bodyPresentation === 'child-boy'));
+  assert.equal(YOUTH_CHARACTER_ASSETS.length, 3);
+  assert.equal(new Set(YOUTH_CHARACTER_ASSETS.map((asset) => asset.id)).size, 3);
+  assert.equal(YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'child-boy').length, 2);
+  assert.equal(YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'teen-boy').length, 1);
 });
 
-test('unverified 80-bone models are not accepted as complete rigs', () => {
+test('imported 80-bone models record verified fingers but incomplete toe articulation', () => {
   for (const asset of YOUTH_CHARACTER_ASSETS) {
     assert.equal(asset.boneCount, 80);
+    assert.equal(asset.status, 'imported');
     assert.equal(asset.rigCompleteness, 'unverified');
-    assert.equal(asset.fingerBones, 'unverified');
+    assert.equal(asset.fingerBones, 'complete');
+    assert.equal(asset.toeBones, 'base-only');
+    assert.equal(asset.includedAnimations, 0);
+    assert.ok(asset.localGlb);
     assert.ok(validateUniqueTeamCharacterAssignments([
       { teamId: 'kampung-a', playerId: 'a-01', assetId: asset.id },
     ]).some((error) => error.includes('complete head-to-toe rig QA')));
