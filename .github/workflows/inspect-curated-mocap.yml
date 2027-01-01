@@ -1,6 +1,10 @@
 name: Inspect Curated Mocap Intake
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/inspect-curated-mocap.yml'
+      - 'assets/mocap/intake/**'
   workflow_dispatch:
 
 permissions:
