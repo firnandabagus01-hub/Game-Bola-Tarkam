@@ -31,6 +31,13 @@ Current male child leads:
 
 Important: the source pages publish only the total of 80 bones, not the detailed hierarchy proving finger, toe and face coverage. Therefore both are **unverified candidates**, not accepted rigs. The actual GLB skeleton must be inspected before either can pass. No claim is made that their 80 bones include complete fingers or toes.
 
+
+Additional source-screening results:
+- [Grab3D Teenager](https://grab3d.com/models/characters/teen-character/) is a male teen and CC0, but its published rigged versions are approximately 375k–751k triangles. That is unsuitable for the target mobile roster without substantial retopology/LOD work, and its page does not establish the required finger/toe hierarchy. It is not an accepted candidate.
+- [Innerscene Leo child](https://www.innerscene.com/tools/library/3d-parts/leo-3d-person-child-standing-88a69d44) is a CC0 boy model, but it is a static mesh with no armature or animation. It cannot pass the player-rig gate as supplied.
+- The available [Innerscene 163-bone male base](https://www.innerscene.com/tools/library/3d-parts/male-base-mesh-3d-person-rigged-a-pose-380e6d89) and [Vinish 65-bone bodies](https://vinish.dev/free-3d-models/base-bodies) document useful finger/toe or finger coverage, but are adult-height references rather than child/teen player bodies.
+- Screening conclusion: the two CodeLove child GLBs remain the only currently shortlisted low-poly male-child leads, but neither is approved until its actual GLB is inspected. No source found in this screening establishes a ready-to-ship roster of 20 distinct youth players with the required complete rig.
+
 A useful rig/animation reference is [Vinish 65-bone humanoid library](https://vinish.dev/free-3d-models/base-bodies) and its [143-clip animation library](https://vinish.dev/free-3d-models/animation-library). Its documentation explicitly lists three articulated joints plus end bones for each finger and compatible locomotion clips. However, the listed base male bodies are adult-height (1.66–1.93 m), so they are a skeleton/animation reference only, not approved child/teen player bodies. CC BY 4.0 credit is required.\n\nA second technical reference is [Innerscene male base mesh](https://www.innerscene.com/tools/library/3d-parts/male-base-mesh-3d-person-rigged-a-pose-380e6d89): CC0, 163 bones, with fingers, toes and face explicitly listed. It is an adult male, about 109k triangles, so it is **not** a production youth character and is too heavy to adopt unchanged for mobile. It is useful as a detailed rig-coverage reference only.
 
 ## Automated acceptance gate
