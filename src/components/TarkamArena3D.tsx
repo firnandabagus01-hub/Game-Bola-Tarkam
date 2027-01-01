@@ -127,6 +127,8 @@ import { canPerformBicycleKick } from '../lib/skillRules';
 import { tarkamCommentator, type CommentaryEvent } from '../lib/tarkamCommentator';
 import {
   buildRiggedPlayerModel,
+  buildRiggedSpectatorModel,
+  setRiggedSpectatorCheering,
   getLoadedRiggedGltfs,
   playRiggedAnim,
   preloadRiggedCharacters,
@@ -4250,6 +4252,20 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       if (needRiggedSwap && riggedGltfs) {
         needRiggedSwap = false;
         rebuildSquads(spawnedFormat, spawnedTeamPreset, true);
+
+        // Replace the temporary procedural crowd with the four original rigged
+        // characters. The youth GLBs remain reserved for the active roster pipeline.
+        spectators.forEach((sp, index) => {
+          const previous = sp.mesh;
+          const position = previous.position.clone();
+          const rotation = previous.rotation.clone();
+          scene.remove(previous);
+          const crowdModel = buildRiggedSpectatorModel(riggedGltfs!, index % riggedGltfs!.length);
+          crowdModel.position.copy(position);
+          crowdModel.rotation.copy(rotation);
+          scene.add(crowdModel);
+          sp.mesh = crowdModel;
+        });
       }
 
       // Handle live squad rebuild when toggling format/team in Menu
@@ -4315,6 +4331,11 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
       for (const sp of spectators) {
         const wave = Math.sin(breezeTime * (cheerSpeed * 0.6) + sp.phase);
         sp.mesh.position.y = sp.baseY + Math.abs(wave) * cheerAmp;
+        const spectatorMixer = sp.mesh.userData.spectatorMixer as THREE.AnimationMixer | undefined;
+        if (spectatorMixer) {
+          setRiggedSpectatorCheering(sp.mesh, curPhase === 'GOAL');
+          spectatorMixer.update(dt);
+        }
         const armL = sp.mesh.userData.armL as THREE.Object3D | undefined;
         const armR = sp.mesh.userData.armR as THREE.Object3D | undefined;
         const hasFlag = Boolean(sp.mesh.userData.hasFlag);
