@@ -30,6 +30,7 @@ export function YouthCharacterPreview() {
     scene.background = new THREE.Color('#b7c1bd');
     const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 100);
     camera.position.set(0, 1.05, 5.4);
+    camera.lookAt(0, 1.05, 0);
     const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
