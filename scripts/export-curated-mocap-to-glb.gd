@@ -106,20 +106,12 @@ func _export_one(source_path: String) -> Dictionary:
 		await process_frame
 		return {"source": relative, "ok": false, "error": "No non-RESET animation clips found"}
 
-	# GLTF export serializes AnimationPlayers owned by the exported scene.
-	# Normalize imported FBX/GLB players to direct scene-root children and
-	# make their animation root explicit before handing the scene to GLTFDocument.
+	# Preserve each imported AnimationPlayer's original parent. Godot 4.4's
+	# GLTF exporter resolves animation track paths relative to player.get_parent(),
+	# so reparenting players changes the path base and silently drops every track.
+	# Scene ownership is enough for the exporter to include these nodes.
 	var normalized_players := 0
 	for player in players:
-		var animation_root: Node = player.get_node_or_null(player.root_node)
-		if animation_root == null:
-			animation_root = instance
-		var normalized_root_path := instance.get_path_to(animation_root)
-		if player.get_parent() != instance:
-			var old_parent := player.get_parent()
-			old_parent.remove_child(player)
-			instance.add_child(player)
-		player.root_node = normalized_root_path
 		player.owner = instance
 		normalized_players += 1
 	_set_owner_recursive(instance, instance)
