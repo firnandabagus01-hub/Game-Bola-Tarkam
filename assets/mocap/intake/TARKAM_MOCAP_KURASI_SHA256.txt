@@ -1,0 +1,17 @@
+7b1e6faa578893dc0c1617c6e89b99a4f037a5bee1bad100ab71e3af63aae7d3  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Cosindra_goalkeeper_dive_take5.fbx
+da49dd37276905473a960ad2a483aa1c1c103e6165c370b2693b210e3f3d02bf  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Cosindra_soccer_dribble_take3_Loop.fbx
+90b457aaee97a480f93be9c82ae04bec376cbd1a07bb05e111938b910a1ec4d5  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Cosindra_soccer_header_take5.fbx
+98f7a2c9235a24a1841c663b724cc92baa3c22851e90fe33ba7a57ee97dba27c  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Cosindra_soccer_kick_take5.fbx
+3f29a9b9a516b083d8f42d27b05496f5d0b6903ee6a342354376be34820b4ef5  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Cosindra_soccer_kick_take5.glb
+ba8c742f5ec3c40a4bde92b7ff1d4a8baa282c1aed5129b1a6c4e0aaa07abeea  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_01_mixamo.fbx
+b73fe8d6dbd46f6e90aae28b26fc4e90ef8f9b5668f375187fb0b4efd494b059  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_02_mixamo.fbx
+072492522462bbc31c593ff6d6283002fca31d8c68e357089cd08dc68ea14db4  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_03_mixamo.fbx
+19337e248fdd9acd20a52d864967796bf16b0c23ee7215397b547ba073a447e7  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_04_Smooth_mixamo.fbx
+fd6405046df282de07e869fc3a1197fc8c4aac8fe32db311d4cb462c1a52fc16  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/IdlesMocapPack_noFACE/Rise_05_Smooth2_mixamo.fbx
+390f2b88c35ba1169402ec142ab6c13bdfbf5075d44f9540fb2da5594c558a16  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/Sports/Soccer_Passing_mixamo.fbx
+d9c58808d28367dcbebe935171bc4cd45bc541a9ba8fd8bb888b76900b4a5ff1  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio (Mocap)/Sports/Soccer_PenaltyKick_mixamo.fbx
+db6fd7ea558f2722c83e7fdf6cb2376ce1719312a7b0ccea37b3ac119b3a2854  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio Legacy Mocap (older)/Misc/Celebration_HUMANIK_TF1.fbx
+8786b6a877c6404f967b93ba101502f8432ac36e11e94e5a1f847bf01f697822  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio Legacy Mocap (older)/Movement/Dive_HUMANIK_TF1.fbx
+735dc8a356d3a79520b20bb57050fe3b2f79ac73057579960fbafa8c030e17b1  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio Legacy Mocap (older)/Movement/Emote_Celebrate_HUMANIK_769.fbx
+76e944fea4bdd9b2da5f73cae64fe57ab18bcaec681c2db403243d46d3035fcb  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio Legacy Mocap (older)/Movement/Falling_HUMANIK_769.fbx
+bec8517dab48db23eca9a02a3709f2ed5a891241c47e84334de50f2cd662d378  /data/data/com.termux/files/home/storage/shared/TARKAM_MOCAP_KURASI/Rokoko Studio Legacy Mocap (older)/Movement/Falling_HUMANIK_TF1.fbx
