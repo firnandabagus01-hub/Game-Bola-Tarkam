@@ -7,52 +7,49 @@ import {
   type YouthCharacterAsset,
 } from './youthCharacterAssets';
 
-test('catalog keeps separately named candidate identities', () => {
-  assert.ok(YOUTH_CHARACTER_ASSETS.length >= 10);
-  assert.equal(new Set(YOUTH_CHARACTER_ASSETS.map((asset) => asset.id)).size, YOUTH_CHARACTER_ASSETS.length);
-  assert.ok(YOUTH_CHARACTER_ASSETS.every((asset) => asset.status === 'candidate'));
+test('catalog contains only distinct male child candidates', () => {
+  assert.equal(YOUTH_CHARACTER_ASSETS.length, 2);
+  assert.equal(new Set(YOUTH_CHARACTER_ASSETS.map((asset) => asset.id)).size, 2);
+  assert.ok(YOUTH_CHARACTER_ASSETS.every((asset) => asset.bodyPresentation === 'child-boy'));
 });
 
-test('unimported candidates cannot be assigned as production players', () => {
-  const errors = validateUniqueTeamCharacterAssignments([
-    { teamId: 'kampung-a', playerId: 'a-01', assetId: 'pm-athlete-teen-boy' },
-  ]);
-  assert.ok(errors.some((error) => error.includes('not approved/imported')));
+test('unverified 80-bone models are not accepted as complete rigs', () => {
+  for (const asset of YOUTH_CHARACTER_ASSETS) {
+    assert.equal(asset.boneCount, 80);
+    assert.equal(asset.rigCompleteness, 'unverified');
+    assert.equal(asset.fingerBones, 'unverified');
+    assert.ok(validateUniqueTeamCharacterAssignments([
+      { teamId: 'kampung-a', playerId: 'a-01', assetId: asset.id },
+    ]).some((error) => error.includes('complete head-to-toe rig QA')));
+  }
 });
 
-test('one visible mesh cannot be reused by opposing teams', () => {
+test('a complete rig can be assigned once but not reused by another team', () => {
   const approved: YouthCharacterAsset = {
     ...YOUTH_CHARACTER_ASSETS[0],
     status: 'approved',
-    localGlb: '/models/youth-candidates/athlete.glb',
+    localGlb: '/models/youth-candidates/male-child-01.glb',
+    rigCompleteness: 'complete',
+    fingerBones: 'complete',
+    toeBones: 'complete',
+    faceBones: 'complete',
   };
   const assignments = [
     { teamId: 'kampung-a', playerId: 'a-01', assetId: approved.id },
     { teamId: 'kampung-b', playerId: 'b-01', assetId: approved.id },
   ];
-  const errors = validateUniqueTeamCharacterAssignments(assignments, [approved]);
-  assert.ok(errors.some((error) => error.includes('Visible character mesh reused')));
+  assert.ok(validateUniqueTeamCharacterAssignments(assignments, [approved])
+    .some((error) => error.includes('Visible character mesh reused')));
+  assert.deepEqual(validateUniqueTeamCharacterAssignments([
+    { teamId: 'kampung-a', playerId: 'a-01', assetId: approved.id },
+  ], [approved]), []);
 });
 
-test('a distinct approved mesh can be assigned once', () => {
-  const approved: YouthCharacterAsset = {
-    ...YOUTH_CHARACTER_ASSETS[0],
-    status: 'approved',
-    localGlb: '/models/youth-candidates/athlete.glb',
-  };
-  assert.deepEqual(
-    validateUniqueTeamCharacterAssignments([
-      { teamId: 'kampung-a', playerId: 'a-01', assetId: approved.id },
-    ], [approved]),
-    [],
-  );
-});
-
-test('a team roster is not ready while its assets are only candidates', () => {
-  const assignments = YOUTH_CHARACTER_ASSETS.slice(0, 10).map((asset, index) => ({
+test('roster cannot become ready while the candidate rigs are unverified', () => {
+  const assignments = YOUTH_CHARACTER_ASSETS.map((asset, index) => ({
     teamId: 'kampung-a',
     playerId: `a-${index + 1}`,
     assetId: asset.id,
   }));
-  assert.equal(isTeamRosterReady('kampung-a', assignments), false);
+  assert.equal(isTeamRosterReady('kampung-a', assignments, 2), false);
 });
