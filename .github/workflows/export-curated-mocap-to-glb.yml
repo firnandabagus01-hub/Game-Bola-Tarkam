@@ -145,7 +145,7 @@ jobs:
           mkdir -p public/models/mocap/curated
           cp inspection/output/curated/*.glb public/models/mocap/curated/
           cp inspection/output/curated/mocap_conversion_manifest.json public/models/mocap/curated/
-          if git diff --quiet -- public/models/mocap/curated; then
+          if [[ -z "$(git status --porcelain -- public/models/mocap/curated)" ]]; then
             echo "No generated mocap assets differ from main."
             exit 0
           fi
