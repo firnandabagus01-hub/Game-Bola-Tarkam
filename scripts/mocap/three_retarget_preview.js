@@ -229,6 +229,16 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   // Capturing after play() can record an already-evaluated first frame and
   // makes the motion probe report false movement at t=0.
   const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
+  // FBXLoader exposes a constant -90-degree X conversion on the source
+  // root track. The target GLB already has its own mesh/root basis conversion,
+  // and gameplay keeps Root in the target bind pose. If this source-only
+  // conversion is included in every descendant's world delta, the whole
+  // retargeted character is rotated before any limb motion is applied.
+  // Remove the animated source-root delta from descendant world transforms;
+  // root translation/rotation remains intentionally in-place and is not
+  // transferred to the target gameplay root.
+  const sourceRootItem = mapped.find(item => item.targetName === 'Root');
+  if (!sourceRootItem) throw new Error('Mapped source root is required for basis normalization');
   const sourceMixer = new THREE.AnimationMixer(sourceScene);
   const sourceAction = sourceMixer.clipAction(sourceClip);
   sourceAction.play();
@@ -310,7 +320,13 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
 
     for (const item of mapped) {
       const sourceCurrentWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
-      const sourceWorldDelta = sourceCurrentWorld
+      const sourceRootCurrentWorld = sourceRootItem.sourceBone
+        .getWorldQuaternion(new THREE.Quaternion()).normalize();
+      const sourceRootDelta = sourceRootCurrentWorld
+        .multiply(sourceRootItem.sourceRestWorld.clone().invert()).normalize();
+      const sourceRootCorrection = sourceRootDelta.clone().invert();
+      const basisNormalizedSourceWorld = sourceRootCorrection.multiply(sourceCurrentWorld).normalize();
+      const sourceWorldDelta = basisNormalizedSourceWorld
         .multiply(item.sourceRestWorld.clone().invert()).normalize();
       const targetWorldDelta = item.worldBasis.clone()
         .multiply(sourceWorldDelta)
@@ -457,7 +473,7 @@ async function main() {
         selectedSourceSkinnedMesh: retargetResult.selectedSkinnedMesh,
         sourceSkeletonCandidateCount: retargetResult.sourceSkeletonCandidateCount,
         duplicateSourceBoneNames: retargetResult.duplicateSourceBoneNames,
-        retargetMethod: 'experimental world-space rest-basis delta transfer; in-place (no root translation)',
+        retargetMethod: 'world-space rest-basis delta transfer with source-root basis normalization; in-place (no root translation)',
         retargetFps: retargetResult.fps,
         sourceMotionProbe: retargetResult.sourceMotionProbe,
         sourceTrackBindingProbe: retargetResult.sourceTrackBindingProbe,
