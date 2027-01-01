@@ -35,3 +35,28 @@ test('body-chain report is independent from finger and toe failures', () => {
   assert.deepEqual(result.missingBody, []);
   assert.equal(result.missing.length, 2);
 });
+
+test('Bip02 child skeleton recognizes all five connected finger chains and toe-base-only feet', () => {
+  const names = [
+    'Bip02 Pelvis', 'Bip02 Spine', 'Bip02 Spine2', 'Bip02 Neck', 'Bip02 Head',
+    ...['L', 'R'].flatMap((side) => [
+      'Bip02 ' + side + ' Clavicle',
+      'Bip02 ' + side + ' UpperArm',
+      'Bip02 ' + side + ' Forearm',
+      'Bip02 ' + side + ' Hand',
+      'Bip02 ' + side + ' Thigh',
+      'Bip02 ' + side + ' Calf',
+      'Bip02 ' + side + ' Foot',
+      ...[0, 1, 2, 3, 4].flatMap((finger) => finger === 0
+        ? ['Bip02 ' + side + ' Finger0', 'Bip02 ' + side + ' Finger01', 'Bip02 ' + side + ' Finger02']
+        : ['Bip02 ' + side + ' Finger' + finger, 'Bip02 ' + side + ' Finger' + finger + '1', 'Bip02 ' + side + ' Finger' + finger + '2']),
+      'Bip02 ' + side + ' Toe0',
+    ]),
+  ];
+  const result = auditHumanoidBoneNames(names);
+  assert.deepEqual(result.missingBody, []);
+  assert.deepEqual(result.missingFingerSegments, []);
+  assert.deepEqual(result.toeBaseOnly.sort(), ['left', 'right']);
+  assert.deepEqual(result.missingToeSegments.sort(), ['left toe end', 'right toe end']);
+  assert.equal(result.complete, false);
+});
