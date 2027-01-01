@@ -32,13 +32,20 @@ try {
   const names = [...jointIndices].map((index) => gltf.nodes?.[index]?.name ?? '');
   const audit = auditHumanoidBoneNames(names);
   const hasSkin = (gltf.skins ?? []).length > 0;
-  const hasInverseBindMatrices = (gltf.skins ?? []).every((skin: any) => Number.isInteger(skin.inverseBindMatrices));
+  const hasInverseBindMatrices = (gltf.skins ?? []).every((skin: any) => {
+    // glTF permits omission when inverse bind matrices are identity matrices.
+    if (skin.inverseBindMatrices === undefined) return true;
+    const accessor = gltf.accessors?.[skin.inverseBindMatrices];
+    return Number.isInteger(skin.inverseBindMatrices)
+      && accessor?.type === 'MAT4'
+      && accessor?.count === (skin.joints ?? []).length;
+  });
   const weightedPrimitives = (gltf.meshes ?? []).flatMap((mesh: any) => mesh.primitives ?? []);
   const hasJointWeights = weightedPrimitives.length > 0 && weightedPrimitives.every((primitive: any) =>
     primitive.attributes?.JOINTS_0 !== undefined && primitive.attributes?.WEIGHTS_0 !== undefined
   );
 
-  process.stdout.write(`GLB: ${file}\nBones in skin: ${names.length}\nFinger chains: ${audit.missingFingerSegments.length === 0 ? 'PASS' : 'FAIL'}\nToe articulation: ${audit.missingToeSegments.length === 0 ? 'PASS' : 'FAIL'}\nBody chain: ${audit.missing.length === 0 ? 'PASS' : 'FAIL'}\nSkin present: ${hasSkin ? 'YES' : 'NO'}\nInverse bind matrices: ${hasInverseBindMatrices ? 'YES' : 'NO'}\nJoint/weight attributes: ${hasJointWeights ? 'YES' : 'NO'}\n`);
+  process.stdout.write(`GLB: ${file}\nBones in skin: ${names.length}\nFinger chains: ${audit.missingFingerSegments.length === 0 ? 'PASS' : 'FAIL'}\nToe articulation: ${audit.missingToeSegments.length === 0 ? 'PASS' : 'FAIL'}\nBody chain: ${audit.missingBody.length === 0 ? 'PASS' : 'FAIL'}\nSkin present: ${hasSkin ? 'YES' : 'NO'}\nInverse bind matrices: ${hasInverseBindMatrices ? 'YES' : 'NO'}\nJoint/weight attributes: ${hasJointWeights ? 'YES' : 'NO'}\n`);
   if (!audit.complete || !hasSkin || !hasInverseBindMatrices || !hasJointWeights) {
     process.stderr.write(`Missing requirements:\n- ${audit.missing.join('\n- ') || 'None'}\n`);
     process.exitCode = 1;
