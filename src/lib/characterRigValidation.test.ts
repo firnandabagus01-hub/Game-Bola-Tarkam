@@ -27,3 +27,11 @@ test('missing one finger segment or toe articulation blocks the rig', () => {
   assert.ok(result.missingFingerSegments.includes('left pinky segment 3'));
   assert.ok(result.missingToeSegments.includes('right toe end'));
 });
+
+test('body-chain report is independent from finger and toe failures', () => {
+  const incomplete = completeNames.filter((name) =>
+    name !== 'mixamorigLeftHandPinky3' && name !== 'mixamorigRightToe_End');
+  const result = auditHumanoidBoneNames(incomplete);
+  assert.deepEqual(result.missingBody, []);
+  assert.equal(result.missing.length, 2);
+});
