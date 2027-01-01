@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
 import { getKeeperSaveAnimationCandidates, isKeeperSaveIdleFallback } from './goalkeeperMotion';
@@ -95,6 +96,7 @@ export function getLoadedRiggedGltfs(): GLTF[] | null {
 export function preloadRiggedCharacters(): Promise<GLTF[]> {
   if (cachedPromise) return cachedPromise;
   const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
   cachedPromise = Promise.all(
     MODEL_PATHS.map(
       (url) =>
@@ -365,6 +367,61 @@ export function buildRiggedPlayerModel(
       starMat.dispose();
     },
   };
+}
+
+/** Build a lightweight crowd instance from the legacy rigged characters.
+ * These four legacy GLBs are retained for spectators while youth rigs are prepared
+ * for the active roster; source materials and geometry remain shared.
+ */
+export function buildRiggedSpectatorModel(gltfs: GLTF[], variantIndex: number): THREE.Group {
+  const gltf = gltfs[variantIndex % gltfs.length];
+  const root = new THREE.Group();
+  const cloned = SkeletonUtils.clone(gltf.scene);
+  cloned.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = true;
+    }
+  });
+  cloned.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(cloned);
+  const height = bounds.max.y - bounds.min.y;
+  const scale = Number.isFinite(height) && height > 0.2 ? 1.58 / height : 1;
+  const wrap = new THREE.Group();
+  wrap.add(cloned);
+  wrap.scale.setScalar(scale);
+  wrap.position.y = -bounds.min.y * scale;
+  root.add(wrap);
+
+  const mixer = new THREE.AnimationMixer(cloned);
+  const idleClip = findClip(gltf.animations, ['CharacterArmature|Idle', 'Idle_Neutral', 'Idle', 'Breathing']);
+  const cheerClip = findClip(gltf.animations, ['CharacterArmature|Wave', 'CharacterArmature|Cheer', 'Wave', 'Cheer', 'Celebrate']);
+  const idle = idleClip ? mixer.clipAction(idleClip) : null;
+  const cheer = cheerClip ? mixer.clipAction(cheerClip) : null;
+  if (idle) idle.setLoop(THREE.LoopRepeat, Infinity).play();
+  else if (cheer) cheer.setLoop(THREE.LoopRepeat, Infinity).play();
+  root.userData.spectatorMixer = mixer;
+  root.userData.spectatorIdle = idle;
+  root.userData.spectatorCheer = cheer;
+  root.userData.spectatorCheering = false;
+  return root;
+}
+
+export function setRiggedSpectatorCheering(root: THREE.Group, cheering: boolean): void {
+  if (root.userData.spectatorCheering === cheering) return;
+  root.userData.spectatorCheering = cheering;
+  const idle = root.userData.spectatorIdle as THREE.AnimationAction | null;
+  const cheer = root.userData.spectatorCheer as THREE.AnimationAction | null;
+  if (!cheer) return;
+  if (cheering) {
+    cheer.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.18).play();
+    idle?.fadeOut(0.18);
+  } else {
+    cheer.fadeOut(0.22);
+    if (idle) idle.reset().fadeIn(0.22).play();
+  }
 }
 
 export function playRiggedAnim(

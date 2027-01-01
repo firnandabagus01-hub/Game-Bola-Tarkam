@@ -13,13 +13,15 @@ import { PhaseAView } from './components/PhaseAView';
 import { PhaseBView } from './components/PhaseBView';
 import { RoadmapView } from './components/RoadmapView';
 import { WorkDraftView } from './components/WorkDraftView';
+import { YouthCharacterPreview } from './components/YouthCharacterPreview';
 
-type TabKey = 'modes' | 'arena' | 'draft' | 'faseA' | 'faseB' | 'roadmap';
+type TabKey = 'modes' | 'arena' | 'draft' | 'characters' | 'faseA' | 'faseB' | 'roadmap';
 
 const NAV_ITEMS: { key: TabKey; label: string }[] = [
   { key: 'modes', label: 'Mode Game' },
   { key: 'arena', label: 'Arena 3D' },
   { key: 'draft', label: 'Draft Kerja' },
+  { key: 'characters', label: 'QA Karakter' },
   { key: 'faseA', label: 'Fase A' },
   { key: 'faseB', label: 'Fase B' },
   { key: 'roadmap', label: 'Peta A–F' },
@@ -130,6 +132,8 @@ export default function App() {
         )}
 
         {activeTab === 'draft' && <WorkDraftView onOpenArena={() => setActiveTab('arena')} />}
+
+        {activeTab === 'characters' && <YouthCharacterPreview />}
 
         {activeTab === 'faseA' && <PhaseAView onOpenScript={handleOpenScript} />}
 
