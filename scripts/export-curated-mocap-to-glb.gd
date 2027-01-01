@@ -26,6 +26,11 @@ func _list_sources(path: String) -> Array[String]:
 	dir.list_dir_end()
 	return files
 
+func _set_owner_recursive(node: Node, scene_root: Node) -> void:
+	for child in node.get_children():
+		child.owner = scene_root
+		_set_owner_recursive(child, scene_root)
+
 func _run() -> void:
 	var output_absolute := ProjectSettings.globalize_path(OUTPUT_ROOT)
 	DirAccess.make_dir_recursive_absolute(output_absolute)
@@ -66,8 +71,11 @@ func _run() -> void:
 
 func _export_one(source_path: String) -> Dictionary:
 	var relative := source_path.trim_prefix(SOURCE_ROOT + "/")
-	var stem := source_path.get_file().get_basename()
-	var output_path := OUTPUT_ROOT.path_join(stem + ".glb")
+	var source_extension := source_path.get_extension().to_lower()
+	# Keep source extension in the output name so FBX and GLB files with the
+	# same basename cannot overwrite one another.
+	var safe_name := relative.replace("/", "__").replace(" ", "_")
+	var output_path := OUTPUT_ROOT.path_join(safe_name + ".glb")
 	var resource = load(source_path)
 	if resource == null or not resource is PackedScene:
 		return {"source": relative, "ok": false, "error": "Source did not load as PackedScene"}
@@ -98,6 +106,24 @@ func _export_one(source_path: String) -> Dictionary:
 		await process_frame
 		return {"source": relative, "ok": false, "error": "No non-RESET animation clips found"}
 
+	# GLTF export serializes AnimationPlayers owned by the exported scene.
+	# Normalize imported FBX/GLB players to direct scene-root children and
+	# make their animation root explicit before handing the scene to GLTFDocument.
+	var normalized_players := 0
+	for player in players:
+		var animation_root: Node = player.get_node_or_null(player.root_node)
+		if animation_root == null:
+			animation_root = instance
+		var normalized_root_path := instance.get_path_to(animation_root)
+		if player.get_parent() != instance:
+			var old_parent := player.get_parent()
+			old_parent.remove_child(player)
+			instance.add_child(player)
+		player.root_node = normalized_root_path
+		player.owner = instance
+		normalized_players += 1
+	_set_owner_recursive(instance, instance)
+
 	var document := GLTFDocument.new()
 	document.image_format = "None"
 	var state := GLTFState.new()
@@ -112,10 +138,15 @@ func _export_one(source_path: String) -> Dictionary:
 		return {"source": relative, "ok": false, "error": "GLTFDocument.append_from_scene failed: " + error_string(append_error)}
 
 	var exported_animations := state.get_animations().size()
+	var exported_players := state.get_animation_players_count()
 	if exported_animations == 0:
 		instance.queue_free()
 		await process_frame
-		return {"source": relative, "ok": false, "error": "GLTF export contains zero animations"}
+		return {
+			"source": relative,
+			"ok": false,
+			"error": "GLTF export contains zero animations (source_players=%d, normalized_players=%d, exporter_players=%d, source_clips=%d)" % [players.size(), normalized_players, exported_players, source_clips.size()]
+		}
 
 	var write_error := document.write_to_filesystem(state, output_path)
 	instance.queue_free()
@@ -123,7 +154,6 @@ func _export_one(source_path: String) -> Dictionary:
 	if write_error != OK:
 		return {"source": relative, "ok": false, "error": "GLB write failed: " + error_string(write_error)}
 
-	var absolute_output := ProjectSettings.globalize_path(output_path)
 	if not FileAccess.file_exists(output_path):
 		return {"source": relative, "ok": false, "error": "Output GLB was not created"}
 	var output_size := FileAccess.get_file_as_bytes(output_path).size()
@@ -135,7 +165,10 @@ func _export_one(source_path: String) -> Dictionary:
 		"output": output_path.trim_prefix("res://"),
 		"output_bytes": output_size,
 		"source_animation_count": source_clips.size(),
+		"source_animation_player_count": players.size(),
+		"exported_animation_player_count": exported_players,
 		"exported_animation_count": exported_animations,
 		"source_clips": source_clips,
+		"source_extension": source_extension,
 		"ok": true
 	}
