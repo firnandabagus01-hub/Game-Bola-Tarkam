@@ -4,10 +4,10 @@
   "target": "TARKAM rigged GLB characters (62-bone skeleton)",
   "source_to_target": {
     "root": "Root",
-    "pelvis": "Hips",
-    "spine_01": "Abdomen",
-    "spine_02": "Torso",
-    "spine_03": "Chest",
+    "pelvis": "Body",
+    "spine_01": "Hips",
+    "spine_02": "Abdomen",
+    "spine_03": "Torso",
     "neck_01": "Neck",
     "head": "Head",
     "clavicle_l": "Shoulder.L",
@@ -61,7 +61,8 @@
     "index_metacarpal_r": "Index1.R",
     "middle_metacarpal_r": "Middle1.R",
     "ring_metacarpal_r": "Ring1.R",
-    "pinky_metacarpal_r": "Pinky1.R"
+    "pinky_metacarpal_r": "Pinky1.R",
+    "spine_04": "Chest"
   },
   "excluded_source_bones": [
     "spine_05",
@@ -83,8 +84,7 @@
     "calf_twist_01_r",
     "calf_twist_02_r",
     "ball_l",
-    "ball_r",
-    "spine_04"
+    "ball_r"
   ],
   "track_policy": {
     "ignore_prefixes": [
@@ -92,5 +92,5 @@
     ],
     "note": "Facial blendshape tracks are intentionally excluded; target GLBs do not expose the matching facial rig."
   },
-  "retargeting_warning": "Hierarchy-aligned mapping candidate. Root/pelvis, spine, and leg parent chains are aligned to the target GLB hierarchy; bind-pose basis, mesh skinning, axis conversion and visual deformation still require validation. Do not use in gameplay."
+  "retargeting_warning": "Hierarchy candidate follows target chain Root -> Body -> Hips -> Abdomen -> Torso -> Chest. Bind-pose basis, mesh skinning, axis conversion and visual deformation still require validation. Do not use in gameplay."
 }
