@@ -1,0 +1,171 @@
+name: Export Curated Mocap Sources to GLB
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/export-curated-mocap-to-glb.yml'
+      - 'scripts/export-curated-mocap-to-glb.gd'
+      - 'assets/mocap/intake/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify and extract curated source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inspection/assets/mocap_intake inspection/tools inspection/output
+          python3 - <<'PY'
+          import hashlib, pathlib, tarfile
+          archive = pathlib.Path("assets/mocap/intake/TARKAM_MOCAP_KURASI.tar.gz")
+          manifest = pathlib.Path("assets/mocap/intake/TARKAM_MOCAP_KURASI_SHA256.txt")
+          target = pathlib.Path("inspection/assets/mocap_intake")
+          with tarfile.open(archive, "r:gz") as tf:
+              members = []
+              for member in tf.getmembers():
+                  p = pathlib.PurePosixPath(member.name)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Unsafe archive path: {member.name}")
+                  if member.isfile() and p.suffix.lower() in {".fbx", ".glb"}:
+                      members.append(member)
+              if len(members) != 17:
+                  raise SystemExit(f"Expected 17 source assets, found {len(members)}")
+              for member in members:
+                  rel = pathlib.PurePosixPath(member.name)
+                  parts = rel.parts[1:] if rel.parts and rel.parts[0] == "TARKAM_MOCAP_KURASI" else rel.parts
+                  out = target.joinpath(*parts)
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  source = tf.extractfile(member)
+                  if source is None:
+                      raise SystemExit(f"Cannot read {member.name}")
+                  out.write_bytes(source.read())
+          checked = 0
+          for line in manifest.read_text().splitlines():
+              if not line.strip():
+                  continue
+              expected, source = line.split(None, 1)
+              marker = "/TARKAM_MOCAP_KURASI/"
+              if marker not in source:
+                  raise SystemExit(f"Unexpected manifest path: {source}")
+              rel = source.split(marker, 1)[1].strip()
+              path = target / rel
+              if not path.is_file():
+                  raise SystemExit(f"Missing source asset: {rel}")
+              actual = hashlib.sha256(path.read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"SHA256 mismatch: {rel}")
+              checked += 1
+          if checked != 17:
+              raise SystemExit(f"Expected 17 hashes, verified {checked}")
+          print(f"Verified {checked}/17 source hashes")
+          PY
+
+      - name: Install Godot 4.4.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" > "$RUNNER_TEMP/godot-bin"
+
+      - name: Create isolated import project and copy exporter
+        run: |
+          cat > inspection/project.godot <<'GODOT'
+          config_version=5
+          [application]
+          config/name="TARKAM Mocap GLB Export"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          GODOT
+          mkdir -p inspection/tools
+          cp scripts/export-curated-mocap-to-glb.gd inspection/tools/export_curated_mocap.gd
+
+      - name: Import FBX and GLB sources
+        run: |
+          GODOT="$(cat "$RUNNER_TEMP/godot-bin")"
+          "$GODOT" --headless --editor --path inspection --import
+
+      - name: Export animation sources to GLB at 60 FPS
+        run: |
+          GODOT="$(cat "$RUNNER_TEMP/godot-bin")"
+          "$GODOT" --headless --path inspection --script res://tools/export_curated_mocap.gd
+
+      - name: Validate generated GLB containers and animation tracks
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, struct
+          root = pathlib.Path("inspection/output/curated")
+          files = sorted(root.glob("*.glb"))
+          if len(files) != 17:
+              raise SystemExit(f"Expected 17 converted GLBs, found {len(files)}")
+          summary = []
+          for path in files:
+              data = path.read_bytes()
+              if len(data) < 20:
+                  raise SystemExit(f"{path.name}: too small")
+              magic, version, declared = struct.unpack_from("<III", data, 0)
+              if magic != 0x46546C67 or version != 2 or declared != len(data):
+                  raise SystemExit(f"{path.name}: invalid GLB v2 header")
+              json_len, chunk_type = struct.unpack_from("<II", data, 12)
+              if chunk_type != 0x4E4F534A:
+                  raise SystemExit(f"{path.name}: missing JSON chunk")
+              gltf = json.loads(data[20:20 + json_len].decode("utf-8").rstrip(" \\0"))
+              animations = gltf.get("animations", [])
+              skins = gltf.get("skins", [])
+              if not animations:
+                  raise SystemExit(f"{path.name}: no animation clips")
+              if not skins:
+                  raise SystemExit(f"{path.name}: no skin/skeleton")
+              summary.append({"file": path.name, "bytes": len(data), "animations": len(animations), "skins": len(skins)})
+          print(json.dumps(summary, indent=2))
+          PY
+
+      - name: Create generated-assets pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public/models/mocap/curated
+          cp inspection/output/curated/*.glb public/models/mocap/curated/
+          cp inspection/output/curated/mocap_conversion_manifest.json public/models/mocap/curated/
+          if git diff --quiet -- public/models/mocap/curated; then
+            echo "No generated mocap assets differ from main."
+            exit 0
+          fi
+          BRANCH="generated/mocap-glb-${RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add public/models/mocap/curated
+          git commit -m "assets: export curated mocap sources as GLB"
+          git push origin "$BRANCH"
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "Add converted curated mocap animation sources" \
+            --body "## Generated mocap source package
+
+          - Converts all 17 checksum-verified intake assets into GLB using Godot 4.4.1.
+          - Animation export is baked at 60 FPS.
+          - Keeps each source skeleton and source animation tracks intact for later retargeting.
+          - Includes a conversion manifest with source clip names, durations and track counts.
+          - Does not switch active match players or claim retarget/visual QA has passed.
+
+          This PR is generated by the Export Curated Mocap Sources to GLB workflow. Review CI and file sizes before merging."
