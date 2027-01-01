@@ -1,0 +1,226 @@
+name: Inspect Curated Mocap Intake
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify archive and checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="assets/mocap/intake/TARKAM_MOCAP_KURASI.tar.gz"
+          MANIFEST="assets/mocap/intake/TARKAM_MOCAP_KURASI_SHA256.txt"
+          test -s "$ARCHIVE"
+          test -s "$MANIFEST"
+          mkdir -p inspection/assets/mocap_intake inspection/tools
+          python3 - <<'PY'
+          import hashlib, pathlib, tarfile
+          archive = pathlib.Path("assets/mocap/intake/TARKAM_MOCAP_KURASI.tar.gz")
+          target = pathlib.Path("inspection/assets/mocap_intake")
+          with tarfile.open(archive, "r:gz") as tf:
+              members = []
+              for m in tf.getmembers():
+                  p = pathlib.PurePosixPath(m.name)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Unsafe archive path: {m.name}")
+                  if m.isfile() and p.suffix.lower() in {".fbx", ".glb"}:
+                      members.append(m)
+              if len(members) != 17:
+                  raise SystemExit(f"Expected 17 source assets, found {len(members)}")
+              for m in members:
+                  rel = pathlib.PurePosixPath(m.name)
+                  parts = rel.parts[1:] if rel.parts and rel.parts[0] == "TARKAM_MOCAP_KURASI" else rel.parts
+                  out = target.joinpath(*parts)
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  src = tf.extractfile(m)
+                  if src is None:
+                      raise SystemExit(f"Cannot read {m.name}")
+                  out.write_bytes(src.read())
+                  print(f"Extracted {out} ({out.stat().st_size} bytes)")
+          manifest = pathlib.Path("assets/mocap/intake/TARKAM_MOCAP_KURASI_SHA256.txt")
+          checked = 0
+          for line in manifest.read_text().splitlines():
+              if not line.strip():
+                  continue
+              expected, source = line.split(None, 1)
+              marker = "/TARKAM_MOCAP_KURASI/"
+              if marker not in source:
+                  raise SystemExit(f"Unexpected manifest path: {source}")
+              rel = source.split(marker, 1)[1].strip()
+              actual_path = target / rel
+              if not actual_path.is_file():
+                  raise SystemExit(f"Manifest asset missing: {rel}")
+              actual = hashlib.sha256(actual_path.read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"SHA256 mismatch: {rel}")
+              checked += 1
+          if checked != 17:
+              raise SystemExit(f"Expected 17 checksums, verified {checked}")
+          print(f"Verified {checked}/17 SHA-256 hashes")
+          PY
+
+      - name: Install Godot 4.4.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64"
+          echo "$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64" > "$RUNNER_TEMP/godot-bin"
+
+      - name: Create isolated Godot inspection project
+        run: |
+          cat > inspection/project.godot <<'GODOT'
+          config_version=5
+          [application]
+          config/name="TARKAM Curated Mocap Inspection"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          GODOT
+          cat > inspection/tools/inspect_mocap.gd <<'GD'
+          extends SceneTree
+
+          const ROOT := "res://assets/mocap_intake"
+          const REPORT := "res://curated_mocap_report.json"
+
+          func _files(path: String) -> Array[String]:
+              var out: Array[String] = []
+              var dir := DirAccess.open(path)
+              if dir == null:
+                  return out
+              dir.list_dir_begin()
+              var name := dir.get_next()
+              while name != "":
+                  if name != "." and name != "..":
+                      var full := path.path_join(name)
+                      if dir.current_is_dir():
+                          out.append_array(_files(full))
+                      elif name.to_lower().ends_with(".fbx") or name.to_lower().ends_with(".glb"):
+                          out.append(full)
+                  name = dir.get_next()
+              dir.list_dir_end()
+              return out
+
+          func _initialize() -> void:
+              call_deferred("_inspect")
+
+          func _inspect() -> void:
+              var results: Array = []
+              var failures: Array[String] = []
+              var files := _files(ROOT)
+              for path in files:
+                  var entry := {
+                      "file": path.trim_prefix(ROOT + "/"),
+                      "format": path.get_extension().to_lower(),
+                      "loaded": false,
+                      "skeleton_count": 0,
+                      "max_bone_count": 0,
+                      "animation_player_count": 0,
+                      "animations": [],
+                      "errors": []
+                  }
+                  var packed = load(path)
+                  if packed == null or not packed is PackedScene:
+                      entry.errors.append("Source did not import as PackedScene")
+                      failures.append(entry.file + ": import/load failed")
+                      results.append(entry)
+                      continue
+                  var instance = packed.instantiate()
+                  if instance == null:
+                      entry.errors.append("Could not instantiate scene")
+                      failures.append(entry.file + ": instantiate failed")
+                      results.append(entry)
+                      continue
+                  entry.loaded = true
+                  var skeletons = instance.find_children("*", "Skeleton3D", true, false)
+                  var players = instance.find_children("*", "AnimationPlayer", true, false)
+                  entry.skeleton_count = skeletons.size()
+                  entry.animation_player_count = players.size()
+                  for skeleton in skeletons:
+                      entry.max_bone_count = max(entry.max_bone_count, skeleton.get_bone_count())
+                  for player in players:
+                      for animation_name in player.get_animation_list():
+                          var anim: Animation = player.get_animation(animation_name)
+                          var tracks: Array = []
+                          var total_keys := 0
+                          var root_tracks := 0
+                          for ti in range(anim.get_track_count()):
+                              var track_path := str(anim.track_get_path(ti))
+                              var key_count := anim.track_get_key_count(ti)
+                              total_keys += key_count
+                              if track_path.to_lower().contains("root") or track_path.to_lower().contains("hips") or track_path.to_lower().contains("pelvis"):
+                                  root_tracks += 1
+                              tracks.append({
+                                  "path": track_path,
+                                  "type": anim.track_get_type(ti),
+                                  "keys": key_count
+                              })
+                          entry.animations.append({
+                              "name": str(animation_name),
+                              "duration_seconds": anim.length,
+                              "track_count": anim.get_track_count(),
+                              "total_keys": total_keys,
+                              "root_or_hips_tracks": root_tracks,
+                              "tracks": tracks
+                          })
+                  if skeletons.is_empty():
+                      entry.errors.append("No Skeleton3D found")
+                  if players.is_empty():
+                      entry.errors.append("No AnimationPlayer found")
+                  if entry.animations.is_empty():
+                      entry.errors.append("No animation clips found")
+                  if not entry.errors.is_empty():
+                      failures.append(entry.file + ": " + "; ".join(entry.errors))
+                  results.append(entry)
+                  instance.free()
+
+              var output := {
+                  "godot_version": Engine.get_version_info(),
+                  "asset_count": results.size(),
+                  "expected_asset_count": 17,
+                  "results": results,
+                  "failures": failures,
+                  "limitations": [
+                      "Import and structural checks do not prove visual motion quality.",
+                      "Source FPS, foot sliding, ground contact, retarget deformation and ball-contact timing require separate visual/frame-level QA."
+                  ]
+              }
+              var f := FileAccess.open(REPORT, FileAccess.WRITE)
+              if f == null:
+                  push_error("Cannot write report")
+                  quit(2)
+                  return
+              f.store_string(JSON.stringify(output, "\t"))
+              f.close()
+              print(JSON.stringify(output, "\t"))
+              quit(1 if results.size() != 17 or not failures.is_empty() else 0)
+          GD
+
+      - name: Import mocap sources
+        run: |
+          GODOT="$(cat "$RUNNER_TEMP/godot-bin")"
+          "$GODOT" --headless --editor --path inspection --import
+
+      - name: Inspect skeletons and animation clips
+        run: |
+          GODOT="$(cat "$RUNNER_TEMP/godot-bin")"
+          "$GODOT" --headless --path inspection --script res://tools/inspect_mocap.gd
+
+      - name: Upload technical report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tarkam-curated-mocap-technical-report
+          path: inspection/curated_mocap_report.json
+          if-no-files-found: warn
+          retention-days: 30
