@@ -381,7 +381,7 @@ async function main() {
     }),
   ]);
   const targetToSource = Object.fromEntries(
-    Object.entries(map.source_to_target).map(([sourceName, targetName]) => [targetName.replaceAll('.', ''), sourceName])
+    Object.entries(map.source_to_target).map(([sourceName, targetName]) => [targetName, sourceName])
   );
   const sourceNames = Object.keys(map.source_to_target);
   const neutral = makeTargetClone(gltf);
