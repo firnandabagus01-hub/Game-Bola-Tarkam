@@ -237,7 +237,7 @@ export interface LoadedSkeletonAudit {
 
 const clean = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const SIDE_PART_SUFFIX = '(?:clavicle|shoulder|upperarm|arm|forearm|lowerarm|hand|wrist|thigh|upperleg|upleg|calf|lowerleg|leg|foot|ankle|toe\\d*|finger\\d*)';
+const SIDE_PART_SUFFIX = '(?:clavicle|shoulder|upperarm|arm|forearm|lowerarm|hand|wrist|thigh|upperleg|upleg|calf|lowerleg|leg|foot|ankle|toe\d*|finger\\d*)';
 const LEFT_SIDE_RE = new RegExp(`(?:left|(?:^|bip\\d*)l${SIDE_PART_SUFFIX}|\\.l$|_l$)`);
 const RIGHT_SIDE_RE = new RegExp(`(?:right|(?:^|bip\\d*)r${SIDE_PART_SUFFIX}|\\.r$|_r$)`);
 
@@ -271,7 +271,7 @@ export function canonicalHumanoidBone(name: string): string {
   if (/(upperleg|upleg|thigh)$/.test(n)) return prefix + 'upperleg';
   if (/(lowerleg|calf|leg)$/.test(n)) return prefix + 'lowerleg';
   if (/(foot|ankle)$/.test(n)) return prefix + 'foot';
-  if (/toe\\d*$/.test(n) || /toebase$/.test(n) || /toeend$/.test(n)) return prefix + 'toe';
+  if (/toe\d*$/.test(n) || /toebase$/.test(n) || /toeend$/.test(n)) return prefix + 'toe';
   // Preserve metacarpal/base joints and phalanges as independent animated bones.
   if (side) {
     const semanticFinger = n.match(/(?:lefthand|righthand)?(thumb|index|middle|ring|pinky)([1-4])$/);
