@@ -54,6 +54,11 @@ const CANDIDATES = [
 const CURATED_MOCAP_SOURCES = [
   { name: 'Mocap GK Dive', path: '/models/mocap/curated/Cosindra_goalkeeper_dive_take5.fbx.glb' },
   { name: 'Mocap Dribble', path: '/models/mocap/curated/Cosindra_soccer_dribble_take3_Loop.fbx.glb' },
+  { name: 'Mocap Rise 01 · Bangkit', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_01_mixamo.fbx.glb' },
+  { name: 'Mocap Rise 02 · Bangkit', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_02_mixamo.fbx.glb' },
+  { name: 'Mocap Rise 03 · Bangkit', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_03_mixamo.fbx.glb' },
+  { name: 'Mocap Rise 04 · Bangkit', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_04_Smooth_mixamo.fbx.glb' },
+  { name: 'Mocap Rise 05 · Bangkit', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__IdlesMocapPack_noFACE__Rise_05_Smooth2_mixamo.fbx.glb' },
   { name: 'Mocap Header', path: '/models/mocap/curated/Cosindra_soccer_header_take5.fbx.glb' },
   { name: 'Mocap Kick', path: '/models/mocap/curated/Cosindra_soccer_kick_take5.fbx.glb' },
   { name: 'Mocap Soccer Passing', path: '/models/mocap/curated/Rokoko_Studio_(Mocap)__Sports__Soccer_Passing_mixamo.fbx.glb' },
@@ -245,6 +250,9 @@ export function YouthCharacterPreview() {
     if (!mixer || entriesRef.current.length === 0) return;
     const found =
       entriesRef.current.find((entry) => entry.key === activeClipKey && entry.source === clipMode) ??
+      (clipMode === 'legacy'
+        ? entriesRef.current.find((entry) => entry.key.startsWith('mocap:'))
+        : undefined) ??
       entriesRef.current.find((entry) => entry.source === clipMode) ??
       entriesRef.current[0];
     if (!found) return;
@@ -758,6 +766,8 @@ export function YouthCharacterPreview() {
           filteredFootballMeta.some((m) => `tarkam_youth_${m.id}` === r.clipName),
         )
       : legacyReports;
+  // Keep real imported mocap entries distinct from the six old legacy demonstration clips.
+  const mocapEntries = entriesRef.current.filter((entry) => entry.key.startsWith('mocap:'));
   const activeCandidate = CANDIDATES[selected];
 
   const numericPassCount = footballReports.filter((r) => r.finiteValues && r.quaternionsNormalized && r.maxBoneLengthDrift < 0.002 && r.maxScaleDrift < 0.001).length;
@@ -775,15 +785,18 @@ export function YouthCharacterPreview() {
     setClipMode(nextMode);
     if (nextMode === 'football') {
       setActiveClipKey('idle');
-    } else if (LEGACY_CLIP_ALIASES[0]) {
-      setActiveClipKey(LEGACY_CLIP_ALIASES[0].sourceName);
+    } else {
+      // Entering the mocap mode must play a real curated mocap clip, not the old legacy idle.
+      const firstMocap = entriesRef.current.find((entry) => entry.key.startsWith('mocap:'));
+      if (firstMocap) setActiveClipKey(firstMocap.key);
+      else if (LEGACY_CLIP_ALIASES[0]) setActiveClipKey(LEGACY_CLIP_ALIASES[0].sourceName);
     }
   };
 
   return (
     <main className="mx-auto max-w-[1100px] space-y-4 px-4 py-6 text-[#F3EFE8] sm:px-6">
       <header className="space-y-2">
-        <p className="text-xs font-mono text-[#F2C14E]">QA KARAKTER · PR #144</p>
+        <p className="text-xs font-mono text-[#F2C14E]">QA KARAKTER · MOCAP KURASI</p>
         <h1 className="text-2xl font-bold">Audit Rig & Retarget Animasi 3D</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-[#BDB5AB]">
           Ruang inspeksi model GLB asli dengan pemetaan tulang world-space delta quaternion. Geser area 3D untuk memutar
@@ -1044,6 +1057,40 @@ export function YouthCharacterPreview() {
                   </button>
                 );
               })}
+          {clipMode === 'legacy' && mocapEntries.length > 0 && (
+            <div className="w-full border-t border-[#2d2722] pt-2">
+              <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#F2C14E]">
+                Sumber Mocap Asli · {mocapEntries.length} klip
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {mocapEntries.map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveClipKey(entry.key);
+                      setPlaying(true);
+                    }}
+                    className={`rounded-md border px-2.5 py-1.5 text-xs ${
+                      activeClipKey === entry.key
+                        ? 'border-[#F2C14E] bg-[#3a3020] text-white'
+                        : 'border-[#403932] bg-[#211d19] text-[#CFC8BE]'
+                    }`}
+                    title={entry.label}
+                  >
+                    <span>{entry.label}</span>
+                    <span className={`ml-1.5 font-mono text-[10px] ${
+                      entry.report.status === 'PASS'
+                        ? 'text-[#7CE08A]'
+                        : entry.report.status === 'WARN'
+                          ? 'text-[#F2C14E]'
+                          : 'text-[#F27979]'
+                    }`}>{entry.report.status}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <p className="text-xs text-[#BDB5AB]" aria-live="polite">
