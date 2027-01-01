@@ -93,7 +93,7 @@ export const YOUTH_CHARACTER_ASSETS: readonly YouthCharacterAsset[] = [
     defaultTriangles: 3556,
     humanoidBones: 25,
     fingerBones: false,
-    includedAnimations: 14,
+    includedAnimations: 19,
     status: 'candidate',
   },
   {
@@ -258,7 +258,7 @@ export function isTeamRosterReady(
 ): boolean {
   const teamAssignments = assignments.filter((entry) => entry.teamId === teamId);
   if (teamAssignments.length !== requiredPlayers) return false;
-  if (validateUniqueTeamCharacterAssignments(teamAssignments).length > 0) return false;
+  if (validateUniqueTeamCharacterAssignments(assignments).length > 0) return false;
   return teamAssignments.every((entry) => {
     const asset = YOUTH_CHARACTER_ASSETS.find((candidate) => candidate.id === entry.assetId);
     return Boolean(asset?.status === 'approved' && asset.localGlb);
