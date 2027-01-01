@@ -1,75 +1,58 @@
-# TARKAM SORE — Unique Youth Team Character Pipeline
+# TARKAM SORE — Unique Male Youth Character and Complete Rig Pipeline
 
-Status: asset intake and compatibility gate. No production model is replaced by this document.
+Status: strict asset intake gate. No production model is replaced and no candidate is approved yet.
 
-## Product requirement
+## Non-negotiable player requirements
 
-Every club/team owns a separate roster of human-looking male child/teen footballers. The playable roster is boys only; do not include female character assets. A player is an individual, not a shared mesh with a different shirt tint. Identity must remain unique across teams and across saved career data.
+All playable footballers are male children/teenagers. Every team must have its own distinct human mesh and identity. Changing shirt colours, names or numbers does not make a new character.
 
-A valid player needs a visibly human head/face, hair, ears, neck, torso, hands, legs and feet; balanced child/teen proportions (not adult bodies scaled down, not extremely thin or obese); a distinct silhouette and appearance; a skinned humanoid rig; and tested football locomotion/actions.
+Each character must have believable child/teen proportions and a complete skinned rig from head to feet. A stated bone count is not proof of completeness.
 
-## Current repository facts
+## Mandatory skeleton coverage
 
-- Production renderer currently contains four GLBs under `public/models/`: beach_character.glb, casual_character.glb, hoodie_character.glb, punk.glb.
-- These are four models, not a scalable multi-team youth roster.
-- Existing career roster helper is a six-player default template. It is not a per-team character asset registry.
-- Existing character-signature logic varies skills/celebrations by name; it does not make the underlying 3D meshes unique.
-- Pack 05 retarget work is diagnostic only and must not be treated as a production animation solution until rendered clips pass visual inspection.
+- Head/neck: pelvis-to-spine chain, chest, clavicles, neck and head; jaw/eye/face controls where facial animation is expected.
+- Arms: clavicle, upper arm, elbow/forearm, wrist and palm on both sides.
+- Hands: separate thumb, index, middle, ring and pinky chains on BOTH hands, with articulated phalanges (not one rigid hand bone). Skin weights must deform knuckles and palm correctly.
+- Legs: hips, upper legs, knees, lower legs, ankles and feet on both sides.
+- Feet: toe/ball-of-foot articulation on both feet for planted steps, turns and kicking.
+- Rig must include stable hierarchy, valid inverse bind matrices, sane skin weights, consistent scale and no broken joints.
 
-## Free-source decision
+## Goalkeeper hand requirements
 
-Do not use the "Casual People: Kids — 100" pack: the current itch.io listing requires a purchase, so it violates the free-only constraint.
+A keeper must be able to spread fingers, oppose the thumbs, close both hands around the ball, cushion the catch, secure it against the chest, hold it, and throw/roll it. This needs articulated fingers and wrists plus tested animation/IK or hand-to-ball contact. A generic wave animation is not a goalkeeper catch test.
 
-Use Poly Molly's free character library as the first compatibility pool because its individual pages document GLB/FBX, a 25-bone Mixamo-named humanoid rig, built-in Idle/Walk/Run and additional locomotion clips, and a free commercial-use license. This is a stylized low-poly fallback pool, not yet the final realism target. It has no finger bones, so it does not satisfy a full-finger rig requirement; inspect hands and avoid finger-specific animation until a better rig passes.
+## Candidate-source audit
 
-Initial male-only candidates to download and test (all individual pages specify the Poly Molly Free License):
-- Athlete (teen): https://polymolly.dev/characters/athlete
-- Teen learner: https://polymolly.dev/characters/teen-learner
-- Schoolboy: https://polymolly.dev/characters/schoolboy
-- Student: https://polymolly.dev/characters/student
-- Y2K teen: https://polymolly.dev/characters/y2k-teen
-- Arcade teen: https://polymolly.dev/characters/arcade-teen
-- Roller skater (teen): https://polymolly.dev/characters/roller-skater
-- Courier (teen proportions): https://polymolly.dev/characters/courier
-- Squire (teen proportions): https://polymolly.dev/characters/squire
-- Arcade kid: https://polymolly.dev/characters/arcade-kid
-- Colony kid: https://polymolly.dev/characters/colony-kid
+Poly Molly models with 25 bones and explicitly no finger bones are rejected for production intake. They must not be used as player models or accepted as a shortcut.
 
-The male-only catalogue currently has nine candidates. Do not assume these nine are enough to create a large roster: they are a first intake set. Some share the same base body style and need a visual-distinctness review. If faces/silhouettes are too similar, reject duplicates and add more independently modelled free characters or author distinct human heads/bodies on a shared validated rig.
+Current male child leads:
+- [Male Child 01](https://models.codelove.in/models/male-child-01/) — source lists 80 bones, 6,660 triangles, 1.43 m, 10 clips, GLB, MIT commercial use.
+- [Male Child 02](https://models.codelove.in/models/male-child-02/) — source lists 80 bones, 7,310 triangles, 1.43 m, 10 clips, GLB, MIT commercial use.
 
-## Roster architecture
+Important: the source pages publish only the total of 80 bones, not the detailed hierarchy proving finger, toe and face coverage. Therefore both are **unverified candidates**, not accepted rigs. The actual GLB skeleton must be inspected before either can pass. No claim is made that their 80 bones include complete fingers or toes.
 
-- Store each player as a stable player ID plus a unique asset ID; team ID is part of the ownership key.
-- A player asset may not be assigned to two teams in the same career universe.
-- A team must not be generated by copying the opposing team's roster and changing shirt colors.
-- Shirt colors, numbers and names are team/player metadata only; they do not count as visual uniqueness.
-- Reuse animation clips only after rig compatibility is verified; reuse of a skeleton standard is allowed, reuse of the same visible character mesh is not.
-- Keep a separate registry for source URL, license, attribution, GLB hash, rig signature, animation test status, triangle count and LOD status.
-- Never overwrite the four existing production GLBs during intake. Store candidates in a separate candidate directory until they pass.
+A useful rig/animation reference is [Vinish 65-bone humanoid library](https://vinish.dev/free-3d-models/base-bodies) and its [143-clip animation library](https://vinish.dev/free-3d-models/animation-library). Its documentation explicitly lists three articulated joints plus end bones for each finger and compatible locomotion clips. However, the listed base male bodies are adult-height (1.66–1.93 m), so they are a skeleton/animation reference only, not approved child/teen player bodies. CC BY 4.0 credit is required.
 
-## Acceptance gates before integration
+## Automated acceptance gate
 
-1. **License gate:** free download, commercial use allowed, no trial, no subscription, no billing; retain license evidence.
-2. **Human-shape gate:** face and anatomy read as a real child/teen; balanced football-playing body; no mannequin/robot look.
-3. **Rig gate:** valid skeleton hierarchy, skin weights, bind pose and stable scale; inspect shoulders, elbows, hips, knees and ankles.
-4. **Motion gate:** test idle, walk, jog, sprint, turn, stop, kick and tackle; no folded torso, stretched limbs, detached feet or skating.
-5. **Roster gate:** every team has distinct player asset IDs; no cross-team duplicates; varied face, hair, height, build and kit.
-6. **Mobile gate:** measure actual draw calls, triangles, texture memory and frame time with the intended match roster on Android; keep the 60 FPS target.
-7. **Preview gate:** capture front, side, back and three-quarter stills plus animation contact sheets before a candidate is accepted.
+A model cannot be marked approved unless all of these are verified from the actual GLB:
+1. Skeleton node hierarchy contains complete left/right finger chains, including thumbs and all four fingers.
+2. Both feet have toe articulation.
+3. Head/neck and any required face controls are present and weighted.
+4. Mesh skin weights deform every required region correctly.
+5. Hand poses can open, spread, oppose and close around a football-sized sphere.
+6. Keeper catch, secure, hold and throw tests pass without clipping or floating ball.
+7. Football tests pass: idle, walk, jog, sprint, turn, stop, kick, tackle, fall and get-up.
+8. Visual inspection from front, side, back and three-quarter views confirms natural human anatomy.
+9. Android match-roster performance meets the 60 FPS target with suitable LODs.
 
-## Immediate implementation order
+The code registry defaults every uninspected rig field to unverified. Production assignment rejects any asset without explicit complete-rig approval.
 
-1. Import candidate GLBs into a quarantine folder and record hashes/license metadata.
-2. Build a single-model preview scene using the existing Three.js renderer; do not change match gameplay yet.
-3. Run rig/animation and visual deformation tests on every candidate.
-4. Select a diverse set of at least 20 distinct accepted player assets for the first two teams, then scale the asset pool with the number of teams.
-5. Implement a team-owned roster registry and wire the renderer to select the exact asset ID per player.
-6. Only then migrate team lineups; preserve existing gameplay and old GLBs as rollback assets.
+## Roster and production rules
 
-## Explicit non-goals
-
-- No random color swaps presented as unique characters.
-- No procedural stick/robot bodies as a substitute for human models.
-- No Pack 05 FBX clip activation before visual pass.
-- No paid packs, subscriptions, trials or paid-source files.
-- No change to Firebase, ranked matchmaking, controls, ball physics or match rules in this character-only stage.
+- Stable player ID and unique visible asset ID per player.
+- No visible mesh reuse between players or teams in the same career universe.
+- Reuse a validated skeleton standard and animation clips only after compatibility tests.
+- Preserve existing production GLBs until replacements pass all gates.
+- First target: at least 20 genuinely distinct accepted male player models for two teams; expand the pool for every additional team.
+- Free/commercially usable assets only; no paid pack, trial, subscription or billing.
