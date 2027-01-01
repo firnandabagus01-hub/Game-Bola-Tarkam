@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import {
   auditAnimationRigCompatibility,
+  canonicalHumanoidBone,
   auditClipDeformation,
   auditClipTransition,
   auditLoadedCharacterSkeleton,
@@ -478,7 +479,7 @@ export function YouthCharacterPreview() {
               const skinned = obj as THREE.SkinnedMesh;
               if (skinned.isSkinnedMesh && skinned.skeleton) {
                 skinned.skeleton.bones.forEach((bone) => sourceBoneNames.push(bone.name));
-              } else if ((obj as THREE.Bone).isBone) {
+              } else if ((obj as THREE.Bone).isBone || canonicalHumanoidBone(obj.name)) {
                 // Animation-only mocap GLBs may carry a skeleton without a skinned mesh.
                 sourceBoneNames.push(obj.name);
               }
