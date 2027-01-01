@@ -196,6 +196,19 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   }
   if (missing.length) throw new Error('Animation-bound source bones missing: ' + JSON.stringify(missing) + '; unresolved=' + JSON.stringify(unresolvedAnimationBones));
 
+  // The JSON map is a semantic name map, not a guaranteed evaluation order.
+  // Solve target joints by their ACTUAL target-rig hierarchy depth so parent
+  // transforms (notably Chest->Neck and finger roots->phalanges) are current
+  // before their children are converted back to local space.
+  const targetDepth = bone => {
+    let depth = 0;
+    for (let parent = bone.parent; parent; parent = parent.parent) {
+      if (parent.isBone) depth++;
+    }
+    return depth;
+  };
+  mapped.sort((a, b) => targetDepth(a.targetBone) - targetDepth(b.targetBone));
+
   // Experimental world-space retarget: transfer each source bone's motion
   // relative to its imported world bind pose through a per-bone rest-space
   // basis, then solve back into the target parent's local coordinate system.
