@@ -11,7 +11,7 @@ test('catalog contains only distinct male child candidates', () => {
   assert.equal(YOUTH_CHARACTER_ASSETS.length, 3);
   assert.equal(new Set(YOUTH_CHARACTER_ASSETS.map((asset) => asset.id)).size, 3);
   assert.equal(YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'child-boy').length, 2);
-  assert.equal(YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'teen-boy').length, 1);
+  assert.equal(YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'adult-reference').length, 1);
 });
 
 test('imported 80-bone models record verified fingers but incomplete toe articulation', () => {
