@@ -145,7 +145,6 @@ export function YouthCharacterPreview() {
         loader.load(entry.path, (legacy) => resolve({ name: entry.name, gltf: legacy }), undefined, reject);
       });
       Promise.allSettled(LEGACY_RIGS.map(loadLegacy)).then((results) => {
-        if (disposed) return;
         const audits = results.flatMap((result) => {
           if (result.status !== 'fulfilled') return [];
           const sourceBoneNames: string[] = [];
@@ -155,13 +154,29 @@ export function YouthCharacterPreview() {
               skinned.skeleton.bones.forEach((bone) => sourceBoneNames.push(bone.name));
             }
           });
-          return [auditAnimationRigCompatibility(
+          const audit = auditAnimationRigCompatibility(
             result.value.name,
             sourceBoneNames,
             targetBoneNames,
             result.value.gltf.animations.length,
-          )];
+          );
+          result.value.gltf.scene.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            mesh.geometry.dispose();
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach((material) => {
+              Object.values(material).forEach((value) => {
+                if (value && typeof value === 'object' && 'isTexture' in value && value.isTexture) {
+                  (value as THREE.Texture).dispose();
+                }
+              });
+              material.dispose();
+            });
+          });
+          return [audit];
         });
+        if (disposed) return;
         setAnimationAudit(audits);
         setStatus('Preview siap · audit kecocokan nama tulang selesai; animasi belum dipindahkan ke model anak.');
       });
