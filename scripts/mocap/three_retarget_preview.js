@@ -209,26 +209,18 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   };
   mapped.sort((a, b) => targetDepth(a.targetBone) - targetDepth(b.targetBone));
 
-  // Experimental world-space retarget: transfer each source bone's motion
-  // relative to its imported world bind pose through a per-bone rest-space
-  // basis, then solve back into the target parent's local coordinate system.
-  // This avoids assuming that corresponding local bone axes are identical.
+  // Retarget relative to the animation's evaluated first frame, not the
+  // FBX-imported bind pose. Several Pack05 clips start with a 90-degree
+  // source-axis correction already baked into their first keyframe. Using the
+  // imported pose as the baseline transfers that static correction to every
+  // target bone and explodes the mesh. The evaluated t=0 pose is the clip's
+  // actual motion baseline; target bones still retain the GLB bind pose.
   sourceScene.updateMatrixWorld(true);
   target.clone.updateMatrixWorld(true);
-  for (const item of mapped) {
-    item.sourceRestWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
-    item.targetRestWorld = item.targetBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
-    item.worldBasis = item.targetRestWorld.clone()
-      .multiply(item.sourceRestWorld.clone().invert()).normalize();
-  }
 
   const frameCount = Math.ceil(sourceClip.duration * fps) + 1;
   const times = new Float32Array(frameCount);
   const valuesByTarget = new Map(mapped.map(item => [item.targetName, new Float32Array(frameCount * 4)]));
-  // Capture the imported FBX rest pose BEFORE activating its animation.
-  // Capturing after play() can record an already-evaluated first frame and
-  // makes the motion probe report false movement at t=0.
-  const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
   // FBXLoader exposes a constant -90-degree X conversion on the source
   // root track. The target GLB already has its own mesh/root basis conversion,
   // and gameplay keeps Root in the target bind pose. If this source-only
@@ -242,6 +234,18 @@ async function buildLocalRestRetargetClip(sourceScene, sourceClip, target, targe
   const sourceMixer = new THREE.AnimationMixer(sourceScene);
   const sourceAction = sourceMixer.clipAction(sourceClip);
   sourceAction.play();
+  sourceMixer.setTime(0);
+  sourceScene.updateMatrixWorld(true);
+  // Freeze the source reference at the evaluated first animation frame.
+  // Build each source-to-target basis from this frame so static FBX import
+  // offsets are not mistaken for character motion.
+  const sourceRestProbe = new Map(mapped.map(item => [item.sourceName, item.sourceBone.quaternion.clone()]));
+  for (const item of mapped) {
+    item.sourceRestWorld = item.sourceBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+    item.targetRestWorld = item.targetBone.getWorldQuaternion(new THREE.Quaternion()).normalize();
+    item.worldBasis = item.targetRestWorld.clone()
+      .multiply(item.sourceRestWorld.clone().invert()).normalize();
+  }
   const sourceMotionProbe = [];
   const sourceTrackBindingProbe = sourceClip.tracks.slice(0, 96).map(track => {
     let parsed = null;
