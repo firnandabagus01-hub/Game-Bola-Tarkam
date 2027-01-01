@@ -129,16 +129,10 @@ func _export_one(source_path: String) -> Dictionary:
 		await process_frame
 		return {"source": relative, "ok": false, "error": "GLTFDocument.append_from_scene failed: " + error_string(append_error)}
 
-	var exported_animations := state.get_animations().size()
-	if exported_animations == 0:
-		instance.queue_free()
-		await process_frame
-		return {
-			"source": relative,
-			"ok": false,
-			"error": "GLTF export contains zero animations (source_players=%d, normalized_players=%d, source_clips=%d)" % [players.size(), normalized_players, source_clips.size()]
-		}
-
+	# append_from_scene() only collects AnimationPlayer nodes. Godot creates
+	# GLTFAnimation objects later, inside write_to_filesystem() -> _serialize()
+	# -> _serialize_animations(). Checking state.get_animations() before writing
+	# will therefore always report zero even when the source clips are valid.
 	var write_error := document.write_to_filesystem(state, output_path)
 	instance.queue_free()
 	await process_frame
@@ -147,9 +141,25 @@ func _export_one(source_path: String) -> Dictionary:
 
 	if not FileAccess.file_exists(output_path):
 		return {"source": relative, "ok": false, "error": "Output GLB was not created"}
-	var output_size := FileAccess.get_file_as_bytes(output_path).size()
+	var output_bytes := FileAccess.get_file_as_bytes(output_path)
+	var output_size := output_bytes.size()
 	if output_size < 1024:
 		return {"source": relative, "ok": false, "error": "Output GLB is unexpectedly small"}
+
+	# Verify the actual written GLB by parsing it back. This checks the
+	# serialized animation array rather than the pre-serialization GLTFState.
+	var verify_document := GLTFDocument.new()
+	var verify_state := GLTFState.new()
+	var verify_error := verify_document.append_from_file(output_path, verify_state)
+	if verify_error != OK:
+		return {"source": relative, "ok": false, "error": "Written GLB could not be parsed: " + error_string(verify_error)}
+	var exported_animations := verify_state.get_animations().size()
+	if exported_animations == 0:
+		return {
+			"source": relative,
+			"ok": false,
+			"error": "Written GLB contains zero animations after round-trip verification (source_players=%d, source_clips=%d)" % [players.size(), source_clips.size()]
+		}
 
 	return {
 		"source": relative,
