@@ -515,6 +515,47 @@ export function createKidFaceTexture(skinHex: string, mood: 'happy' | 'focused' 
 }
 
 /** Fine woven-fabric height detail used as a subtle bump map on jerseys and shorts. */
+
+let sharedSkinDetailBump: THREE.CanvasTexture | null = null;
+
+/**
+ * Lightweight, deterministic skin micro-normal detail.
+ * Neutral grayscale texture; deliberately subtle so skin stays matte,
+ * avoids a plastic shine, and costs only one shared 128px texture.
+ */
+export function createSkinDetailBumpTexture(): THREE.CanvasTexture {
+  if (sharedSkinDetailBump) return sharedSkinDetailBump;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const broad = Math.sin(x * 0.17 + Math.sin(y * 0.11) * 1.7) * 2.4
+        + Math.sin(y * 0.19 + Math.cos(x * 0.09) * 1.3) * 2.0;
+      const pore = Math.sin(x * 1.73 + y * 2.31) * Math.cos(y * 1.41 - x * 0.83) * 5.2;
+      const value = Math.max(0, Math.min(255, Math.round(128 + broad + pore)));
+      const index = (y * size + x) * 4;
+      image.data[index] = value;
+      image.data[index + 1] = value;
+      image.data[index + 2] = value;
+      image.data[index + 3] = 255;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1.0, 1.0);
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  sharedSkinDetailBump = texture;
+  return texture;
+}
+
 export function createFabricBumpTexture(pattern: 0 | 1 | 2 = 0): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');

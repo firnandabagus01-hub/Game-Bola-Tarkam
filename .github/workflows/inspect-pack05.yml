@@ -2,6 +2,18 @@ name: Inspect Soccer Mocap Pack 05
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - chore/pack05-retarget-map-validation
+    paths:
+      - "scripts/mocap/**"
+      - ".github/workflows/inspect-pack05.yml"
+  pull_request:
+    paths:
+      - "Tarkam-Soccer-Mocap-Evaluation.zip"
+      - "public/models/**"
+      - "scripts/mocap/**"
+      - ".github/workflows/inspect-pack05.yml"
 
 permissions:
   contents: read
@@ -85,6 +97,16 @@ jobs:
                   (target / name).write_bytes(data)
                   print(f"Extracted: {name} ({len(data)} bytes)")
           PY
+
+      - name: Stage target GLB rigs and rest-pose diagnostic
+        run: |
+          mkdir -p inspection/assets/target_models inspection/tools
+          cp public/models/*.glb inspection/assets/target_models/
+          cp scripts/mocap/pack05_bone_map.json inspection/assets/pack05_bone_map.json
+          cp scripts/mocap/pack05_bone_map_hierarchy_candidate.json inspection/assets/pack05_bone_map_hierarchy_candidate.json
+          cp scripts/mocap/inspect_pack05_rest_pose.gd inspection/tools/inspect_pack05_rest_pose.gd
+          cp scripts/mocap/retarget_pack05_pose_smoke_test.gd inspection/tools/retarget_pack05_pose_smoke_test.gd
+          cp scripts/mocap/render_pack05_retarget_preview.gd inspection/tools/render_pack05_retarget_preview.gd
 
       - name: Create Godot FBX inspection script
         run: |
@@ -196,6 +218,15 @@ jobs:
           
           GD
 
+      - name: Stage FBX files for the Three.js browser preview
+        run: |
+          mkdir -p public/assets/mocap_pack05_eval
+          cp inspection/assets/mocap_pack05_eval/*.fbx public/assets/mocap_pack05_eval/
+          cp scripts/mocap/pack05_bone_map_hierarchy_candidate.json public/assets/mocap_pack05_eval/pack05_bone_map_hierarchy_candidate.json
+
+      - name: Unit-test GLB rig validation helpers
+        run: python3 scripts/mocap/test_pack05_validator.py
+
       - name: Import FBX files
         run: |
           godot --version
@@ -205,11 +236,50 @@ jobs:
         run: |
           godot --headless --path inspection --script res://tools/inspect_pack05.gd
 
+      - name: Validate Pack 05 bone-name mapping against all game character rigs
+        run: python3 scripts/mocap/validate_pack05_mapping.py
+
+      - name: Compare source and target rest poses and bone hierarchy
+        run: godot --headless --path inspection --script res://tools/inspect_pack05_rest_pose.gd
+
+      - name: Smoke-test global-rest pose retarget on all clips and target models
+        run: godot --headless --path inspection --script res://tools/retarget_pack05_pose_smoke_test.gd
+
+      - name: Render visual retarget previews with software OpenGL
+        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 godot --path inspection --script res://tools/render_pack05_retarget_preview.gd
+
+      - name: Validate retarget in the game's Three.js renderer
+        run: |
+          npm install --no-save --package-lock=false --legacy-peer-deps playwright
+          npx playwright install --with-deps chromium
+          nohup ./node_modules/.bin/vite --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          server_ready=0
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:4173/scripts/mocap/three_retarget_preview.html >/dev/null; then
+              server_ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$server_ready" -ne 1 ]; then
+            cat "$RUNNER_TEMP/vite.log"
+            exit 1
+          fi
+          node scripts/mocap/run_three_retarget_preview.mjs
+
       - name: Upload inspection report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tarkam-pack05-inspection-report
-          path: inspection/mocap_pack05_report.json
+          path: |
+            inspection/mocap_pack05_report.json
+            inspection/pack05_mapping_validation.json
+            inspection/pack05_rest_pose_comparison.json
+            inspection/pack05_retarget_pose_smoke_test.json
+            inspection/pack05_visual_preview_report.json
+            inspection/previews/pack05_retarget/*.png
+            inspection/threejs_retarget_preview_report.json
+            inspection/threejs_retarget_preview.png
           if-no-files-found: warn
           retention-days: 14

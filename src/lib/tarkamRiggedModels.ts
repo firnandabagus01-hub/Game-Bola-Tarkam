@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { createFabricTexture, createFabricBumpTexture } from './tarkamTextures';
+import { createFabricTexture, createFabricBumpTexture, createSkinDetailBumpTexture } from './tarkamTextures';
 import { getKeeperSaveAnimationCandidates, isKeeperSaveIdleFallback } from './goalkeeperMotion';
 import type { KidAppearance } from './tarkamModels';
 
@@ -52,10 +52,12 @@ const CLIP_NAME_MAP: Record<RiggedAnimKey, string[]> = {
   kickR: ['CharacterArmature|Kick_Right', 'Kick_Right'],
   kickL: ['CharacterArmature|Kick_Left', 'Kick_Left'],
   roll: ['CharacterArmature|Roll', 'Roll'],
-  // Prefer a dedicated slide/tackle clip; use a low roll clip only when the asset has no tackle clip.
-  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide', 'CharacterArmature|Roll', 'Roll'],
-  // Do NOT map fall to Death — Death translates hips into -Y causing underground clipping!
-  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'CharacterArmature|Idle', 'Idle'],
+  // Only use an authored slide/tackle clip. A generic roll is not a football tackle.
+  // If the asset lacks one, the arena uses its restrained fallback body pose.
+  slide: ['CharacterArmature|Slide_Tackle', 'Slide_Tackle', 'CharacterArmature|Slide', 'Slide'],
+  // Never substitute Idle for a fall: its looping limb motion fights the impact pose.
+  // Death is also excluded because its root translation can drive the player underground.
+  fall: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   hit: ['CharacterArmature|HitRecieve', 'CharacterArmature|HitRecieve_2', 'HitRecieve'],
   wave: ['CharacterArmature|Wave', 'Wave'],
   interact: ['CharacterArmature|Interact', 'Interact'],
@@ -127,7 +129,7 @@ function isFaceMesh(name: string): boolean {
   return /head|face|skin|neck/i.test(name);
 }
 function isHairMesh(name: string): boolean {
-  return /hair|hairstyle|brow/i.test(name);
+  return /hair|hairstyle/i.test(name);
 }
 function isBodyMesh(name: string): boolean {
   return /body|torso|shirt|hoodie/i.test(name);
@@ -214,6 +216,7 @@ export function buildRiggedPlayerModel(
   const skinColor = new THREE.Color(appearance.skinHex);
   const shoeColor = new THREE.Color(shoeHex);
   const clonedMats: THREE.Material[] = [];
+  const skinDetailBump = createSkinDetailBumpTexture();
 
   const applyMaterial = (mesh: THREE.Mesh, mat: THREE.Material): THREE.Material => {
     const std = mat.clone() as THREE.MeshStandardMaterial;
@@ -225,13 +228,26 @@ export function buildRiggedPlayerModel(
     if (/hair/i.test(matName) || isHairMesh(mName)) {
       std.color.setHex(appearance.hairColor);
       std.roughness = 0.88;
+    } else if (/eye/i.test(matName)) {
+      // Preserve the model's actual sclera/iris/pupil colors. The old broad
+      // "head mesh" test tinted these eye submeshes with skin color.
+      std.roughness = 0.22;
+      std.metalness = 0;
+    } else if (/eyebrow|brow/i.test(matName) || /eyebrow|brow/i.test(mName)) {
+      // Brows are their own facial feature, not part of the hair cap.
+      std.color.setHex(appearance.hairColor);
+      std.roughness = 0.9;
+      std.metalness = 0;
     } else if (/skin/i.test(matName) || isFaceMesh(mName)) {
       // Keep skin tint independent from each roster character's hair color.
       std.color.copy(skinColor);
       if (/darker/i.test(matName)) std.color.multiplyScalar(0.84);
-      std.roughness = 0.68;
-    } else if (/eye|eyebrow/i.test(matName)) {
-      std.roughness = 0.35;
+      // Matte skin with restrained micro-surface detail; no glossy/plastic finish.
+      std.roughness = 0.82;
+      std.metalness = 0;
+      std.bumpMap = skinDetailBump;
+      std.bumpScale = isCompactGpu ? 0.005 : 0.009;
+      std.userData.tarkamSkinDetail = true;
     } else if (/earring/i.test(matName)) {
       std.color.setHex(0xd4a44d);
       std.metalness = 0.6;
@@ -344,7 +360,10 @@ export function buildRiggedPlayerModel(
     setSurfaceDetail: (near: boolean) => {
       for (const material of clonedMats) {
         const standard = material as THREE.MeshStandardMaterial;
-        if (standard.bumpMap) standard.bumpScale = near ? 0.024 : 0;
+        if (!standard.bumpMap) continue;
+        standard.bumpScale = standard.userData.tarkamSkinDetail
+          ? (near ? (isCompactGpu ? 0.006 : 0.01) : 0.004)
+          : (near ? 0.024 : 0);
       }
     },
     restY,

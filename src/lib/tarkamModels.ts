@@ -6,6 +6,7 @@ import {
   createJerseyBackTexture,
   createJerseyFrontTexture,
   createKidFaceTexture,
+  createSkinDetailBumpTexture,
 } from './tarkamTextures';
 
 function mergeAndDispose(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -299,8 +300,21 @@ export function buildPlayerModel(
   const jerseyBackMat = new THREE.MeshStandardMaterial({ map: backTex, bumpMap: jerseyBump, bumpScale: 0.018, roughness: 0.86 });
   const shortsMat = new THREE.MeshStandardMaterial({ map: shortsTex, bumpMap: shortsBump, bumpScale: 0.024, roughness: 0.92 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(stripeHex).getHex(), roughness: 0.68 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(appearance.skinHex).getHex(), roughness: 0.68 });
-  const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62 });
+  const skinDetailBump = createSkinDetailBumpTexture();
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(appearance.skinHex).getHex(),
+    bumpMap: skinDetailBump,
+    bumpScale: 0.008,
+    roughness: 0.82,
+    metalness: 0,
+  });
+  const faceMat = new THREE.MeshStandardMaterial({
+    map: faceTex,
+    bumpMap: skinDetailBump,
+    bumpScale: 0.006,
+    roughness: 0.84,
+    metalness: 0,
+  });
   const sandalSoleMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.8 });
   const sandalStrapMat = new THREE.MeshStandardMaterial({ color: appearance.sandalColor, roughness: 0.58 });
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x22201d, roughness: 0.48 });

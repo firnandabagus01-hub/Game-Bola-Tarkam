@@ -36,6 +36,9 @@ jobs:
       - name: Unit and simulation regression tests
         run: bun run test
 
+      - name: Pack 05 rig validator unit tests
+        run: python3 scripts/mocap/test_pack05_validator.py
+
       - name: Set up Godot 4.3
         uses: chickensoft-games/setup-godot@v2
         with:
