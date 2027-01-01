@@ -38,11 +38,11 @@ export function auditHumanoidBoneNames(rawNames: readonly string[]): RigBoneAudi
 
   for (const side of ['left', 'right'] as const) {
     requireBone(side + ' shoulder/clavicle', (n) => hasSide(n, side) && /(?:shoulder|clavicle)$/.test(n));
-    requireBone(side + ' upper arm', (n) => hasSide(n, side) && /(?:upperarm|arm)$/.test(n));
+    requireBone(side + ' upper arm', (n) => hasSide(n, side) && /(?:upperarm|arm)$/.test(n) && !/forearm/.test(n));
     requireBone(side + ' forearm', (n) => hasSide(n, side) && /(?:forearm|lowerarm)$/.test(n));
     requireBone(side + ' hand/wrist', (n) => hasSide(n, side) && /hand$/.test(n));
-    requireBone(side + ' thigh', (n) => hasSide(n, side) && /(?:upleg|thigh)$/.test(n));
-    requireBone(side + ' knee/lower leg', (n) => hasSide(n, side) && /(?:leg|calf)$/.test(n));
+    requireBone(side + ' thigh', (n) => hasSide(n, side) && /(?:upperleg|upleg|thigh)$/.test(n));
+    requireBone(side + ' knee/lower leg', (n) => hasSide(n, side) && /(?:lowerleg|leg|calf)$/.test(n) && !/(?:upperleg|upleg)$/.test(n));
     requireBone(side + ' foot/ankle', (n) => hasSide(n, side) && /foot$/.test(n));
   }
 
