@@ -297,6 +297,8 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
   assert.ok(result.mappedBones.includes('hips'));
   assert.ok(result.mappedBones.includes('righthand'));
   assert.ok(result.hipScale > 0.6 && result.hipScale < 0.95);
+  assert.equal(result.rootMotionTransferred, false, 'hips.position must not be misclassified as scene root motion');
+  assert.equal(result.rootMotionNodeName, null);
 
   const mixer = new THREE.AnimationMixer(tgt);
   mixer.clipAction(result.clip).play();
