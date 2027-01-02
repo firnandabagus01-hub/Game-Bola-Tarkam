@@ -524,7 +524,14 @@ export function retargetClipToTargetRig(
       const bone = srcMap.get(key)!;
       srcRestWorldQuat.set(key, bone.getWorldQuaternion(new THREE.Quaternion()));
     }
-    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip);\n    const srcRootRestWorldPos = sourceMotionRoot.getWorldPosition(new THREE.Vector3());
+    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip);
+    const hasRootMotionTrack = sourceClip.tracks.some((track) => {
+      if (!track.name.endsWith('.position')) return false;
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      const candidate = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+      return candidate === sourceMotionRoot;
+    });
+    const srcRootRestWorldPos = sourceMotionRoot.getWorldPosition(new THREE.Vector3());
     const tgtRootRestLocalPos = targetRoot.position.clone();
     const srcHip = srcMap.get('hips');
     const srcRestHipWorldPos = srcHip
@@ -540,7 +547,7 @@ export function retargetClipToTargetRig(
     for (const key of mappedBones) quatBuffers.set(key, []);
     const hipPosBuffer: number[] = [];
     const rootPosBuffer: number[] = [];
-    const rootMotionTransferred = options.preserveRootPosition !== false;
+    const rootMotionTransferred = options.preserveRootPosition !== false && hasRootMotionTrack;
 
     const mixer = new THREE.AnimationMixer(sourceRoot);
     const action = mixer.clipAction(sourceClip);
