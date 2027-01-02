@@ -154,8 +154,11 @@ export function GeneratorBridge() {
       scene.add(target);
       const bounds = new THREE.Box3().setFromObject(target);
       const height = Math.max(0.1, bounds.max.y - bounds.min.y);
-      target.position.y -= bounds.min.y;
       target.scale.setScalar(1.65 / height);
+      target.updateMatrixWorld(true);
+      const scaledBounds = new THREE.Box3().setFromObject(target);
+      target.position.y -= scaledBounds.min.y;
+      target.updateMatrixWorld(true);
       const mixer = new THREE.AnimationMixer(target);
       mixerRef.current = mixer;
       mixer.clipAction(output[0]).play();
