@@ -299,6 +299,10 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
   assert.ok(result.hipScale > 0.6 && result.hipScale < 0.95);
   assert.equal(result.rootMotionTransferred, false, 'hips.position must not be misclassified as scene root motion');
   assert.equal(result.rootMotionNodeName, null);
+  assert.ok(result.sourceTrackCount >= 2);
+  assert.ok(result.animatedBones.includes('leftupperleg'), 'diagnostics must identify the moving leg');
+  assert.ok(result.maxRotationRad > 0.4, 'diagnostics must report meaningful angular motion');
+  assert.ok(result.bodyRegionCoverage.includes('leftLeg'), 'diagnostics must report active body regions');
 
   const mixer = new THREE.AnimationMixer(tgt);
   mixer.clipAction(result.clip).play();
@@ -346,6 +350,7 @@ test('retargeter transfers source scene root translation into the target root tr
 
   assert.equal(result.rootMotionTransferred, true);
   assert.equal(result.rootMotionNodeName, 'CharacterArmature');
+  assert.ok(result.rootTravel > 0.09, 'diagnostics must report transferred root travel');
   const rootTrack = result.clip.tracks.find((track) => track.name === 'Bip02Root.position');
   assert.ok(rootTrack, 'target root translation track must be generated');
 
