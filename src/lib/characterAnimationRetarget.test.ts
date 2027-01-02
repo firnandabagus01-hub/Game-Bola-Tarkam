@@ -13,6 +13,29 @@ import {
   type YouthFootballClipId,
 } from './characterAnimationRetarget';
 
+test('canonical humanoid mapping preserves all 40 finger joints across Biped and Mixamo naming', () => {
+  const fingers = ['thumb', 'index', 'middle', 'ring', 'pinky'] as const;
+  const sides = ['left', 'right'] as const;
+  for (const side of sides) {
+    for (const finger of fingers) {
+      for (let segment = 1; segment <= 4; segment++) {
+        const key = `${side}${finger}${segment}`;
+        const semanticName = `${side === 'left' ? 'Left' : 'Right'}Hand${finger[0].toUpperCase()}${finger.slice(1)}${segment}`;
+        assert.equal(canonicalHumanoidBone(semanticName), key, semanticName);
+      }
+    }
+  }
+
+  const bipedFingerNames = [
+    'Bip02 L Finger0', 'Bip02 L Finger01', 'Bip02 L Finger02', 'Bip02 L Finger03',
+    'Bip02 R Finger4', 'Bip02 R Finger41', 'Bip02 R Finger42', 'Bip02 R Finger43',
+  ];
+  assert.deepEqual(
+    bipedFingerNames.map(canonicalHumanoidBone),
+    ['leftthumb1', 'leftthumb2', 'leftthumb3', 'leftthumb4', 'rightpinky1', 'rightpinky2', 'rightpinky3', 'rightpinky4'],
+  );
+});
+
 function createSyntheticBipedRig(prefix: 'Bip02' | 'Bip01', scale = 1): THREE.Group {
   const root = new THREE.Group();
   root.name = `${prefix}Root`;
@@ -222,7 +245,7 @@ test('canonicalizes common Mixamo, CharacterArmature, Bip01, and Bip02 humanoid 
   assert.equal(canonicalHumanoidBone('Root'), '');
   assert.equal(canonicalHumanoidBone('Bip02 LEye'), '');
   assert.equal(canonicalHumanoidBone('Bip02 RMasseter'), '');
-  assert.equal(canonicalHumanoidBone('Bip02 L Finger01'), '');
+  assert.equal(canonicalHumanoidBone('Bip02 L Finger01'), 'leftthumb2');
 });
 
 test('reports compatible body joints without claiming a retarget has happened', () => {
@@ -274,6 +297,12 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
   assert.ok(result.mappedBones.includes('hips'));
   assert.ok(result.mappedBones.includes('righthand'));
   assert.ok(result.hipScale > 0.6 && result.hipScale < 0.95);
+  assert.equal(result.rootMotionTransferred, false, 'hips.position must not be misclassified as scene root motion');
+  assert.equal(result.rootMotionNodeName, null);
+  assert.ok(result.sourceTrackCount >= 2);
+  assert.ok(result.animatedBones.includes('leftupperleg'), 'diagnostics must identify the moving leg');
+  assert.ok(result.maxRotationRad > 0.4, 'diagnostics must report meaningful angular motion');
+  assert.ok(result.bodyRegionCoverage.includes('leftLeg'), 'diagnostics must report active body regions');
 
   const mixer = new THREE.AnimationMixer(tgt);
   mixer.clipAction(result.clip).play();
@@ -298,6 +327,46 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
   assert.equal(report.quaternionsNormalized, true);
   assert.ok(report.maxBoneLengthDrift < 0.002);
   assert.ok(report.maxScaleDrift < 0.001);
+});
+
+test('retargeter transfers source scene root translation into the target root track exactly once', () => {
+  const src = new THREE.Group();
+  const armature = createSyntheticLegacySource();
+  src.add(armature); // Match GLTFLoader: a static scene wrapper contains the animated armature.
+  const tgt = createSyntheticBipedRig('Bip02', 1.0);
+  const srcClip = new THREE.AnimationClip('root_translation', 0.5, [
+    new THREE.VectorKeyframeTrack(
+      'CharacterArmature.position',
+      [0, 0.25, 0.5],
+      [0, 0, 0, 0.1, 0, 0, 0.2, 0, 0],
+    ),
+  ]);
+
+  const result = retargetClipToTargetRig(src, srcClip, tgt, {
+    clipName: 'root_translation_retargeted',
+    sampleFps: 20,
+    armRelaxRad: 0,
+  });
+
+  assert.equal(result.rootMotionTransferred, true);
+  assert.equal(result.rootMotionNodeName, 'CharacterArmature');
+  assert.ok(result.rootTravel > 0.09, 'diagnostics must report transferred root travel');
+  const rootTrack = result.clip.tracks.find((track) => track.name === 'Bip02Root.position');
+  assert.ok(rootTrack, 'target root translation track must be generated');
+
+  const mixer = new THREE.AnimationMixer(tgt);
+  mixer.clipAction(result.clip).play();
+  mixer.setTime(0.25);
+  tgt.updateMatrixWorld(true);
+
+  const expectedRootX = 0.1 * result.hipScale;
+  assert.ok(
+    Math.abs(tgt.position.x - expectedRootX) < 0.002,
+    `expected root X ${expectedRootX.toFixed(4)}, got ${tgt.position.x.toFixed(4)}`,
+  );
+
+  mixer.stopAllAction();
+  mixer.uncacheRoot(tgt);
 });
 
 test('all 29 youth football biomechanics clips verify cleanly on Bip02 and Bip01 rigs without distortion, ground penetration, or joint issues', () => {

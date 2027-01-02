@@ -31,7 +31,14 @@ export type CanonicalBoneKey =
   | 'rightupperleg'
   | 'rightlowerleg'
   | 'rightfoot'
-  | 'righttoe';
+  | 'righttoe'
+  | `${'left' | 'right'}${'thumb' | 'index' | 'middle' | 'ring' | 'pinky'}${1 | 2 | 3 | 4}`;
+
+const FINGER_BONE_KEYS: CanonicalBoneKey[] = (['left', 'right'] as const).flatMap((side) =>
+  (['thumb', 'index', 'middle', 'ring', 'pinky'] as const).flatMap((finger) =>
+    ([1, 2, 3, 4] as const).map((segment) => `${side}${finger}${segment}` as CanonicalBoneKey),
+  ),
+);
 
 export const CANONICAL_BONE_ORDER: readonly CanonicalBoneKey[] = [
   'hips',
@@ -56,6 +63,7 @@ export const CANONICAL_BONE_ORDER: readonly CanonicalBoneKey[] = [
   'rightlowerleg',
   'rightfoot',
   'righttoe',
+  ...FINGER_BONE_KEYS,
 ] as const;
 
 export type YouthFootballClipCategory =
@@ -184,6 +192,13 @@ export interface RetargetResult {
   skippedBones: CanonicalBoneKey[];
   hipScale: number;
   usedReferenceClip: boolean;
+  rootMotionTransferred: boolean;
+  rootMotionNodeName: string | null;
+  sourceTrackCount: number;
+  animatedBones: CanonicalBoneKey[];
+  maxRotationRad: number;
+  bodyRegionCoverage: string[];
+  rootTravel: number;
 }
 
 export interface AnimationVerificationReport {
@@ -229,7 +244,7 @@ export interface LoadedSkeletonAudit {
 
 const clean = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-const SIDE_PART_SUFFIX = '(?:clavicle|shoulder|upperarm|arm|forearm|lowerarm|hand|wrist|thigh|upperleg|upleg|calf|lowerleg|leg|foot|ankle|toe\\d*|finger\\d*)';
+const SIDE_PART_SUFFIX = '(?:clavicle|shoulder|upperarm|arm|forearm|lowerarm|hand|wrist|thigh|upperleg|upleg|calf|lowerleg|leg|foot|ankle|toe\d*|finger\\d*)';
 const LEFT_SIDE_RE = new RegExp(`(?:left|(?:^|bip\\d*)l${SIDE_PART_SUFFIX}|\\.l$|_l$)`);
 const RIGHT_SIDE_RE = new RegExp(`(?:right|(?:^|bip\\d*)r${SIDE_PART_SUFFIX}|\\.r$|_r$)`);
 
@@ -264,6 +279,17 @@ export function canonicalHumanoidBone(name: string): string {
   if (/(lowerleg|calf|leg)$/.test(n)) return prefix + 'lowerleg';
   if (/(foot|ankle)$/.test(n)) return prefix + 'foot';
   if (/toe\d*$/.test(n) || /toebase$/.test(n) || /toeend$/.test(n)) return prefix + 'toe';
+  // Preserve metacarpal/base joints and phalanges as independent animated bones.
+  if (side) {
+    const semanticFinger = n.match(/(?:lefthand|righthand)?(thumb|index|middle|ring|pinky)([1-4])$/);
+    if (semanticFinger) return `${prefix}${semanticFinger[1]}${semanticFinger[2]}`;
+    const bipedFinger = n.match(/finger([0-4])([0-3])?$/);
+    if (bipedFinger) {
+      const finger = (['thumb', 'index', 'middle', 'ring', 'pinky'] as const)[Number(bipedFinger[1])];
+      const segment = bipedFinger[2] === undefined ? 1 : Number(bipedFinger[2]) + 1;
+      return `${prefix}${finger}${segment}`;
+    }
+  }
   return '';
 }
 
@@ -405,6 +431,51 @@ function detectArmRelaxOffset(boneMap: Map<CanonicalBoneKey, THREE.Object3D>): n
   return Math.max(0, Math.min(1.1, angleFromDown - 0.24));
 }
 
+function findRootMotionNode(
+  sourceRoot: THREE.Object3D,
+  clip: THREE.AnimationClip,
+  sourceHips: THREE.Object3D | undefined,
+): THREE.Object3D {
+  // Root translation belongs to an ancestor of the hips (usually the
+  // animated armature inside a static GLTF scene wrapper). A hips.position
+  // track is pelvis motion and must remain in the hips channel.
+  let selected: THREE.Object3D = sourceRoot;
+  let selectedDepth = Number.POSITIVE_INFINITY;
+  const depthFromRoot = (object: THREE.Object3D): number => {
+    let depth = 0;
+    let current: THREE.Object3D | null = object;
+    while (current && current !== sourceRoot) {
+      depth += 1;
+      current = current.parent;
+    }
+    return current === sourceRoot ? depth : Number.POSITIVE_INFINITY;
+  };
+
+  for (const track of clip.tracks) {
+    if (!track.name.endsWith('.position')) continue;
+    const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+    const candidate = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+    if (!candidate || candidate === sourceRoot || candidate === sourceHips) continue;
+
+    let ancestor = sourceHips?.parent ?? null;
+    let containsHips = false;
+    while (ancestor) {
+      if (ancestor === candidate) {
+        containsHips = true;
+        break;
+      }
+      ancestor = ancestor.parent;
+    }
+    if (!containsHips) continue;
+
+    const depth = depthFromRoot(candidate);
+    if (depth < selectedDepth) {
+      selected = candidate;
+      selectedDepth = depth;
+    }
+  }
+  return selected;
+}
 function buildSampleTimes(duration: number, fps: number): number[] {
   const safeDuration = Math.max(0.05, duration);
   const steps = Math.max(2, Math.ceil(safeDuration * fps));
@@ -471,6 +542,15 @@ export function retargetClipToTargetRig(
       const bone = srcMap.get(key)!;
       srcRestWorldQuat.set(key, bone.getWorldQuaternion(new THREE.Quaternion()));
     }
+    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip, srcMap.get('hips'));
+    const hasRootMotionTrack = sourceClip.tracks.some((track) => {
+      if (!track.name.endsWith('.position')) return false;
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      const candidate = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+      return candidate === sourceMotionRoot;
+    });
+    const srcRootRestWorldPos = sourceMotionRoot.getWorldPosition(new THREE.Vector3());
+    const tgtRootRestLocalPos = targetRoot.position.clone();
     const srcHip = srcMap.get('hips');
     const srcRestHipWorldPos = srcHip
       ? srcHip.getWorldPosition(new THREE.Vector3())
@@ -483,7 +563,20 @@ export function retargetClipToTargetRig(
 
     const quatBuffers = new Map<CanonicalBoneKey, number[]>();
     for (const key of mappedBones) quatBuffers.set(key, []);
+    const animatedSourceBones = new Set<CanonicalBoneKey>();
+    const maxRotationByBone = new Map<CanonicalBoneKey, number>();
+    const sourceTrackKeys = new Set<CanonicalBoneKey>();
+    for (const track of sourceClip.tracks) {
+      if (!track.name.endsWith('.quaternion')) continue;
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      const sourceNode = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+      if (!sourceNode) continue;
+      const key = canonicalHumanoidBone(sourceNode.name) as CanonicalBoneKey;
+      if (mappedBones.includes(key)) sourceTrackKeys.add(key);
+    }
     const hipPosBuffer: number[] = [];
+    const rootPosBuffer: number[] = [];
+    const rootMotionTransferred = options.preserveRootPosition !== false && hasRootMotionTrack;
 
     const mixer = new THREE.AnimationMixer(sourceRoot);
     const action = mixer.clipAction(sourceClip);
@@ -496,6 +589,8 @@ export function retargetClipToTargetRig(
     const tmpInvParentQ = new THREE.Quaternion();
     const tmpLocalQ = new THREE.Quaternion();
     const tmpSrcHipPos = new THREE.Vector3();
+    const tmpSrcRootPos = new THREE.Vector3();
+    const tmpRootDelta = new THREE.Vector3();
     const tmpWorldPos = new THREE.Vector3();
     const tmpRelaxL = makeWorldAxisDeltaQuat(WORLD_Z, -armRelax);
     const tmpRelaxR = makeWorldAxisDeltaQuat(WORLD_Z, armRelax);
@@ -507,6 +602,23 @@ export function retargetClipToTargetRig(
       // Reset target to rest before applying topological frame pose
       restoreTransforms(tgtSnapshot);
 
+      // Transfer scene/root translation independently from pelvis motion.
+      if (rootMotionTransferred) {
+        sourceMotionRoot.getWorldPosition(tmpSrcRootPos);
+        tmpRootDelta.copy(tmpSrcRootPos).sub(srcRootRestWorldPos).multiplyScalar(hipScale);
+        tmpWorldPos.copy(tgtRootRestLocalPos);
+        if (targetRoot.parent) {
+          targetRoot.parent.localToWorld(tmpWorldPos);
+          tmpWorldPos.add(tmpRootDelta);
+          targetRoot.parent.worldToLocal(tmpWorldPos);
+        } else {
+          tmpWorldPos.add(tmpRootDelta);
+        }
+        targetRoot.position.copy(tmpWorldPos);
+        rootPosBuffer.push(tmpWorldPos.x, tmpWorldPos.y, tmpWorldPos.z);
+        targetRoot.updateMatrixWorld(true);
+      }
+
       for (const key of mappedBones) {
         const srcBone = srcMap.get(key)!;
         const tgtBone = tgtMap.get(key)!;
@@ -515,6 +627,9 @@ export function retargetClipToTargetRig(
 
         srcBone.getWorldQuaternion(tmpSrcWorldQ);
         tmpDeltaQ.copy(tmpSrcWorldQ).multiply(tmpInvParentQ.copy(srcRestQ).invert()).normalize();
+        const angularExcursion = tmpDeltaQ.angleTo(new THREE.Quaternion());
+        if (angularExcursion > (maxRotationByBone.get(key) ?? 0)) maxRotationByBone.set(key, angularExcursion);
+        if (angularExcursion >= 0.025) animatedSourceBones.add(key);
 
         // Start from target rest orientation, apply optional arm relax before swing delta
         tmpTgtWorldQ.copy(tgtRestQ);
@@ -536,7 +651,9 @@ export function retargetClipToTargetRig(
 
         if (key === 'hips' && srcHip && tgtHip && options.preserveRootPosition !== false) {
           srcHip.getWorldPosition(tmpSrcHipPos);
-          tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
+          // Root displacement is already on targetRoot; transfer only local pelvis motion.
+          sourceMotionRoot.getWorldPosition(tmpSrcRootPos).sub(srcRootRestWorldPos);
+          tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).sub(tmpSrcRootPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
           if (tgtHip.parent) {
             tgtHip.parent.worldToLocal(tmpWorldPos);
           }
@@ -562,6 +679,32 @@ export function retargetClipToTargetRig(
     if (tgtHip && hipPosBuffer.length === times.length * 3) {
       tracks.push(new THREE.VectorKeyframeTrack(`${tgtHip.name}.position`, times, hipPosBuffer));
     }
+    if (rootMotionTransferred && rootPosBuffer.length === times.length * 3) {
+      tracks.push(new THREE.VectorKeyframeTrack(`${targetRoot.name}.position`, times, rootPosBuffer));
+    }
+
+    const regionDefinitions: Record<string, CanonicalBoneKey[]> = {
+      torso: ['hips', 'spine', 'spine1', 'chest'],
+      head: ['neck', 'head'],
+      leftArm: ['leftshoulder', 'leftupperarm', 'leftforearm', 'lefthand'],
+      rightArm: ['rightshoulder', 'rightupperarm', 'rightforearm', 'righthand'],
+      leftLeg: ['leftupperleg', 'leftlowerleg', 'leftfoot', 'lefttoe'],
+      rightLeg: ['rightupperleg', 'rightlowerleg', 'rightfoot', 'righttoe'],
+      fingers: FINGER_BONE_KEYS,
+    };
+    const bodyRegionCoverage = Object.entries(regionDefinitions)
+      .filter(([, keys]) => keys.some((key) => animatedSourceBones.has(key)))
+      .map(([region]) => region);
+    let rootTravel = 0;
+    if (rootMotionTransferred && rootPosBuffer.length >= 6) {
+      for (let i = 0; i < rootPosBuffer.length; i += 3) {
+        const dx = rootPosBuffer[i] - rootPosBuffer[0];
+        const dy = rootPosBuffer[i + 1] - rootPosBuffer[1];
+        const dz = rootPosBuffer[i + 2] - rootPosBuffer[2];
+        rootTravel = Math.max(rootTravel, Math.hypot(dx, dy, dz));
+      }
+    }
+    const maxRotationRad = Math.max(0, ...maxRotationByBone.values());
 
     return {
       clip: new THREE.AnimationClip(options.clipName ?? sourceClip.name, Math.max(0.05, sourceClip.duration), tracks),
@@ -569,6 +712,13 @@ export function retargetClipToTargetRig(
       skippedBones,
       hipScale,
       usedReferenceClip,
+      rootMotionTransferred: rootMotionTransferred && rootPosBuffer.length === times.length * 3,
+      rootMotionNodeName: rootMotionTransferred && rootPosBuffer.length === times.length * 3 ? sourceMotionRoot.name || null : null,
+      sourceTrackCount: sourceClip.tracks.length,
+      animatedBones: [...animatedSourceBones],
+      maxRotationRad,
+      bodyRegionCoverage,
+      rootTravel,
     };
   } finally {
     restoreTransforms(srcSnapshot);
