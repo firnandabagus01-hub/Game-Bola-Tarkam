@@ -66,6 +66,27 @@ const CURATED_MOCAP_SOURCES = [
 type ClipSourceMode = 'football' | 'legacy';
 type CategoryFilter = 'all' | YouthFootballClipCategory;
 
+function classifyMocapClip(name: string, path = ''): { category: YouthFootballClipCategory; label: string; loop: boolean; ballSync: PlaybackEntry['ballSync'] } {
+  const raw = name.replace(/[_|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const n = `${path} ${name}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  const has = (...words: string[]) => words.some((word) => n.includes(word));
+  if (has('goalkeeper', 'keeper', 'gk ', 'gk_')) return { category: 'goalkeeper', label: `Kiper · ${raw}`, loop: false, ballSync: 'gk_dive_reach' };
+  if (has('idle', 'neutral', 'stand')) return { category: 'locomotion', label: `Sikap Siap · ${raw}`, loop: true, ballSync: 'none' };
+  if (has('wave', 'celebration', 'victory', 'cheer', 'fist pump')) return { category: 'celebration', label: `Selebrasi · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('hit', 'tackle', 'slide tackle', 'sliding', 'block', 'intercept')) return { category: 'defense', label: `Bertahan · ${raw}`, loop: false, ballSync: 'kick_contact' };
+  if (has('fall', 'dive', 'get up', 'getup', 'recover')) return { category: 'defense', label: `Jatuh / Recovery · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('header', 'heading', 'head ball')) return { category: 'attack', label: `Sundulan · ${raw}`, loop: false, ballSync: 'header_apex' };
+  if (has('kick', 'penalty', 'shoot', 'shot', 'pass', 'cross')) return { category: 'attack', label: `Tendangan / Umpan · ${raw}`, loop: false, ballSync: 'kick_contact' };
+  if (has('dribble', 'ball control', 'ball touch', 'juggle')) return { category: 'control', label: `Kontrol Bola · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'dribble_feet' };
+  if (has('turn right', 'turnright', 'turn r')) return { category: 'locomotion', label: `Berbelok kanan · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('turn left', 'turnleft', 'turn l')) return { category: 'locomotion', label: `Berbelok kiri · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('turn', 'pivot', 'cut', 'change direction')) return { category: 'locomotion', label: `Berbelok · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('run right', 'runright')) return { category: 'locomotion', label: `Lari arah kanan · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'none' };
+  if (has('run left', 'runleft')) return { category: 'locomotion', label: `Lari arah kiri · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'none' };
+  if (has('run', 'sprint', 'jog', 'walk', 'step', 'locomotion')) return { category: 'locomotion', label: `Gerak · ${raw}`, loop: /loop|cycle|run|walk|jog/i.test(name), ballSync: 'none' };
+  return { category: 'control', label: `Gerak lain · ${raw}`, loop: false, ballSync: 'none' };
+}
+
 const BALL_RADIUS_REF = 0.165;
 
 const CATEGORY_TABS: ReadonlyArray<{ id: CategoryFilter; label: string }> = [
@@ -107,6 +128,7 @@ interface PlaybackEntry {
   source: ClipSourceMode;
   loop: boolean;
   ballSync: 'none' | 'dribble_feet' | 'kick_contact' | 'header_apex' | 'header_diving' | 'chest_cushion' | 'thigh_cushion' | 'gk_hands' | 'gk_dive_reach';
+  category?: YouthFootballClipCategory;
   clip: THREE.AnimationClip;
   report: AnimationVerificationReport;
 }
@@ -422,6 +444,7 @@ export function YouthCharacterPreview() {
             source: 'football',
             loop: meta.loop,
             ballSync: meta.ballSync,
+            category: meta.category,
             clip,
             report,
           };
@@ -515,6 +538,7 @@ export function YouthCharacterPreview() {
                   source: 'legacy',
                   loop: alias.loop,
                   ballSync: alias.sourceName.includes('Kick') ? 'kick_contact' : 'none',
+                  category: classifyMocapClip(alias.sourceName).category,
                   clip: retargeted.clip,
                   report,
                 });
@@ -533,19 +557,16 @@ export function YouthCharacterPreview() {
                     clipName: `mocap_${result.value.name.replace(/[^a-z0-9]+/gi, '_')}_${srcClip.name}`,
                     sampleFps: 24,
                   });
-                  const label = `${result.value.name} · ${srcClip.name}`;
+                  const classification = classifyMocapClip(srcClip.name, result.value.path);
+                  const label = `${result.value.name} · ${classification.label}`;
                   const report = verifyRetargetedAnimationClip(model, retargeted.clip, label, 'legacy');
-                  const path = result.value.path.toLowerCase();
-                  const ballSync =
-                    path.includes('header') ? 'header_apex' :
-                    path.includes('kick') || path.includes('penalty') ? 'kick_contact' :
-                    path.includes('dribble') ? 'dribble_feet' : 'none';
                   legacyRetargeted.push({
                     key: `mocap:${result.value.path}:${srcClip.name}`,
                     label,
                     source: 'legacy',
-                    loop: path.includes('dribble'),
-                    ballSync,
+                    loop: classification.loop,
+                    ballSync: classification.ballSync,
+                    category: classification.category,
                     clip: retargeted.clip,
                     report,
                   });
@@ -775,8 +796,9 @@ export function YouthCharacterPreview() {
     setClipMode(nextMode);
     if (nextMode === 'football') {
       setActiveClipKey('idle');
-    } else if (LEGACY_CLIP_ALIASES[0]) {
-      setActiveClipKey(LEGACY_CLIP_ALIASES[0].sourceName);
+    } else {
+      const firstLegacy = entriesRef.current.find((entry) => entry.source === 'legacy' && (categoryFilter === 'all' || entry.category === categoryFilter));
+      setActiveClipKey(firstLegacy?.key ?? LEGACY_CLIP_ALIASES[0]?.sourceName ?? '');
     }
   };
 
@@ -953,9 +975,8 @@ export function YouthCharacterPreview() {
           </div>
         </div>
 
-        {clipMode === 'football' && (
-          <div className="flex flex-wrap gap-1 border-t border-[#2d2722] pt-2">
-            {CATEGORY_TABS.map((tab) => (
+        <div className="flex flex-wrap gap-1 border-t border-[#2d2722] pt-2">
+          {CATEGORY_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -968,9 +989,8 @@ export function YouthCharacterPreview() {
               >
                 {tab.label}
               </button>
-            ))}
-          </div>
-        )}
+          ))}
+        </div>
 
         <div className="flex flex-wrap gap-1.5">
           {clipMode === 'football'
@@ -1009,35 +1029,26 @@ export function YouthCharacterPreview() {
                   </button>
                 );
               })
-            : LEGACY_CLIP_ALIASES.map((alias) => {
-                const rep = legacyReports.find((r) => r.clipName === `retarget_${alias.sourceName}`);
-                const active = activeClipKey === alias.sourceName;
+            : entriesRef.current.filter((entry) => entry.source === 'legacy' && (categoryFilter === 'all' || entry.category === categoryFilter)).map((entry) => {
+                const rep = legacyReports.find((r) => r.clipName === entry.report.clipName);
+                const active = activeClipKey === entry.key;
                 return (
                   <button
-                    key={alias.sourceName}
+                    key={entry.key}
                     type="button"
-                    disabled={!rep}
                     onClick={() => {
-                      setActiveClipKey(alias.sourceName);
+                      setActiveClipKey(entry.key);
                       setPlaying(true);
                     }}
-                    className={`rounded-md border px-2.5 py-1.5 text-xs disabled:opacity-40 ${
+                    className={`rounded-md border px-2.5 py-1.5 text-xs ${
                       active
                         ? 'border-[#F2C14E] bg-[#3a3020] text-white'
                         : 'border-[#403932] bg-[#211d19] text-[#CFC8BE]'
                     }`}
                   >
-                    <span>{alias.label}</span>
+                    <span>{entry.label}</span>
                     {rep && (
-                      <span
-                        className={`ml-1.5 font-mono text-[10px] ${
-                          rep.status === 'PASS'
-                            ? 'text-[#7CE08A]'
-                            : rep.status === 'WARN'
-                              ? 'text-[#F2C14E]'
-                              : 'text-[#F27979]'
-                        }`}
-                      >
+                      <span className={`ml-1.5 font-mono text-[10px] ${rep.status === 'PASS' ? 'text-[#7CE08A]' : rep.status === 'WARN' ? 'text-[#F2C14E]' : 'text-[#F27979]'}`}>
                         {rep.status}
                       </span>
                     )}
