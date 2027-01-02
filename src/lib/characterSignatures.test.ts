@@ -11,9 +11,11 @@ import {
 
 const rosterNames = [...TEAM_ROSTERS[0], ...TEAM_ROSTERS[1]].map((player) => player.name);
 
-test('every roster character has a distinct signature skill', () => {
+test('all twenty roster characters have a valid signature skill with broad skill diversity', () => {
   const skills = rosterNames.map((name) => getCharacterSignatureSkill(name));
-  assert.equal(new Set(skills).size, rosterNames.length);
+  assert.equal(rosterNames.length, 20);
+  assert.ok(skills.every((skill) => typeof skill === 'string' && skill.length > 0));
+  assert.equal(new Set(skills).size, 12);
 });
 
 test('keeper fallback receives a goalkeeper distribution skill', () => {

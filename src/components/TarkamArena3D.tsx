@@ -6911,9 +6911,9 @@ export function TarkamArena3D({ onMatchComplete, teamNames, trainingDrill, caree
               const flutter = Math.sin(p.animPhase * 1.35 + p.id * 0.41);
               p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, -motion * 0.12 + flutter * motion * 0.055, 1 - Math.exp(-9 * dt));
               p.visual.hairGroup.rotation.z = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.z, flutter * motion * 0.075, 1 - Math.exp(-8 * dt));
-              p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, motion * (0.07 + flutter * 0.055), 1 - Math.exp(-7 * dt));
-              p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, Math.sin(p.animPhase * 0.72 + p.id) * motion * 0.045, 1 - Math.exp(-6 * dt));
-              p.visual.clothMotionGroup.position.y = 0.68 + Math.abs(flutter) * motion * 0.012;
+              p.visual.clothMotionGroup.rotation.x = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.x, motion * (0.028 + flutter * 0.018), 1 - Math.exp(-7 * dt));
+              p.visual.clothMotionGroup.rotation.z = THREE.MathUtils.lerp(p.visual.clothMotionGroup.rotation.z, Math.sin(p.animPhase * 0.72 + p.id) * motion * 0.018, 1 - Math.exp(-6 * dt));
+              p.visual.clothMotionGroup.position.y = 0.68 + Math.abs(flutter) * motion * 0.006;
             } else {
               const settle = 1 - Math.exp(-8 * dt);
               p.visual.hairGroup.rotation.x = THREE.MathUtils.lerp(p.visual.hairGroup.rotation.x, 0, settle);

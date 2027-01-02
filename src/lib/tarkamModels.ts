@@ -84,6 +84,15 @@ export interface KidAppearance {
   footwear: FootwearStyle;
   sandalColor: number;
   mood: 'happy' | 'focused' | 'keeper';
+  /** Stable silhouette controls; values stay close to child-proportion base mesh. */
+  physique?: {
+    shoulderScale: number;
+    heightScale: number;
+    torsoDepthScale: number;
+    headScale: number;
+    legLengthScale: number;
+    armLengthScale: number;
+  };
 }
 
 export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
@@ -94,6 +103,10 @@ export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
     { name: 'Dika', number: '7', skinHex: '#C3875C', hairColor: 0x281e18, hairStyle: 'poni', footwear: 'nyeker', sandalColor: 0x2b6cb0, mood: 'happy' },
     { name: 'Bagas', number: '9', skinHex: '#B97B50', hairColor: 0x1b1512, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xd97706, mood: 'focused' },
     { name: 'Rendi', number: '6', skinHex: '#C58A5E', hairColor: 0x1d1714, hairStyle: 'jabrik', footwear: 'sepatu', sandalColor: 0x1e6b4f, mood: 'focused' },
+    { name: 'Ilham', number: '12', skinHex: '#B77A53', hairColor: 0x211814, hairStyle: 'poni', footwear: 'nyeker', sandalColor: 0x315f9d, mood: 'focused', physique: { shoulderScale: 0.96, heightScale: 0.98, torsoDepthScale: 0.94, headScale: 1.04, legLengthScale: 1.02, armLengthScale: 0.98 } },
+    { name: 'Damar', number: '13', skinHex: '#D09A70', hairColor: 0x171311, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xc83e2b, mood: 'happy', physique: { shoulderScale: 1.05, heightScale: 0.97, torsoDepthScale: 1.08, headScale: 1.01, legLengthScale: 0.96, armLengthScale: 1.03 } },
+    { name: 'Fikri', number: '14', skinHex: '#C2875E', hairColor: 0x2a1c16, hairStyle: 'bandana', footwear: 'sepatu', sandalColor: 0x285c46, mood: 'focused', physique: { shoulderScale: 0.98, heightScale: 1.04, torsoDepthScale: 0.96, headScale: 0.97, legLengthScale: 1.08, armLengthScale: 0.98 } },
+    { name: 'Aldi', number: '15', skinHex: '#B77B56', hairColor: 0x1a1512, hairStyle: 'jabrik', footwear: 'nyeker', sandalColor: 0x2e7d54, mood: 'happy', physique: { shoulderScale: 1.07, heightScale: 1.01, torsoDepthScale: 1.04, headScale: 1.03, legLengthScale: 0.98, armLengthScale: 1.05 } },
   ],
   1: [
     { name: 'Joko', number: '1', skinHex: '#BF8459', hairColor: 0x1b1612, hairStyle: 'topi', footwear: 'sepatu', sandalColor: 0x2b6cb0, mood: 'keeper' },
@@ -102,6 +115,10 @@ export const TEAM_ROSTERS: Record<0 | 1, KidAppearance[]> = {
     { name: 'Farhan', number: '8', skinHex: '#C78C60', hairColor: 0x231b16, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xc83e2b, mood: 'happy' },
     { name: 'Gilang', number: '11', skinHex: '#D19A6E', hairColor: 0x1d1714, hairStyle: 'bandana', footwear: 'sandal', sandalColor: 0x2e7d54, mood: 'focused' },
     { name: 'Wahyu', number: '3', skinHex: '#BC8156', hairColor: 0x1b1512, hairStyle: 'poni', footwear: 'sepatu', sandalColor: 0x1f4e7a, mood: 'focused' },
+    { name: 'Raka', number: '12', skinHex: '#D29A6E', hairColor: 0x241a15, hairStyle: 'topi', footwear: 'nyeker', sandalColor: 0x1f4e7a, mood: 'happy', physique: { shoulderScale: 0.95, heightScale: 1.03, torsoDepthScale: 0.94, headScale: 1.06, legLengthScale: 1.06, armLengthScale: 0.95 } },
+    { name: 'Yoga', number: '13', skinHex: '#B77A52', hairColor: 0x191411, hairStyle: 'keriting', footwear: 'sandal', sandalColor: 0xc83e2b, mood: 'focused', physique: { shoulderScale: 1.08, heightScale: 0.98, torsoDepthScale: 1.1, headScale: 0.98, legLengthScale: 0.94, armLengthScale: 1.06 } },
+    { name: 'Rian', number: '14', skinHex: '#C58A61', hairColor: 0x2b1e17, hairStyle: 'poni', footwear: 'sepatu', sandalColor: 0x2e7d54, mood: 'focused', physique: { shoulderScale: 0.97, heightScale: 1.06, torsoDepthScale: 0.95, headScale: 0.96, legLengthScale: 1.1, armLengthScale: 0.97 } },
+    { name: 'Eko', number: '15', skinHex: '#BF8459', hairColor: 0x171311, hairStyle: 'peci', footwear: 'nyeker', sandalColor: 0x2b6cb0, mood: 'happy', physique: { shoulderScale: 1.06, heightScale: 0.96, torsoDepthScale: 1.07, headScale: 1.05, legLengthScale: 0.95, armLengthScale: 1.04 } },
   ],
 };
 
@@ -307,9 +324,13 @@ export function buildPlayerModel(
 
   // Stable per-player silhouette: height, shoulder width and depth vary subtly.
   const physiqueSeed = Array.from(appearance.name).reduce((value, char) => (value * 33 + char.charCodeAt(0)) >>> 0, 11);
-  const build = 0.94 + (physiqueSeed % 13) * 0.01;
-  const stature = 0.96 + ((physiqueSeed >>> 4) % 9) * 0.01;
-  const depth = 0.94 + ((physiqueSeed >>> 8) % 11) * 0.012;
+  const physique = appearance.physique;
+  const build = physique?.shoulderScale ?? (0.94 + (physiqueSeed % 13) * 0.01);
+  const stature = physique?.heightScale ?? (0.96 + ((physiqueSeed >>> 4) % 9) * 0.01);
+  const depth = physique?.torsoDepthScale ?? (0.94 + ((physiqueSeed >>> 8) % 11) * 0.012);
+  const headScale = physique?.headScale ?? (0.96 + (physiqueSeed % 5) * 0.02);
+  const legLengthScale = physique?.legLengthScale ?? 1;
+  const armLengthScale = physique?.armLengthScale ?? 1;
   bodyTilt.scale.set(build, stature, depth);
 
   // Torso (proportional kid torso with front sash & back number/name!)
@@ -366,7 +387,7 @@ export function buildPlayerModel(
   bodyTilt.add(headGroup);
 
   const head = new THREE.Mesh(
-    new THREE.SphereGeometry(0.265 * (0.96 + (physiqueSeed % 5) * 0.02), 18, 14),
+    new THREE.SphereGeometry(0.265 * headScale, 18, 14),
     [skinMat]
   );
   head.castShadow = true;
@@ -450,6 +471,8 @@ export function buildPlayerModel(
 
   const legL = makeLeg(-0.14);
   const legR = makeLeg(0.14);
+  legL.scale.y = legLengthScale;
+  legR.scale.y = legLengthScale;
   bodyTilt.add(legL, legR);
 
   // Arms (articulated from shoulder pivot)
@@ -487,6 +510,8 @@ export function buildPlayerModel(
 
   const armL = makeArm(-0.335);
   const armR = makeArm(0.335);
+  armL.scale.y = armLengthScale;
+  armR.scale.y = armLengthScale;
   bodyTilt.add(armL, armR);
 
   // Stun rotating stars indicator
