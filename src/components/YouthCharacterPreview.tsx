@@ -71,13 +71,18 @@ function classifyMocapClip(name: string, path = ''): { category: YouthFootballCl
   const n = `${path} ${name}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ');
   const has = (...words: string[]) => words.some((word) => n.includes(word));
   if (has('goalkeeper', 'keeper', 'gk ', 'gk_')) return { category: 'goalkeeper', label: `Kiper · ${raw}`, loop: false, ballSync: 'gk_dive_reach' };
-  if (has('celebration', 'victory', 'cheer', 'fist pump')) return { category: 'celebration', label: `Selebrasi · ${raw}`, loop: false, ballSync: 'none' };
-  if (has('tackle', 'slide tackle', 'sliding', 'block', 'intercept')) return { category: 'defense', label: `Bertahan · ${raw}`, loop: false, ballSync: 'kick_contact' };
+  if (has('idle', 'neutral', 'stand')) return { category: 'locomotion', label: `Sikap Siap · ${raw}`, loop: true, ballSync: 'none' };
+  if (has('wave', 'celebration', 'victory', 'cheer', 'fist pump')) return { category: 'celebration', label: `Selebrasi · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('hit', 'tackle', 'slide tackle', 'sliding', 'block', 'intercept')) return { category: 'defense', label: `Bertahan · ${raw}`, loop: false, ballSync: 'kick_contact' };
   if (has('fall', 'dive', 'get up', 'getup', 'recover')) return { category: 'defense', label: `Jatuh / Recovery · ${raw}`, loop: false, ballSync: 'none' };
   if (has('header', 'heading', 'head ball')) return { category: 'attack', label: `Sundulan · ${raw}`, loop: false, ballSync: 'header_apex' };
   if (has('kick', 'penalty', 'shoot', 'shot', 'pass', 'cross')) return { category: 'attack', label: `Tendangan / Umpan · ${raw}`, loop: false, ballSync: 'kick_contact' };
   if (has('dribble', 'ball control', 'ball touch', 'juggle')) return { category: 'control', label: `Kontrol Bola · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'dribble_feet' };
+  if (has('turn right', 'turnright', 'turn r')) return { category: 'locomotion', label: `Berbelok kanan · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('turn left', 'turnleft', 'turn l')) return { category: 'locomotion', label: `Berbelok kiri · ${raw}`, loop: false, ballSync: 'none' };
   if (has('turn', 'pivot', 'cut', 'change direction')) return { category: 'locomotion', label: `Berbelok · ${raw}`, loop: false, ballSync: 'none' };
+  if (has('run right', 'runright')) return { category: 'locomotion', label: `Lari arah kanan · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'none' };
+  if (has('run left', 'runleft')) return { category: 'locomotion', label: `Lari arah kiri · ${raw}`, loop: /loop|cycle/i.test(name), ballSync: 'none' };
   if (has('run', 'sprint', 'jog', 'walk', 'step', 'locomotion')) return { category: 'locomotion', label: `Gerak · ${raw}`, loop: /loop|cycle|run|walk|jog/i.test(name), ballSync: 'none' };
   return { category: 'control', label: `Gerak lain · ${raw}`, loop: false, ballSync: 'none' };
 }
@@ -1043,7 +1048,7 @@ export function YouthCharacterPreview() {
                   >
                     <span>{entry.label}</span>
                     {rep && (
-                      <span className={`ml-1.5 font-mono text-[10px] ${rep.status === 'PASS' ? 'text-[#7CE08A]' : rep.status === 'WARN' ? 'text-[#F2C14E]' : 'text-[#F27979'}`}>
+                      <span className={`ml-1.5 font-mono text-[10px] ${rep.status === 'PASS' ? 'text-[#7CE08A]' : rep.status === 'WARN' ? 'text-[#F2C14E]' : 'text-[#F27979]'`}>
                         {rep.status}
                       </span>
                     )}
