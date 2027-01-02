@@ -426,10 +426,14 @@ function detectArmRelaxOffset(boneMap: Map<CanonicalBoneKey, THREE.Object3D>): n
   return Math.max(0, Math.min(1.1, angleFromDown - 0.24));
 }
 
-function findRootMotionNode(sourceRoot: THREE.Object3D, clip: THREE.AnimationClip): THREE.Object3D {
-  // GLTF scenes commonly wrap the animated armature in a static scene node.
-  // Pick the shallowest object with a position track, not the scene wrapper,
-  // so armature-level locomotion is not silently discarded.
+function findRootMotionNode(
+  sourceRoot: THREE.Object3D,
+  clip: THREE.AnimationClip,
+  sourceHips: THREE.Object3D | undefined,
+): THREE.Object3D {
+  // Root translation belongs to an ancestor of the hips (usually the
+  // animated armature inside a static GLTF scene wrapper). A hips.position
+  // track is pelvis motion and must remain in the hips channel.
   let selected: THREE.Object3D = sourceRoot;
   let selectedDepth = Number.POSITIVE_INFINITY;
   const depthFromRoot = (object: THREE.Object3D): number => {
@@ -445,13 +449,20 @@ function findRootMotionNode(sourceRoot: THREE.Object3D, clip: THREE.AnimationCli
   for (const track of clip.tracks) {
     if (!track.name.endsWith('.position')) continue;
     const parsed = THREE.PropertyBinding.parseTrackName(track.name);
-    const nodeName = parsed.nodeName;
-    const candidate = nodeName
-      ? sourceRoot.getObjectByName(nodeName)
-      : sourceRoot;
-    // Pelvis/hips position tracks are body articulation, not scene locomotion.
-    // Only a non-bone armature/root node may be promoted to root motion.
-    if (!candidate || candidate === sourceRoot || (candidate as THREE.Bone).isBone === true) continue;
+    const candidate = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+    if (!candidate || candidate === sourceRoot || candidate === sourceHips) continue;
+
+    let ancestor = sourceHips?.parent ?? null;
+    let containsHips = false;
+    while (ancestor) {
+      if (ancestor === candidate) {
+        containsHips = true;
+        break;
+      }
+      ancestor = ancestor.parent;
+    }
+    if (!containsHips) continue;
+
     const depth = depthFromRoot(candidate);
     if (depth < selectedDepth) {
       selected = candidate;
@@ -460,7 +471,6 @@ function findRootMotionNode(sourceRoot: THREE.Object3D, clip: THREE.AnimationCli
   }
   return selected;
 }
-
 function buildSampleTimes(duration: number, fps: number): number[] {
   const safeDuration = Math.max(0.05, duration);
   const steps = Math.max(2, Math.ceil(safeDuration * fps));
@@ -527,7 +537,7 @@ export function retargetClipToTargetRig(
       const bone = srcMap.get(key)!;
       srcRestWorldQuat.set(key, bone.getWorldQuaternion(new THREE.Quaternion()));
     }
-    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip);
+    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip, srcMap.get('hips'));
     const hasRootMotionTrack = sourceClip.tracks.some((track) => {
       if (!track.name.endsWith('.position')) return false;
       const parsed = THREE.PropertyBinding.parseTrackName(track.name);
