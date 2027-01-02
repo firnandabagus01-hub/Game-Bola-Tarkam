@@ -324,7 +324,9 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
 });
 
 test('retargeter transfers source scene root translation into the target root track exactly once', () => {
-  const src = createSyntheticLegacySource();
+  const src = new THREE.Group();
+  const armature = createSyntheticLegacySource();
+  src.add(armature); // Match GLTFLoader: a static scene wrapper contains the animated armature.
   const tgt = createSyntheticBipedRig('Bip02', 1.0);
   const srcClip = new THREE.AnimationClip('root_translation', 0.5, [
     new THREE.VectorKeyframeTrack(
