@@ -63,7 +63,7 @@ test('roster cannot become ready while the candidate rigs are unverified', () =>
 });
 
 function readGlbJson(relativePath: string): any {
-  const data = readFileSync(resolve(process.cwd(), 'public', relativePath.replace(/^\\//, '')));
+  const data = readFileSync(resolve(process.cwd(), 'public', relativePath.replace(/^[/]/, '')));
   assert.equal(data.toString('ascii', 0, 4), 'glTF', `${relativePath} must be a binary GLB`);
   assert.equal(data.readUInt32LE(4), 2, `${relativePath} must use GLB v2`);
   assert.equal(data.readUInt32LE(8), data.length, `${relativePath} declared length must match`);
