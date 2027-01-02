@@ -342,7 +342,7 @@ test('retargeter transfers source scene root translation into the target root tr
     armRelaxRad: 0,
   });
 
-  assert.equal(result.rootMotionTransferred, true);
+  assert.equal(result.rootMotionTransferred, true);\n  assert.equal(result.rootMotionNodeName, 'CharacterArmature');
   const rootTrack = result.clip.tracks.find((track) => track.name === 'Bip02Root.position');
   assert.ok(rootTrack, 'target root translation track must be generated');
 
