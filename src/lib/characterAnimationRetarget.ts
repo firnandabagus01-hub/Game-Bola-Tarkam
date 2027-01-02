@@ -425,6 +425,39 @@ function detectArmRelaxOffset(boneMap: Map<CanonicalBoneKey, THREE.Object3D>): n
   return Math.max(0, Math.min(1.1, angleFromDown - 0.24));
 }
 
+function findRootMotionNode(sourceRoot: THREE.Object3D, clip: THREE.AnimationClip): THREE.Object3D {
+  // GLTF scenes commonly wrap the animated armature in a static scene node.
+  // Pick the shallowest object with a position track, not the scene wrapper,
+  // so armature-level locomotion is not silently discarded.
+  let selected: THREE.Object3D = sourceRoot;
+  let selectedDepth = Number.POSITIVE_INFINITY;
+  const depthFromRoot = (object: THREE.Object3D): number => {
+    let depth = 0;
+    let current: THREE.Object3D | null = object;
+    while (current && current !== sourceRoot) {
+      depth += 1;
+      current = current.parent;
+    }
+    return current === sourceRoot ? depth : Number.POSITIVE_INFINITY;
+  };
+
+  for (const track of clip.tracks) {
+    if (!track.name.endsWith('.position')) continue;
+    const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+    const nodeName = parsed.nodeName;
+    const candidate = nodeName
+      ? sourceRoot.getObjectByName(nodeName)
+      : sourceRoot;
+    if (!candidate || candidate === sourceRoot) continue;
+    const depth = depthFromRoot(candidate);
+    if (depth < selectedDepth) {
+      selected = candidate;
+      selectedDepth = depth;
+    }
+  }
+  return selected;
+}
+
 function buildSampleTimes(duration: number, fps: number): number[] {
   const safeDuration = Math.max(0.05, duration);
   const steps = Math.max(2, Math.ceil(safeDuration * fps));
@@ -491,7 +524,7 @@ export function retargetClipToTargetRig(
       const bone = srcMap.get(key)!;
       srcRestWorldQuat.set(key, bone.getWorldQuaternion(new THREE.Quaternion()));
     }
-    const srcRootRestWorldPos = sourceRoot.getWorldPosition(new THREE.Vector3());
+    const sourceMotionRoot = findRootMotionNode(sourceRoot, sourceClip);\n    const srcRootRestWorldPos = sourceMotionRoot.getWorldPosition(new THREE.Vector3());
     const tgtRootRestLocalPos = targetRoot.position.clone();
     const srcHip = srcMap.get('hips');
     const srcRestHipWorldPos = srcHip
@@ -535,7 +568,7 @@ export function retargetClipToTargetRig(
 
       // Transfer scene/root translation independently from pelvis motion.
       if (rootMotionTransferred) {
-        sourceRoot.getWorldPosition(tmpSrcRootPos);
+        sourceMotionRoot.getWorldPosition(tmpSrcRootPos);
         tmpRootDelta.copy(tmpSrcRootPos).sub(srcRootRestWorldPos).multiplyScalar(hipScale);
         tmpWorldPos.copy(tgtRootRestLocalPos);
         if (targetRoot.parent) {
@@ -580,7 +613,7 @@ export function retargetClipToTargetRig(
         if (key === 'hips' && srcHip && tgtHip && options.preserveRootPosition !== false) {
           srcHip.getWorldPosition(tmpSrcHipPos);
           // Root displacement is already on targetRoot; transfer only local pelvis motion.
-          sourceRoot.getWorldPosition(tmpSrcRootPos).sub(srcRootRestWorldPos);
+          sourceMotionRoot.getWorldPosition(tmpSrcRootPos).sub(srcRootRestWorldPos);
           tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).sub(tmpSrcRootPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
           if (tgtHip.parent) {
             tgtHip.parent.worldToLocal(tmpWorldPos);
