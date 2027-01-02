@@ -1048,7 +1048,7 @@ export function YouthCharacterPreview() {
                   >
                     <span>{entry.label}</span>
                     {rep && (
-                      <span className={`ml-1.5 font-mono text-[10px] ${rep.status === 'PASS' ? 'text-[#7CE08A]' : rep.status === 'WARN' ? 'text-[#F2C14E]' : 'text-[#F27979]'`}>
+                      <span className={`ml-1.5 font-mono text-[10px] ${rep.status === 'PASS' ? 'text-[#7CE08A]' : rep.status === 'WARN' ? 'text-[#F2C14E]' : 'text-[#F27979]'}`}>
                         {rep.status}
                       </span>
                     )}
