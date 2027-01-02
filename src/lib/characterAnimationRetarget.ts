@@ -449,7 +449,9 @@ function findRootMotionNode(sourceRoot: THREE.Object3D, clip: THREE.AnimationCli
     const candidate = nodeName
       ? sourceRoot.getObjectByName(nodeName)
       : sourceRoot;
-    if (!candidate || candidate === sourceRoot) continue;
+    // Pelvis/hips position tracks are body articulation, not scene locomotion.
+    // Only a non-bone armature/root node may be promoted to root motion.
+    if (!candidate || candidate === sourceRoot || (candidate as THREE.Bone).isBone === true) continue;
     const depth = depthFromRoot(candidate);
     if (depth < selectedDepth) {
       selected = candidate;
