@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyFootballHandMotionCorrection } from './handMotionCorrection';
 
 export interface CharacterRigMatch {
   sourceName: string;
@@ -563,8 +564,17 @@ export function retargetClipToTargetRig(
       tracks.push(new THREE.VectorKeyframeTrack(`${tgtHip.name}.position`, times, hipPosBuffer));
     }
 
+    const retargetedClip = new THREE.AnimationClip(
+      options.clipName ?? sourceClip.name,
+      Math.max(0.05, sourceClip.duration),
+      tracks,
+    );
+    // The imported youth Bip02 rigs have 30 finger segments but no embedded
+    // animation. Add action-specific finger tracks after body retargeting.
+    const handResult = applyFootballHandMotionCorrection(targetRoot, retargetedClip);
+
     return {
-      clip: new THREE.AnimationClip(options.clipName ?? sourceClip.name, Math.max(0.05, sourceClip.duration), tracks),
+      clip: handResult.clip,
       mappedBones,
       skippedBones,
       hipScale,
