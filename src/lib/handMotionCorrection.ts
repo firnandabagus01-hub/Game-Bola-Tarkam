@@ -105,11 +105,15 @@ function collectFingerChains(root: THREE.Object3D, side: HandSide): Map<FingerNa
   return result;
 }
 
-function findHand(root: THREE.Object3D, side: HandSide): THREE.Object3D | null {
-  const target = `bip02${side.toLowerCase()}hand`;
+function findBone(root: THREE.Object3D, target: string): THREE.Object3D | null {
   let found: THREE.Object3D | null = null;
   root.traverse((obj) => { if (!found && normalizeName(obj.name) === target) found = obj; });
   return found;
+}
+
+function findHand(root: THREE.Object3D, side: HandSide): THREE.Object3D | null {
+  const target = `bip02${side.toLowerCase()}hand`;
+  return findBone(root, target);
 }
 
 function palmNormalFor(
@@ -136,15 +140,37 @@ function palmNormalFor(
   return normal.lengthSq() > 1e-6 ? normal.normalize() : null;
 }
 
+function palmForwardFor(hand: THREE.Object3D, chains: Map<FingerName, THREE.Object3D[]>): THREE.Vector3 | null {
+  const middle = chains.get('middle')?.[0];
+  if (!middle) return null;
+  const direction = middle.getWorldPosition(new THREE.Vector3()).sub(hand.getWorldPosition(new THREE.Vector3()));
+  return direction.lengthSq() > 1e-7 ? direction.normalize() : null;
+}
+
+function setWorldQuaternion(bone: THREE.Object3D, worldQ: THREE.Quaternion): void {
+  if (bone.parent) {
+    const parentQ = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    bone.quaternion.copy(parentQ.multiply(worldQ)).normalize();
+  } else {
+    bone.quaternion.copy(worldQ).normalize();
+  }
+  bone.updateMatrixWorld(true);
+}
+
+function smoothStep(edge0: number, edge1: number, value: number): number {
+  const x = THREE.MathUtils.clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
 /**
- * Adds action-specific finger articulation to the retargeted youth rig.
- * It only writes finger quaternion tracks; all body, arm, wrist and root tracks
- * remain unchanged. Target naming is verified against the imported Bip02 GLBs.
+ * Adds action-specific finger articulation and bounded wrist stabilization.
+ * It writes only hand/finger quaternion tracks; body, shoulder, elbow, leg and
+ * root tracks remain unchanged. Target naming is verified against Bip02 GLBs.
  */
 export function applyFootballHandMotionCorrection(
   targetRoot: THREE.Object3D,
   clip: THREE.AnimationClip,
-): { clip: THREE.AnimationClip; profile: keyof typeof PROFILE; fingerTracks: number } {
+): { clip: THREE.AnimationClip; profile: keyof typeof PROFILE; fingerTracks: number; wristTracks: number } {
   const profileId = inferFootballHandProfile(clip.name);
   const profile = PROFILE[profileId];
   const clone = SkeletonUtils.clone(targetRoot);
@@ -154,9 +180,10 @@ export function applyFootballHandMotionCorrection(
 
   const rigs = (['L', 'R'] as const).map((side) => {
     const hand = findHand(clone, side);
+    const forearm = findBone(clone, `bip02${side.toLowerCase()}forearm`);
     const chains = collectFingerChains(clone, side);
     const normal = hand ? palmNormalFor(side, hand, chains) : null;
-    return { side, hand, chains, normal };
+    return { side, hand, forearm, chains, normal };
   });
 
   const entries: Array<{ bone: THREE.Object3D; rest: THREE.Quaternion; flex: THREE.Vector3; spread: THREE.Vector3; pose: FingerPose; digit: FingerName; segment: number }> = [];
@@ -190,7 +217,7 @@ export function applyFootballHandMotionCorrection(
     }
   }
 
-  if (entries.length === 0) return { clip, profile: profileId, fingerTracks: 0 };
+  if (entries.length === 0) return { clip, profile: profileId, fingerTracks: 0, wristTracks: 0 };
 
   const duration = Math.max(0.05, clip.duration);
   const fps = 24;
@@ -198,6 +225,9 @@ export function applyFootballHandMotionCorrection(
   const times = new Float32Array(frameCount);
   const valuesByBone = new Map<string, Float32Array>();
   entries.forEach(({ bone }) => valuesByBone.set(bone.name, new Float32Array(frameCount * 4)));
+  const wristRigs = rigs.filter((rig) => rig.hand && rig.forearm);
+  const wristValues = new Map<string, Float32Array>();
+  wristRigs.forEach((rig) => wristValues.set(rig.hand!.name, new Float32Array(frameCount * 4)));
 
   const mixer = new THREE.AnimationMixer(clone);
   const action = mixer.clipAction(clip);
@@ -207,10 +237,46 @@ export function applyFootballHandMotionCorrection(
     times[frame] = t;
     mixer.setTime(t);
     clone.updateMatrixWorld(true);
+
+    // Keep the wrist-to-palm axis within a natural range. This corrects extreme
+    // source wrist folding without changing the forearm, elbow or shoulder.
+    for (const rig of wristRigs) {
+      const hand = rig.hand!;
+      const forearm = rig.forearm!;
+      const forward = palmForwardFor(hand, rig.chains);
+      if (forward) {
+        const handPos = hand.getWorldPosition(new THREE.Vector3());
+        const forearmPos = forearm.getWorldPosition(new THREE.Vector3());
+        const forearmAxis = handPos.sub(forearmPos).normalize();
+        const angle = forward.angleTo(forearmAxis);
+        const maxWristRad = THREE.MathUtils.degToRad(32);
+        if (Number.isFinite(angle) && angle > maxWristRad) {
+          const excess = THREE.MathUtils.clamp((angle - maxWristRad) / Math.max(angle, 0.01) * 0.72, 0, 0.72);
+          const align = new THREE.Quaternion().setFromUnitVectors(forward, forearmAxis);
+          const correction = new THREE.Quaternion().identity().slerp(align, excess);
+          correction.multiply(hand.getWorldQuaternion(new THREE.Quaternion())).normalize();
+          setWorldQuaternion(hand, correction);
+        }
+      }
+      const q = hand.quaternion;
+      const values = wristValues.get(hand.name)!;
+      const offset = frame * 4;
+      values[offset] = q.x; values[offset + 1] = q.y; values[offset + 2] = q.z; values[offset + 3] = q.w;
+    }
+
+    const progress = t / duration;
+    const releaseBlend = profileId === 'release' ? smoothStep(0.56, 0.86, progress) : 1;
+    const keeperCatchBlend = profileId === 'keeper' ? smoothStep(0.68, 0.92, progress) : 0;
     for (const entry of entries) {
-      const angle = [entry.pose.mcp, entry.pose.pip, entry.pose.dip][entry.segment] ?? entry.pose.dip;
+      const poseAngle = [entry.pose.mcp, entry.pose.pip, entry.pose.dip][entry.segment] ?? entry.pose.dip;
+      const gripAngle = [28, 44, 28][entry.segment] ?? 28;
+      const keeperExtraCurl = keeperCatchBlend * (entry.segment === 0 ? 3 : 5);
+      const angle = THREE.MathUtils.lerp(gripAngle, poseAngle, releaseBlend) + keeperExtraCurl;
       const curl = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(angle, -12, 84));
-      const spread = entry.segment === 0 ? THREE.MathUtils.degToRad(entry.pose.spread * (entry.digit === 'thumb' ? -1 : 1)) : 0;
+      const gripSpread = entry.digit === 'thumb' ? 5 : 1;
+      const poseSpread = entry.pose.spread;
+      const spreadDeg = THREE.MathUtils.lerp(gripSpread, poseSpread, releaseBlend);
+      const spread = entry.segment === 0 ? THREE.MathUtils.degToRad(spreadDeg * (entry.digit === 'thumb' ? -1 : 1)) : 0;
       const qFlex = new THREE.Quaternion().setFromAxisAngle(entry.flex, curl);
       const qSpread = new THREE.Quaternion().setFromAxisAngle(entry.spread, spread);
       const q = entry.rest.clone().multiply(qFlex).multiply(qSpread).normalize();
@@ -222,10 +288,16 @@ export function applyFootballHandMotionCorrection(
   mixer.stopAllAction();
 
   const fingerNames = new Set(entries.map((entry) => entry.bone.name));
+  const wristNames = new Set(wristRigs.map((rig) => rig.hand!.name));
   const tracks = clip.tracks.filter((track) => {
     const dot = track.name.lastIndexOf('.');
-    return !(dot > 0 && track.name.slice(dot + 1) === 'quaternion' && fingerNames.has(track.name.slice(0, dot)));
+    if (dot <= 0 || track.name.slice(dot + 1) !== 'quaternion') return true;
+    const boneName = track.name.slice(0, dot);
+    return !fingerNames.has(boneName) && !wristNames.has(boneName);
   }).map((track) => track.clone());
+  for (const [boneName, values] of wristValues) {
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${boneName}.quaternion`, times, values));
+  }
   for (const entry of entries) {
     const values = valuesByBone.get(entry.bone.name)!;
     tracks.push(new THREE.QuaternionKeyframeTrack(`${entry.bone.name}.quaternion`, times, values));
@@ -235,5 +307,6 @@ export function applyFootballHandMotionCorrection(
     clip: new THREE.AnimationClip(`${clip.name}__FootballHands`, duration, tracks),
     profile: profileId,
     fingerTracks: entries.length,
+    wristTracks: wristRigs.length,
   };
 }
