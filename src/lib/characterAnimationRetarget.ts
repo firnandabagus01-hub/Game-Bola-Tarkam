@@ -192,6 +192,7 @@ export interface RetargetResult {
   skippedBones: CanonicalBoneKey[];
   hipScale: number;
   usedReferenceClip: boolean;
+  rootMotionTransferred: boolean;
 }
 
 export interface AnimationVerificationReport {
@@ -490,6 +491,8 @@ export function retargetClipToTargetRig(
       const bone = srcMap.get(key)!;
       srcRestWorldQuat.set(key, bone.getWorldQuaternion(new THREE.Quaternion()));
     }
+    const srcRootRestWorldPos = sourceRoot.getWorldPosition(new THREE.Vector3());
+    const tgtRootRestLocalPos = targetRoot.position.clone();
     const srcHip = srcMap.get('hips');
     const srcRestHipWorldPos = srcHip
       ? srcHip.getWorldPosition(new THREE.Vector3())
@@ -503,6 +506,8 @@ export function retargetClipToTargetRig(
     const quatBuffers = new Map<CanonicalBoneKey, number[]>();
     for (const key of mappedBones) quatBuffers.set(key, []);
     const hipPosBuffer: number[] = [];
+    const rootPosBuffer: number[] = [];
+    const rootMotionTransferred = options.preserveRootPosition !== false;
 
     const mixer = new THREE.AnimationMixer(sourceRoot);
     const action = mixer.clipAction(sourceClip);
@@ -515,6 +520,8 @@ export function retargetClipToTargetRig(
     const tmpInvParentQ = new THREE.Quaternion();
     const tmpLocalQ = new THREE.Quaternion();
     const tmpSrcHipPos = new THREE.Vector3();
+    const tmpSrcRootPos = new THREE.Vector3();
+    const tmpRootDelta = new THREE.Vector3();
     const tmpWorldPos = new THREE.Vector3();
     const tmpRelaxL = makeWorldAxisDeltaQuat(WORLD_Z, -armRelax);
     const tmpRelaxR = makeWorldAxisDeltaQuat(WORLD_Z, armRelax);
@@ -525,6 +532,23 @@ export function retargetClipToTargetRig(
 
       // Reset target to rest before applying topological frame pose
       restoreTransforms(tgtSnapshot);
+
+      // Transfer scene/root translation independently from pelvis motion.
+      if (rootMotionTransferred) {
+        sourceRoot.getWorldPosition(tmpSrcRootPos);
+        tmpRootDelta.copy(tmpSrcRootPos).sub(srcRootRestWorldPos).multiplyScalar(hipScale);
+        tmpWorldPos.copy(tgtRootRestLocalPos);
+        if (targetRoot.parent) {
+          targetRoot.parent.localToWorld(tmpWorldPos);
+          tmpWorldPos.add(tmpRootDelta);
+          targetRoot.parent.worldToLocal(tmpWorldPos);
+        } else {
+          tmpWorldPos.add(tmpRootDelta);
+        }
+        targetRoot.position.copy(tmpWorldPos);
+        rootPosBuffer.push(tmpWorldPos.x, tmpWorldPos.y, tmpWorldPos.z);
+        targetRoot.updateMatrixWorld(true);
+      }
 
       for (const key of mappedBones) {
         const srcBone = srcMap.get(key)!;
@@ -555,7 +579,9 @@ export function retargetClipToTargetRig(
 
         if (key === 'hips' && srcHip && tgtHip && options.preserveRootPosition !== false) {
           srcHip.getWorldPosition(tmpSrcHipPos);
-          tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
+          // Root displacement is already on targetRoot; transfer only local pelvis motion.
+          tmpSrcRootPos.copy(sourceRoot.getWorldPosition(new THREE.Vector3())).sub(srcRootRestWorldPos);
+          tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).sub(tmpSrcRootPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
           if (tgtHip.parent) {
             tgtHip.parent.worldToLocal(tmpWorldPos);
           }
@@ -581,6 +607,9 @@ export function retargetClipToTargetRig(
     if (tgtHip && hipPosBuffer.length === times.length * 3) {
       tracks.push(new THREE.VectorKeyframeTrack(`${tgtHip.name}.position`, times, hipPosBuffer));
     }
+    if (rootMotionTransferred && rootPosBuffer.length === times.length * 3) {
+      tracks.push(new THREE.VectorKeyframeTrack(`${targetRoot.name}.position`, times, rootPosBuffer));
+    }
 
     return {
       clip: new THREE.AnimationClip(options.clipName ?? sourceClip.name, Math.max(0.05, sourceClip.duration), tracks),
@@ -588,6 +617,7 @@ export function retargetClipToTargetRig(
       skippedBones,
       hipScale,
       usedReferenceClip,
+      rootMotionTransferred: rootMotionTransferred && rootPosBuffer.length === times.length * 3,
     };
   } finally {
     restoreTransforms(srcSnapshot);
