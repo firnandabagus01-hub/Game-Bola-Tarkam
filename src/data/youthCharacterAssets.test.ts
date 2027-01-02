@@ -78,6 +78,7 @@ function readGlbJson(relativePath: string): any {
   throw new Error(`GLB JSON chunk missing: ${relativePath}`);
 }
 
+// Binary asset regression: metadata is read from the checked-in GLBs, not copied from the catalogue.
 test('both imported child GLBs have verified body and finger chains, toe-base-only limitation', () => {
   const childAssets = YOUTH_CHARACTER_ASSETS.filter((asset) => asset.bodyPresentation === 'child-boy');
   assert.equal(childAssets.length, 2);
