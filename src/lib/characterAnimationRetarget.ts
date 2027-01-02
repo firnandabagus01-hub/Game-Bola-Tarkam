@@ -194,6 +194,11 @@ export interface RetargetResult {
   usedReferenceClip: boolean;
   rootMotionTransferred: boolean;
   rootMotionNodeName: string | null;
+  sourceTrackCount: number;
+  animatedBones: CanonicalBoneKey[];
+  maxRotationRad: number;
+  bodyRegionCoverage: string[];
+  rootTravel: number;
 }
 
 export interface AnimationVerificationReport {
@@ -558,6 +563,17 @@ export function retargetClipToTargetRig(
 
     const quatBuffers = new Map<CanonicalBoneKey, number[]>();
     for (const key of mappedBones) quatBuffers.set(key, []);
+    const animatedSourceBones = new Set<CanonicalBoneKey>();
+    const maxRotationByBone = new Map<CanonicalBoneKey, number>();
+    const sourceTrackKeys = new Set<CanonicalBoneKey>();
+    for (const track of sourceClip.tracks) {
+      if (!track.name.endsWith('.quaternion')) continue;
+      const parsed = THREE.PropertyBinding.parseTrackName(track.name);
+      const sourceNode = parsed.nodeName ? sourceRoot.getObjectByName(parsed.nodeName) : sourceRoot;
+      if (!sourceNode) continue;
+      const key = canonicalHumanoidBone(sourceNode.name) as CanonicalBoneKey;
+      if (mappedBones.includes(key)) sourceTrackKeys.add(key);
+    }
     const hipPosBuffer: number[] = [];
     const rootPosBuffer: number[] = [];
     const rootMotionTransferred = options.preserveRootPosition !== false && hasRootMotionTrack;
@@ -611,6 +627,9 @@ export function retargetClipToTargetRig(
 
         srcBone.getWorldQuaternion(tmpSrcWorldQ);
         tmpDeltaQ.copy(tmpSrcWorldQ).multiply(tmpInvParentQ.copy(srcRestQ).invert()).normalize();
+        const angularExcursion = tmpDeltaQ.angleTo(new THREE.Quaternion());
+        if (angularExcursion > (maxRotationByBone.get(key) ?? 0)) maxRotationByBone.set(key, angularExcursion);
+        if (angularExcursion >= 0.025) animatedSourceBones.add(key);
 
         // Start from target rest orientation, apply optional arm relax before swing delta
         tmpTgtWorldQ.copy(tgtRestQ);
@@ -664,6 +683,29 @@ export function retargetClipToTargetRig(
       tracks.push(new THREE.VectorKeyframeTrack(`${targetRoot.name}.position`, times, rootPosBuffer));
     }
 
+    const regionDefinitions: Record<string, CanonicalBoneKey[]> = {
+      torso: ['hips', 'spine', 'spine1', 'chest'],
+      head: ['neck', 'head'],
+      leftArm: ['leftshoulder', 'leftupperarm', 'leftforearm', 'lefthand'],
+      rightArm: ['rightshoulder', 'rightupperarm', 'rightforearm', 'righthand'],
+      leftLeg: ['leftupperleg', 'leftlowerleg', 'leftfoot', 'lefttoe'],
+      rightLeg: ['rightupperleg', 'rightlowerleg', 'rightfoot', 'righttoe'],
+      fingers: FINGER_BONE_KEYS,
+    };
+    const bodyRegionCoverage = Object.entries(regionDefinitions)
+      .filter(([, keys]) => keys.some((key) => animatedSourceBones.has(key)))
+      .map(([region]) => region);
+    let rootTravel = 0;
+    if (rootMotionTransferred && rootPosBuffer.length >= 6) {
+      for (let i = 0; i < rootPosBuffer.length; i += 3) {
+        const dx = rootPosBuffer[i] - rootPosBuffer[0];
+        const dy = rootPosBuffer[i + 1] - rootPosBuffer[1];
+        const dz = rootPosBuffer[i + 2] - rootPosBuffer[2];
+        rootTravel = Math.max(rootTravel, Math.hypot(dx, dy, dz));
+      }
+    }
+    const maxRotationRad = Math.max(0, ...maxRotationByBone.values());
+
     return {
       clip: new THREE.AnimationClip(options.clipName ?? sourceClip.name, Math.max(0.05, sourceClip.duration), tracks),
       mappedBones,
@@ -672,6 +714,11 @@ export function retargetClipToTargetRig(
       usedReferenceClip,
       rootMotionTransferred: rootMotionTransferred && rootPosBuffer.length === times.length * 3,
       rootMotionNodeName: rootMotionTransferred && rootPosBuffer.length === times.length * 3 ? sourceMotionRoot.name || null : null,
+      sourceTrackCount: sourceClip.tracks.length,
+      animatedBones: [...animatedSourceBones],
+      maxRotationRad,
+      bodyRegionCoverage,
+      rootTravel,
     };
   } finally {
     restoreTransforms(srcSnapshot);
