@@ -323,6 +323,42 @@ test('world-space delta quaternion retargeter transfers rotation delta across mi
   assert.ok(report.maxScaleDrift < 0.001);
 });
 
+test('retargeter transfers source scene root translation into the target root track exactly once', () => {
+  const src = createSyntheticLegacySource();
+  const tgt = createSyntheticBipedRig('Bip02', 1.0);
+  const srcClip = new THREE.AnimationClip('root_translation', 0.5, [
+    new THREE.VectorKeyframeTrack(
+      'CharacterArmature.position',
+      [0, 0.25, 0.5],
+      [0, 0, 0, 0.1, 0, 0, 0.2, 0, 0],
+    ),
+  ]);
+
+  const result = retargetClipToTargetRig(src, srcClip, tgt, {
+    clipName: 'root_translation_retargeted',
+    sampleFps: 20,
+    armRelaxRad: 0,
+  });
+
+  assert.equal(result.rootMotionTransferred, true);
+  const rootTrack = result.clip.tracks.find((track) => track.name === 'Bip02Root.position');
+  assert.ok(rootTrack, 'target root translation track must be generated');
+
+  const mixer = new THREE.AnimationMixer(tgt);
+  mixer.clipAction(result.clip).play();
+  mixer.setTime(0.25);
+  tgt.updateMatrixWorld(true);
+
+  const expectedRootX = 0.1 * result.hipScale;
+  assert.ok(
+    Math.abs(tgt.position.x - expectedRootX) < 0.002,
+    `expected root X ${expectedRootX.toFixed(4)}, got ${tgt.position.x.toFixed(4)}`,
+  );
+
+  mixer.stopAllAction();
+  mixer.uncacheRoot(tgt);
+});
+
 test('all 29 youth football biomechanics clips verify cleanly on Bip02 and Bip01 rigs without distortion, ground penetration, or joint issues', () => {
   for (const [prefix, scale] of [['Bip02', 1.0], ['Bip01', 1.266]] as const) {
     const rig = createSyntheticBipedRig(prefix, scale);
