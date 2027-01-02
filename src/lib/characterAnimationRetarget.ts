@@ -580,7 +580,7 @@ export function retargetClipToTargetRig(
         if (key === 'hips' && srcHip && tgtHip && options.preserveRootPosition !== false) {
           srcHip.getWorldPosition(tmpSrcHipPos);
           // Root displacement is already on targetRoot; transfer only local pelvis motion.
-          tmpSrcRootPos.copy(sourceRoot.getWorldPosition(new THREE.Vector3())).sub(srcRootRestWorldPos);
+          sourceRoot.getWorldPosition(tmpSrcRootPos).sub(srcRootRestWorldPos);
           tmpWorldPos.copy(tmpSrcHipPos).sub(srcRestHipWorldPos).sub(tmpSrcRootPos).multiplyScalar(hipScale).add(tgtRestHipWorldPos);
           if (tgtHip.parent) {
             tgtHip.parent.worldToLocal(tmpWorldPos);
