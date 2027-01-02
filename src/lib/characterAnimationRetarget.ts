@@ -193,6 +193,7 @@ export interface RetargetResult {
   hipScale: number;
   usedReferenceClip: boolean;
   rootMotionTransferred: boolean;
+  rootMotionNodeName: string | null;
 }
 
 export interface AnimationVerificationReport {
@@ -658,6 +659,7 @@ export function retargetClipToTargetRig(
       hipScale,
       usedReferenceClip,
       rootMotionTransferred: rootMotionTransferred && rootPosBuffer.length === times.length * 3,
+      rootMotionNodeName: rootMotionTransferred && rootPosBuffer.length === times.length * 3 ? sourceMotionRoot.name || null : null,
     };
   } finally {
     restoreTransforms(srcSnapshot);
